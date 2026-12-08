@@ -3,6 +3,10 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.4] - 2026-12-08
+### Changed
+- **Optional Workspace Timer (Off by Default):** Replaced the always-running stopwatch in the workspace header with a 1-click toggleable timer icon (hidden/off by default for stress-free practice; click the clock icon anytime to show/hide and remember your preference in `localStorage`).
+
 ## [1.0.3] - 2026-12-08
 ### Changed
 - **LeetCode SQL 50–Style Problem Description:** Every problem now displays full Schema tables (`Column Name | Type` with PK/FK badges + collapsible `SQL Schema` DDL), the problem statement, and real **Example 1 / Example 2** Input & Expected Output data tables directly inside `Description` (auto-generated & cached from real engines for all 36 curated + AI-generated problems).

@@ -89,9 +89,31 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [solution, setSolution] = useState<SolutionResponse | null>(null);
   const [loadingSolution, setLoadingSolution] = useState(false);
 
-  // Timer
+  // Optional Timer (off by default to keep practice relaxed; preference saved in localStorage)
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [timerRunning, setTimerRunning] = useState(true);
+  const [timerEnabled, setTimerEnabled] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("stg_timer_enabled") === "1") {
+        setTimerEnabled(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleTimer = () => {
+    setTimerEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("stg_timer_enabled", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // Resizable Split Panes
   const [leftWidthPct, setLeftWidthPct] = useState(44);
@@ -159,12 +181,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     };
   }, [slug]);
 
-  // Session elapsed timer
+  // Session elapsed timer (runs only when user turns timer on)
   useEffect(() => {
-    if (!timerRunning) return;
+    if (!timerEnabled) return;
     const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => clearInterval(id);
-  }, [timerRunning]);
+  }, [timerEnabled]);
 
   // Auto-save draft with debounce
   const handleSqlChange = useCallback(
@@ -225,7 +247,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         dialect,
         sql: sqlByDialect[dialect],
         hintsUsedMaxTier: unlockedHintTier,
-        durationSec: elapsedSec,
+        durationSec: timerEnabled ? elapsedSec : undefined,
         sessionId: activeSession?.sessionId,
       });
       setGradeResult(res);
@@ -242,7 +264,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       setGrading(false);
       setGradingMode(null);
     }
-  }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, elapsedSec, activeSession]);
+  }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, timerEnabled, elapsedSec, activeSession]);
 
   const handleReset = useCallback(() => {
     if (!problem) return;
@@ -478,12 +500,17 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
           <button
             type="button"
-            onClick={() => setTimerRunning((r) => !r)}
-            title={timerRunning ? "Pause timer" : "Resume timer"}
-            className="hidden h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 font-mono text-xs text-[var(--text-secondary)] sm:inline-flex"
+            onClick={toggleTimer}
+            aria-label={timerEnabled ? "Turn off timer" : "Turn on timer"}
+            title={timerEnabled ? "Click to hide & turn off timer" : "Timer is off — click to turn on"}
+            className={`hidden h-8 items-center gap-1.5 rounded-lg border text-xs transition sm:inline-flex ${
+              timerEnabled
+                ? "border-sky-500/40 bg-sky-500/10 px-2.5 font-mono text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+                : "w-8 justify-center border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            }`}
           >
             <Clock className="h-3.5 w-3.5" />
-            {formatTimer(elapsedSec)}
+            {timerEnabled && <span>{formatTimer(elapsedSec)}</span>}
           </button>
 
           <button
