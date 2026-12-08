@@ -3,6 +3,13 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.5] - 2026-12-08
+### Added
+- **Automatic Edge-Case Failure Explanation (`FailureDiagnosisBox`):** Whenever a Run or Submit test case fails (`WA`, `SE`, `RE`, `TLE`), the `Test Result` pane automatically diagnoses your live SQL & diff (e.g., `NOT IN` + `NULL` collapse, `LEFT JOIN` filter in `WHERE`, `INNER JOIN` dropping unmatched rows, Join Fan-Out duplicates, MySQL double-quoted strings, PG integer division, missing `ORDER BY`) alongside the exact edge-case trap defense tip and auto-expanded input tables preview.
+### Fixed
+- **Schema Table Alignment:** Removed `max-w-md` width mismatch on Schema tables inside `Description` so table borders and rows align cleanly edge-to-edge.
+- **Single Clean Example:** Shows 1 crisp visual `Example 1` (Input Tables → Expected Output) and automatically strips duplicate inline text examples from `statementMd`.
+
 ## [1.0.4] - 2026-12-08
 ### Changed
 - **Optional Workspace Timer (Off by Default):** Replaced the always-running stopwatch in the workspace header with a 1-click toggleable timer icon (hidden/off by default for stress-free practice; click the clock icon anytime to show/hide and remember your preference in `localStorage`).

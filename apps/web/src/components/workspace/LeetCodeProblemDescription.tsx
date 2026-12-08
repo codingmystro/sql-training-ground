@@ -33,6 +33,10 @@ function formatCell(val: string | number | boolean | null | undefined) {
   return String(val);
 }
 
+function stripInlineTextExample(md: string): string {
+  return md.replace(/\n+(?:#{1,4}\s*Example\b|\*\*Example\b)[\s\S]*$/i, "").trim();
+}
+
 export function LeetCodeProblemDescription({
   problem,
   dialect,
@@ -48,6 +52,9 @@ export function LeetCodeProblemDescription({
 
   const primarySkillInfo = SKILL_MAP[problem.primarySkill];
   const currentDdl = dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres;
+  const visibleExamples = examples.slice(0, 1);
+  const cleanStatementMd =
+    visibleExamples.length > 0 ? stripInlineTextExample(problem.statementMd) : problem.statementMd;
 
   const handleCopyDdl = () => {
     void navigator.clipboard?.writeText(currentDdl);
@@ -117,13 +124,13 @@ export function LeetCodeProblemDescription({
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
-                <table className="w-full max-w-md border-collapse text-left font-mono text-xs">
+                <table className="w-full border-collapse text-left font-mono text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-                      <th className="border-r border-[var(--border-subtle)] px-3 py-1.5 font-semibold">
+                      <th className="w-1/2 border-r border-[var(--border-subtle)] px-3 py-1.5 font-semibold">
                         Column Name
                       </th>
-                      <th className="px-3 py-1.5 font-semibold">Type</th>
+                      <th className="w-1/2 px-3 py-1.5 font-semibold">Type</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-panel)]">
@@ -179,7 +186,7 @@ export function LeetCodeProblemDescription({
 
       {/* Problem Statement */}
       <div className="border-t border-[var(--border-subtle)] pt-4">
-        <MarkdownView content={problem.statementMd} />
+        <MarkdownView content={cleanStatementMd} />
       </div>
 
       {problem.constraintsMd && (
@@ -189,10 +196,10 @@ export function LeetCodeProblemDescription({
         </div>
       )}
 
-      {/* LeetCode-Style Example Input & Expected Output Tables */}
-      {examples.length > 0 && (
-        <div className="space-y-5 border-t border-[var(--border-subtle)] pt-4">
-          {examples.map((ex, idx) => (
+      {/* Single Clean LeetCode-Style Example (Input Tables -> Expected Output) */}
+      {visibleExamples.length > 0 && (
+        <div className="space-y-4 border-t border-[var(--border-subtle)] pt-4">
+          {visibleExamples.map((ex, idx) => (
             <div key={ex.testId} className="space-y-3">
               <div className="flex items-baseline gap-2">
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Example {idx + 1}:</h3>

@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -44,6 +43,7 @@ import { SqlEditor } from "./SqlEditor";
 import { AiCoachPanel } from "./AiCoachPanel";
 import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
+import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
@@ -937,24 +937,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                         </div>
                       )}
 
-                      {/* Triggered Traps Banner */}
-                      {gradeResult.triggeredTraps.length > 0 && (
-                        <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs">
-                          <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
-                            <AlertTriangle className="h-3.5 w-3.5" />
-                            Edge-Case Traps Triggered
-                          </div>
-                          <div className="space-y-1">
-                            {gradeResult.triggeredTraps.map((t) => (
-                              <div key={t} className="text-[var(--text-secondary)]">
-                                <strong className="text-[var(--text-primary)]">{TRAP_MAP[t]?.label ?? t}:</strong>{" "}
-                                {TRAP_MAP[t]?.defenseTip}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
                       {/* Test Case Pills */}
                       <div className="flex flex-wrap gap-1.5">
                         {gradeResult.testResults.map((tr, idx) => {
@@ -987,7 +969,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                         })}
                       </div>
 
-                      {/* Active Test Case Details & Cell Diff */}
+                      {/* Active Test Case Details, Automatic Edge-Case Diagnosis & Cell Diff */}
                       {activeResultTest && (
                         <div className="space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1000,12 +982,17 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                                 {activeResultTest.execTimeMs}ms
                               </span>
                             </div>
-                            {activeResultTest.description && (
-                              <span className="text-[11px] text-[var(--text-muted)]">
-                                {activeResultTest.description}
-                              </span>
-                            )}
                           </div>
+
+                          {activeResultTest.verdict !== "AC" && (
+                            <FailureDiagnosisBox
+                              testResult={activeResultTest}
+                              userSql={sqlByDialect[dialect]}
+                              dialect={dialect}
+                              orderSensitive={problem.gradingRules.orderSensitive}
+                              onAskAiCoach={() => setLeftTab("coach")}
+                            />
+                          )}
 
                           {activeResultTest.errorMessage && (
                             <pre className="overflow-x-auto rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 font-mono text-xs text-rose-700 dark:text-rose-300">
@@ -1015,11 +1002,15 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
                           {activeResultTest.diff && <CellDiffTable diff={activeResultTest.diff} />}
 
-                          {/* Input Tables Preview (Public or Small Failed Hidden Tests) */}
+                          {/* Input Tables Preview (Auto-expanded when failed so edge-case rows are obvious) */}
                           {activeResultTest.inputPreview && Object.keys(activeResultTest.inputPreview).length > 0 && (
-                            <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs">
+                            <details
+                              key={`${activeResultTest.testCaseId}-${activeResultTest.verdict}`}
+                              open={activeResultTest.verdict !== "AC"}
+                              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs"
+                            >
                               <summary className="cursor-pointer font-semibold text-[var(--text-secondary)]">
-                                Input Tables Preview ({Object.keys(activeResultTest.inputPreview).join(", ")})
+                                Input Tables for This Test ({Object.keys(activeResultTest.inputPreview).join(", ")})
                               </summary>
                               <div className="mt-2.5 grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {Object.entries(activeResultTest.inputPreview).map(([tbl, data]) => (
