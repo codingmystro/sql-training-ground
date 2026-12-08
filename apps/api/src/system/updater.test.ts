@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeChangedFiles, parseCommitLogLines } from "./updater.js";
+import { analyzeChangedFiles, formatUpdatedRange, parseCommitLogLines } from "./updater.js";
 
 describe("system updater helpers", () => {
   it("parses git log lines into structured commit summaries", () => {
@@ -15,11 +15,18 @@ describe("system updater helpers", () => {
     expect(parsed[1]?.subject).toBe("feat: Phase 4 | EXPLAIN visualizer");
   });
 
-  it("detects when pnpm install, shared rebuild, or dev restart is needed", () => {
+  it("detects when pnpm install, shared rebuild, docker reset, or dev restart is needed", () => {
     const webOnly = analyzeChangedFiles(["apps/web/src/components/TopNav.tsx"]);
     expect(webOnly.needsInstall).toBe(false);
     expect(webOnly.needsSharedBuild).toBe(false);
+    expect(webOnly.needsDbResetHint).toBe(false);
     expect(webOnly.needsRestartHint).toBe(false);
+
+    const dockerOnly = analyzeChangedFiles(["docker/docker-compose.yml"]);
+    expect(dockerOnly.needsInstall).toBe(false);
+    expect(dockerOnly.needsSharedBuild).toBe(false);
+    expect(dockerOnly.needsDbResetHint).toBe(true);
+    expect(dockerOnly.needsRestartHint).toBe(true);
 
     const depsAndShared = analyzeChangedFiles([
       "pnpm-lock.yaml",
@@ -30,5 +37,14 @@ describe("system updater helpers", () => {
     expect(depsAndShared.needsSharedBuild).toBe(true);
     expect(depsAndShared.needsDbResetHint).toBe(true);
     expect(depsAndShared.needsRestartHint).toBe(true);
+  });
+
+  it("formats updated range using commits when version did not change", () => {
+    expect(formatUpdatedRange("1.1.0", "1.1.0", "37bd682", "4b93b75")).toBe(
+      "37bd682 → 4b93b75 (v1.1.0)"
+    );
+    expect(formatUpdatedRange("1.1.0", "1.2.0", "37bd682", "4b93b75")).toBe(
+      "v1.1.0 → v1.2.0 (4b93b75)"
+    );
   });
 });

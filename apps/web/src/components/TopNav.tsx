@@ -95,7 +95,18 @@ export function TopNav() {
     }`;
 
   const currentVersion = updateInfo?.currentVersion ?? health?.appVersion ?? "1.0.0";
+  const latestVersion = updateInfo?.latestVersion ?? currentVersion;
   const hasUpdate = updateInfo?.status === "update_available";
+  const hasNewVersion = hasUpdate && latestVersion !== currentVersion;
+  const commitsBehind = updateInfo?.commitsBehind ?? 0;
+  const updateBadgeLabel = hasNewVersion
+    ? `Update v${latestVersion}`
+    : `${commitsBehind} commit mới`;
+  const updateTooltip = hasUpdate
+    ? hasNewVersion
+      ? `Update available: v${latestVersion} (${commitsBehind} ${commitsBehind === 1 ? "commit" : "commits"} behind)`
+      : `Update available: ${commitsBehind} ${commitsBehind === 1 ? "commit" : "commits"} behind (v${currentVersion})`
+    : `Version v${currentVersion} — Click for updates & Desktop App`;
 
   return (
     <>
@@ -158,11 +169,7 @@ export function TopNav() {
                 void runUpdateCheck();
                 void loadLauncherStatus();
               }}
-              title={
-                hasUpdate
-                  ? `Update available: v${updateInfo?.latestVersion} (${updateInfo?.commitsBehind} commits behind)`
-                  : `Version v${currentVersion} — Click for updates & Desktop App`
-              }
+              title={updateTooltip}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 font-mono text-xs font-semibold transition ${
                 hasUpdate
                   ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
@@ -172,7 +179,7 @@ export function TopNav() {
               {hasUpdate ? (
                 <>
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                  <span>Update v{updateInfo?.latestVersion}</span>
+                  <span>{updateBadgeLabel}</span>
                 </>
               ) : (
                 <>

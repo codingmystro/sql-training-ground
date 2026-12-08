@@ -48,6 +48,7 @@ export function UpdateModal({
   const [applying, setApplying] = useState(false);
   const [applyResult, setApplyResult] = useState<UpdateApplyResult | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedDbReset, setCopiedDbReset] = useState(false);
   const [installingIcon, setInstallingIcon] = useState(false);
   const [installIconResult, setInstallIconResult] = useState<InstallDesktopAppResult | null>(null);
   const [installIconError, setInstallIconError] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export function UpdateModal({
     setApplyResult(null);
     const prevVersion = checkResult?.currentVersion ?? "1.0.0";
     const prevCommit = checkResult?.currentCommit ?? "";
+    const prevNeedsDbResetHint = checkResult?.needsDbResetHint ?? false;
     try {
       const res = await api.applyUpdate();
       setApplyResult(res);
@@ -87,6 +89,10 @@ export function UpdateModal({
       try {
         const refreshed = await api.checkUpdate();
         if (refreshed.status === "up_to_date" && refreshed.currentCommit !== prevCommit) {
+          const updatedRange =
+            prevVersion !== refreshed.currentVersion
+              ? `v${prevVersion} → v${refreshed.currentVersion} (${refreshed.currentCommit})`
+              : `${prevCommit} → ${refreshed.currentCommit} (v${refreshed.currentVersion})`;
           setApplyResult({
             ok: true,
             previousVersion: prevVersion,
@@ -101,8 +107,8 @@ export function UpdateModal({
               },
             ],
             needsRestart: false,
-            needsDbResetHint: false,
-            message: `Updated v${prevVersion} → v${refreshed.currentVersion} (${refreshed.currentCommit})! API auto-restarted — click Reload Page.`,
+            needsDbResetHint: prevNeedsDbResetHint,
+            message: `Updated ${updatedRange}! API auto-restarted — click Reload Page.`,
           });
           await onUpdated();
           return;
@@ -131,6 +137,12 @@ export function UpdateModal({
     void navigator.clipboard?.writeText("pnpm update:app");
     setCopiedCmd(true);
     setTimeout(() => setCopiedCmd(false), 1500);
+  };
+
+  const copyDbReset = () => {
+    void navigator.clipboard?.writeText("pnpm db:reset");
+    setCopiedDbReset(true);
+    setTimeout(() => setCopiedDbReset(false), 1500);
   };
 
   const hasUpdate = checkResult?.status === "update_available";
@@ -229,8 +241,9 @@ export function UpdateModal({
                     <Download className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <div className="font-semibold">
-                        New update available: v{checkResult.latestVersion} ({checkResult.commitsBehind} new commit
-                        {checkResult.commitsBehind === 1 ? "" : "s"})
+                        {checkResult.latestVersion !== checkResult.currentVersion
+                          ? `New update available: v${checkResult.latestVersion} (${checkResult.commitsBehind} new commit${checkResult.commitsBehind === 1 ? "" : "s"})`
+                          : `${checkResult.commitsBehind} commit mới trên origin/main (v${checkResult.currentVersion})`}
                       </div>
                       {checkResult.needsRestartHint && (
                         <div className="mt-0.5 text-[11px] opacity-90">
@@ -239,6 +252,29 @@ export function UpdateModal({
                       )}
                     </div>
                   </div>
+
+                  {checkResult.needsDbResetHint && !applyResult?.ok && (
+                    <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/45 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="font-semibold">
+                          Cấu hình Docker đã thay đổi — cần chạy <code className="font-mono">pnpm db:reset</code> sau khi cập nhật
+                        </div>
+                        <p className="text-[11px] leading-relaxed opacity-95">
+                          Bản cập nhật này có thay đổi trong thư mục <code className="font-mono">docker/</code>. Sau khi cập nhật xong, chạy{" "}
+                          <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">pnpm db:reset</code> để database áp dụng cấu hình mới, nếu không MySQL vẫn chạy như cũ.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={copyDbReset}
+                          className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-500/25 dark:text-amber-200"
+                        >
+                          {copiedDbReset ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                          <span>{copiedDbReset ? "Đã copy" : "Copy pnpm db:reset"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {checkResult.dirtyWorktree && (
                     <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300">
@@ -303,6 +339,29 @@ export function UpdateModal({
                   </button>
                 )}
               </div>
+
+              {applyResult.ok && applyResult.needsDbResetHint && (
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/50 bg-amber-500/15 p-3 text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="font-semibold">
+                      Cần làm ngay: chạy <code className="font-mono">pnpm db:reset</code>
+                    </div>
+                    <p className="text-[11px] leading-relaxed opacity-95">
+                      Cấu hình Docker đã thay đổi. Chạy{" "}
+                      <code className="rounded bg-amber-500/20 px-1 py-0.5 font-mono">pnpm db:reset</code> để database áp dụng cấu hình mới, nếu không MySQL vẫn chạy như cũ.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={copyDbReset}
+                      className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-950 hover:bg-amber-500/30 dark:text-amber-100"
+                    >
+                      {copiedDbReset ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                      <span>{copiedDbReset ? "Đã copy" : "Copy pnpm db:reset"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {applyResult.steps.length > 0 && (
                 <div className="space-y-1">
