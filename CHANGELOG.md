@@ -3,6 +3,10 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.2] - 2026-12-08
+### Changed
+- **Redesigned Clean & Action-First Dashboard:** Replaced the noisy 34-skill heatmap, marketing text block, and 4-mode session jargon with a clear **Next Problem** hero action card (`Solve Now` + 1-click `4-Problem Practice Session`), compact progress bar, LeetCode-style **Up Next to Practice** queue (with `All` / `SQL 50 Core` / `Advanced` tabs), and a focused **Needs More Practice** panel showing only skills/mistakes you actually struggled with.
+
 ## [1.0.1] - 2026-12-08
 ### Added
 - **1-Click Desktop App Icon (No Terminal Needed):** Click **Desktop Icon** (or open the version modal) to create `SQL Training Ground.app` on macOS Desktop (with custom app icon & baked-in PATH) or `SQL Training Ground.lnk` on Windows Desktop. Double-clicking automatically launches Docker Desktop if stopped, brings up MySQL 8 & PostgreSQL 16, starts the app silently in background, and opens your browser.
