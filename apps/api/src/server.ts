@@ -29,6 +29,7 @@ import { buildAdaptiveSession } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
+import { applyUpdate, checkForUpdates, getLocalAppVersion } from "./system/updater.js";
 
 const DraftBodySchema = z.object({
   sql: z.string(),
@@ -137,12 +138,14 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
 
   // GET /api/health
   app.get("/api/health", async () => {
-    const [mysqlHealth, pgHealth] = await Promise.all([
+    const [mysqlHealth, pgHealth, appVersion] = await Promise.all([
       mysqlRunner.checkHealth(),
       pgRunner.checkHealth(),
+      getLocalAppVersion(),
     ]);
     return {
       ok: mysqlHealth.ok && pgHealth.ok,
+      appVersion,
       machineId: config.machineId,
       dataDir: config.dataDir,
       problemCount: problems.length,
@@ -158,6 +161,21 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
         apiKeyConfigured: aiProvider.isConfigured(),
       },
     };
+  });
+
+  // GET /api/system/update-check
+  app.get("/api/system/update-check", async () => {
+    return checkForUpdates();
+  });
+
+  // POST /api/system/update-apply
+  app.post("/api/system/update-apply", async () => {
+    const result = await applyUpdate();
+    if (result.ok) {
+      gradingService.clearCache();
+      await reloadState();
+    }
+    return result;
   });
 
   // GET /api/taxonomy

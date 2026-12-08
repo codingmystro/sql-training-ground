@@ -1,6 +1,6 @@
 {
   "name": "sql-training-ground",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Offline-first adaptive SQL training platform on real MySQL 8 and PostgreSQL 16 engines",
   "packageManager": "pnpm@12.21.0",
@@ -17,7 +17,8 @@
     "build": "pnpm --filter @stg/shared build && pnpm --filter @stg/api build && pnpm --filter @stg/web build",
     "test": "pnpm --filter @stg/shared test && pnpm --filter @stg/api test",
     "typecheck": "pnpm -r typecheck",
-    "verify:curriculum": "pnpm --filter @stg/curriculum verify"
+    "verify:curriculum": "pnpm --filter @stg/curriculum verify",
+    "update:app": "tsx scripts/update-app.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

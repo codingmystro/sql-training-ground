@@ -67,3 +67,14 @@ pnpm dev
 ```
 - Web UI: `http://localhost:3000`
 - Fastify API: `http://localhost:4000` (automatically proxied at `/api/*` by Next.js)
+
+## Updating to the Latest Version
+
+The app uses semantic versioning (`package.json` + [`CHANGELOG.md`](./CHANGELOG.md)) and includes a built-in updater:
+
+- **In-App (Recommended):** Click the version badge (`v1.0.0`) in the top navigation bar (turns green with **`Update vX.Y.Z`** when a newer release is available on GitHub) → review the changelog → click **Update Now**. Your local progress in `$DATA_DIR` and `.env` are untouched.
+- **CLI Alternative (Mac & Windows):**
+  ```bash
+  pnpm update:app
+  ```
+- **Offline Safe:** When you have no internet connection, the update check degrades gracefully to `Offline` without blocking any features.

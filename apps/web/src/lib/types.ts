@@ -13,6 +13,7 @@ import type {
 
 export interface HealthResponse {
   ok: boolean;
+  appVersion?: string;
   machineId: string;
   dataDir: string;
   problemCount: number;
@@ -27,6 +28,35 @@ export interface HealthResponse {
     model: string;
     apiKeyConfigured: boolean;
   };
+}
+
+export interface UpdateCheckResult {
+  status: "up_to_date" | "update_available" | "offline" | "error";
+  currentVersion: string;
+  latestVersion: string;
+  currentCommit: string;
+  latestCommit: string;
+  branch: string;
+  commitsBehind: number;
+  commitsAhead: number;
+  dirtyWorktree: boolean;
+  changes: Array<{ hash: string; date: string; subject: string }>;
+  needsInstall: boolean;
+  needsRestartHint: boolean;
+  checkedAt: string;
+  message?: string;
+}
+
+export interface UpdateApplyResult {
+  ok: boolean;
+  previousVersion: string;
+  newVersion: string;
+  previousCommit: string;
+  newCommit: string;
+  steps: Array<{ name: string; ok: boolean; output: string }>;
+  needsRestart: boolean;
+  needsDbResetHint: boolean;
+  message: string;
 }
 
 export interface ProblemListItem {

@@ -17,6 +17,8 @@ import type {
   SolutionResponse,
   Track,
   TrapTag,
+  UpdateApplyResult,
+  UpdateCheckResult,
   Verdict,
 } from "./types";
 
@@ -138,6 +140,13 @@ export const api = {
 
   reloadSync: () =>
     apiFetch<{ ok: boolean; problemCount: number; eventCount: number }>("/api/sync/reload", {
+      method: "POST",
+    }),
+
+  checkUpdate: () => apiFetch<UpdateCheckResult>("/api/system/update-check"),
+
+  applyUpdate: () =>
+    apiFetch<UpdateApplyResult>("/api/system/update-apply", {
       method: "POST",
     }),
 
