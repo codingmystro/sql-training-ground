@@ -15,6 +15,8 @@ export interface ProblemSrsCard {
 }
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
+/** Gap after which a new attempt counts as a fresh study session. */
+const SESSION_GAP_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Pure Modified SM-2 Spaced Repetition state reconstructed from append-only history events.
@@ -41,6 +43,8 @@ export function computeSrsCards(
 
   // Track consecutive WAs before an AC for quality calculation
   const priorWa = new Map<string, number>();
+  // Track the last attempt per problem+dialect so the WA counter can reset between sessions
+  const lastAttemptAt = new Map<string, number>();
 
   for (const ev of events) {
     if (ev.type !== "submission_evaluated" && ev.type !== "problem_skipped") continue;
@@ -55,6 +59,17 @@ export function computeSrsCards(
     }
 
     const key = `${ev.problemId}:${ev.dialect}`;
+    const tsMs = new Date(ev.ts).getTime();
+
+    // The WA counter measures struggle within the CURRENT sitting. Without this reset it
+    // accumulates since the last AC, so failures from a past session would still depress
+    // the quality of a clean first-try solve days later.
+    const prevAttemptMs = lastAttemptAt.get(key);
+    if (prevAttemptMs !== undefined && tsMs - prevAttemptMs > SESSION_GAP_MS) {
+      priorWa.set(key, 0);
+    }
+    lastAttemptAt.set(key, tsMs);
+
     const waCount = priorWa.get(key) ?? 0;
 
     if (ev.verdict === "AC") {
@@ -67,13 +82,14 @@ export function computeSrsCards(
         quality = 3;
       }
 
-      // Avoid double-counting immediate back-to-back AC submissions within 10 minutes on the same dialect
-      const sameRecentReview =
-        card.lastReviewedAt &&
-        card.lastDialect === ev.dialect &&
-        new Date(ev.ts).getTime() - new Date(card.lastReviewedAt).getTime() < 10 * 60 * 1000;
+      // SM-2 intervals measure retention ACROSS TIME, not repetitions within one sitting.
+      // Re-solving a problem before it falls due - e.g. the Dual-Dialect Challenge offered
+      // right after an AC - is valuable practice, but it tests transfer, not recall, so it
+      // must not climb the interval ladder. Only a card that is actually due advances.
+      const dueAtMs = card.nextReviewAt ? new Date(card.nextReviewAt).getTime() : null;
+      const isDue = dueAtMs === null || tsMs >= dueAtMs;
 
-      if (!sameRecentReview) {
+      if (isDue) {
         applySm2(card, quality, ev.ts);
       }
       card.lastDialect = ev.dialect;
