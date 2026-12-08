@@ -1,0 +1,124 @@
+# AGENTS.md — Luật làm việc trong repo này
+
+> File này là **nguồn luật duy nhất** cho mọi AI agent làm việc trên repo
+> (Claude Code, Antigravity, hay bất kỳ tool nào khác). `CLAUDE.md` chỉ trỏ về đây.
+> Sửa luật thì sửa file này, đừng nhân bản sang chỗ khác.
+
+## Dự án là gì
+
+SQL Training Ground — app luyện SQL offline-first, chạy query trên **MySQL 8.0 và
+PostgreSQL 16 thật** qua Docker. pnpm monorepo: `apps/api` (Fastify), `apps/web`
+(Next.js), `packages/shared` (logic chấm bài thuần), `packages/curriculum` (36 bài + verify).
+
+Thiết kế chi tiết: `docs/ARCHITECTURE.md`.
+
+**Đây là app tác giả dùng để tự học hằng ngày.** Nó không phải sản phẩm thương mại.
+Nên ưu tiên: đúng > gọn > nhanh. Một lỗi logic âm thầm còn tệ hơn app chạy chậm,
+vì nó dạy sai mà không ai biết.
+
+## LUẬT QUAN TRỌNG NHẤT: không push trực tiếp vào `main`
+
+App có updater tự động (`apps/api/src/system/updater.ts`): nó fetch `origin/main`
+rồi fast-forward local khi người dùng bấm **Update Now** trong app.
+
+Nghĩa là **`main` = bản đang chạy trên máy tác giả**. Commit vỡ lọt vào `main`
+là app chết giữa buổi học.
+
+Vì vậy:
+
+- **LUÔN** làm trên nhánh riêng, mở pull request, để tác giả tự merge.
+- **KHÔNG** `git push origin main`. Không bao giờ.
+- **KHÔNG** sửa file trong working tree local của tác giả rồi để đó: updater từ
+  chối chạy khi có file chưa commit (`"Local files have uncommitted changes"`).
+  Làm qua nhánh trên GitHub, đừng để lại rác ở local.
+
+## Đặt tên nhánh — để biết ai làm gì
+
+| Agent | Tiền tố nhánh |
+|---|---|
+| Claude | `claude/<mô-tả-ngắn>` |
+| Antigravity | `antigravity/<mô-tả-ngắn>` |
+| Tác giả tự làm | `alex/<mô-tả-ngắn>` |
+
+Ví dụ: `claude/fix-srs-same-session`, `antigravity/explain-plan-ui`.
+
+## Commit
+
+Dùng conventional commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
+Dòng tiêu đề dưới 72 ký tự.
+
+Mỗi commit do agent tạo **phải** có trailer ghi rõ agent nào:
+
+```
+fix(srs): không lên bậc SM-2 khi thẻ chưa đến hạn
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+```
+
+Antigravity tự đóng dấu của nó. Đừng sửa trailer của agent khác.
+
+## Pull request
+
+Mô tả PR phải trả lời 3 câu, ngắn gọn:
+
+1. **Sửa gì** — một đoạn.
+2. **Bằng chứng** — số đo, output test, hoặc lệnh đã chạy. Không nói "đã test" suông.
+3. **Rủi ro / chưa làm** — thẳng thắn. Chỗ nào chưa verify được thì ghi ra.
+
+## Ý kiến và quyết định ghi ở đâu
+
+- `docs/reviews/YYYY-MM-DD-<agent>-<chủ-đề>.md` — nhận định, phân tích, đề xuất.
+  Một file một lần review, tên file có tên agent để biết của ai.
+- `docs/decisions.md` — append-only. Mỗi dòng: ngày | ai đề xuất | chốt gì | vì sao.
+  Đây là thứ cần đọc lại sau 6 tháng, không phải log PR.
+
+Không viết nhận định dài vào comment code. Code nói *làm gì*, `docs/reviews/` nói *vì sao*.
+
+## Lệnh
+
+```bash
+pnpm install
+pnpm db:up               # bật MySQL 8 + PG 16 (cần Docker Desktop đang chạy)
+pnpm dev                 # web :3000, api :4000
+pnpm test                # unit test: shared + api
+pnpm typecheck
+pnpm verify:curriculum   # verify 36 bài trên engine thật (chậm, cần db:up)
+pnpm db:down
+```
+
+Trước khi mở PR: `pnpm test` và `pnpm typecheck` phải xanh.
+PR có sửa `packages/curriculum` thì chạy thêm `pnpm verify:curriculum`.
+
+## Quy ước code
+
+- Logic chấm bài giữ **thuần** (không I/O, không ngày giờ ẩn) trong `packages/shared`
+  để test được. Đã sai ở đây là sai toàn hệ thống.
+- Thêm/sửa logic chấm hoặc SRS thì **phải kèm test**, và test phải phủ ca biên,
+  không chỉ ca đẹp.
+- TypeScript strict. Không `any` trong code production.
+- Không tự nâng version trong `package.json` và `CHANGELOG.md` — tác giả tự làm khi release.
+
+## Những chỗ đã biết là dễ sai
+
+Đọc trước khi sửa mấy vùng này:
+
+- **`apps/api/src/adaptive/srs.ts`** — SM-2. Bậc interval (1 ngày → 6 ngày → ×EF) đo
+  **khả năng nhớ sau một khoảng thời gian**, không phải đếm số lần giải. Giải lại
+  trong cùng buổi không được phép đẩy lịch. Sửa ở đây là sửa thứ đang được *đo*,
+  không phải chỉnh tham số.
+- **`packages/shared/src/grading/diff.ts`** — so sánh không quan tâm thứ tự đang
+  sort bằng `localeCompare`, mà ICU **bỏ qua hoàn toàn** ký tự separator `\u001f`.
+  Kết luận đúng/sai không nên phụ thuộc vào chất lượng sort key.
+- **`apps/api/src/grading/guardrail.ts`** — chỉ là lớp phòng thủ *thêm*, nằm trên
+  role read-only của DB. Đừng coi nó là lớp bảo vệ duy nhất, cũng đừng nới nó ra
+  cho tiện.
+- **`.env` và `$DATA_DIR`** — chứa tiến độ học thật và API key. Không đọc, không ghi,
+  không commit. `.env.example` mới là file để sửa.
+
+## Giọng khi trao đổi với tác giả
+
+Tác giả là RM tín dụng SME đang tự học data, không phải dev chuyên. Nên:
+
+- Giải thích **vì sao** sai, không chỉ đưa patch. Cái cần là hiểu, không phải code chạy.
+- Nói thẳng khi code dở hoặc khi đề xuất của tác giả có vấn đề. Không tán dương.
+- Không chắc thì nói không chắc. Chỗ nào chưa verify được thì ghi rõ là chưa verify.
