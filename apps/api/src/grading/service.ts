@@ -1,5 +1,6 @@
 import {
   compareTables,
+  type CellValue,
   type Dialect,
   type GradingResponse,
   type ProblemDefinition,
@@ -14,8 +15,26 @@ import type { SandboxRunner } from "./types.js";
 
 const MAX_REF_CACHE_ENTRIES = 500;
 
+export interface ExampleTablePreview {
+  name: string;
+  columns: string[];
+  rows: CellValue[][];
+}
+
+export interface ProblemExamplePreview {
+  testId: string;
+  name: string;
+  description?: string;
+  inputTables: ExampleTablePreview[];
+  output: {
+    columns: string[];
+    rows: CellValue[][];
+  };
+}
+
 export class GradingService {
   private refCache = new Map<string, QueryTableResult>();
+  private exampleCache = new Map<string, ProblemExamplePreview[]>();
 
   constructor(
     private readonly mysqlRunner: SandboxRunner,
@@ -28,6 +47,77 @@ export class GradingService {
 
   clearCache(): void {
     this.refCache.clear();
+    this.exampleCache.clear();
+  }
+
+  /**
+   * Computes (and caches) LeetCode-style Example Input Tables + Expected Output Table
+   * for public test cases using a real sandbox engine. Never throws if Docker is down.
+   */
+  async getPublicExamplePreviews(problem: ProblemDefinition): Promise<ProblemExamplePreview[]> {
+    const cached = this.exampleCache.get(problem.id);
+    if (cached) return cached;
+
+    const publicTests = problem.testCases.filter((tc) => tc.visibility === "public").slice(0, 2);
+    if (publicTests.length === 0) return [];
+
+    const tableNames = problem.schemaMetadata.tables.map((t) => t.name);
+    const results: ProblemExamplePreview[] = [];
+
+    for (const tc of publicTests) {
+      let preview: ProblemExamplePreview | null = null;
+      for (const dialect of ["postgres", "mysql"] as const) {
+        try {
+          const runner = this.getRunner(dialect);
+          const ddl = dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres;
+          const seed = dialect === "mysql" ? tc.seedMysql : tc.seedPostgres;
+          const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+
+          const res = await runner.runInSandbox({
+            ddl,
+            seed,
+            previewTables: tableNames,
+            queries: [{ id: "ref", sql: refSql }],
+            maxRows: 30,
+          });
+
+          const refOut = res.outcomes["ref"];
+          if (res.setupOk && refOut?.ok && refOut.table) {
+            const inputTables: ExampleTablePreview[] = tableNames.map((name) => {
+              const t = res.inputPreview?.[name];
+              return {
+                name,
+                columns: t?.columns ?? problem.schemaMetadata.tables.find((m) => m.name === name)?.columns.map((c) => c.name) ?? [],
+                rows: (t?.rows ?? []).slice(0, 20),
+              };
+            });
+
+            preview = {
+              testId: tc.id,
+              name: tc.name,
+              description: tc.description,
+              inputTables,
+              output: {
+                columns: refOut.table.columns,
+                rows: refOut.table.rows.slice(0, 20),
+              },
+            };
+            break;
+          }
+        } catch {
+          // Try next dialect or gracefully skip
+        }
+      }
+
+      if (preview) {
+        results.push(preview);
+      }
+    }
+
+    if (results.length > 0) {
+      this.exampleCache.set(problem.id, results);
+    }
+    return results;
   }
 
   async grade(params: {

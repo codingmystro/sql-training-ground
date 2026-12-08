@@ -13,11 +13,8 @@ import {
   ChevronRight,
   Clock,
   Code2,
-  Database,
   History,
-  Lightbulb,
   Loader2,
-  Lock,
   Play,
   Plus,
   Send,
@@ -28,13 +25,14 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
+import { TRAP_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
 import { clearActiveSession, loadActiveSession } from "@/lib/session-storage";
 import type {
   AdaptiveSession,
   Dialect,
   GradingResponse,
+  ProblemExamplePreview,
   PublicProblemDetail,
   SolutionResponse,
   SubmissionEvaluatedEvent,
@@ -42,12 +40,12 @@ import type {
 import { DialectBadges, DifficultyBadge, TrackBadge, VerdictBadge } from "../Badges";
 import { MarkdownView } from "../MarkdownView";
 import { CellDiffTable } from "./CellDiffTable";
-import { SchemaExplorer } from "./SchemaExplorer";
 import { SqlEditor } from "./SqlEditor";
 import { AiCoachPanel } from "./AiCoachPanel";
 import { ExplainPlanViewer } from "./ExplainPlanViewer";
+import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 
-type LeftTab = "description" | "schema" | "dialect" | "coach" | "submissions" | "solution";
+type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
 
 function buildStarterSql(problem: PublicProblemDetail, dialect: Dialect): string {
@@ -63,6 +61,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   const [activeSession, setActiveSession] = useState<AdaptiveSession | null>(null);
   const [problem, setProblem] = useState<PublicProblemDetail | null>(null);
+  const [examples, setExamples] = useState<ProblemExamplePreview[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionEvaluatedEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -87,7 +86,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [gradeError, setGradeError] = useState<string | null>(null);
 
   const [unlockedHintTier, setUnlockedHintTier] = useState<0 | 1 | 2 | 3>(0);
-  const [revealTrapTags, setRevealTrapTags] = useState(false);
   const [solution, setSolution] = useState<SolutionResponse | null>(null);
   const [loadingSolution, setLoadingSolution] = useState(false);
 
@@ -135,6 +133,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       .then(async (res) => {
         if (!active) return;
         setProblem(res.problem);
+        setExamples(res.examples ?? []);
         setSubmissions(res.submissions);
         setCustomSeed(res.problem.publicTestCases[0]?.seedMysql ?? "");
 
@@ -331,7 +330,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     );
   }
 
-  const primarySkillInfo = SKILL_MAP[problem.primarySkill];
   const activeResultTest = gradeResult?.testResults[selectedResultIdx];
   const activePublicTest = problem.publicTestCases[selectedPublicIdx];
 
@@ -529,13 +527,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           className="flex min-h-[300px] min-w-0 shrink-0 flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:min-h-0 lg:border-b-0 lg:border-r"
         >
           <div className="flex h-full min-w-0 flex-col">
-            {/* Left Tab Header */}
-            <div className="flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 text-xs">
+            {/* Left Tab Header (4 clean tabs) */}
+            <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
               <TabButton active={leftTab === "description"} onClick={() => setLeftTab("description")} icon={<BookOpen className="h-3.5 w-3.5" />} label="Description" />
-              <TabButton active={leftTab === "schema"} onClick={() => setLeftTab("schema")} icon={<Database className="h-3.5 w-3.5" />} label="Schema" />
-              <TabButton active={leftTab === "dialect"} onClick={() => setLeftTab("dialect")} icon={<Lightbulb className="h-3.5 w-3.5" />} label="Dialect" />
-              <TabButton active={leftTab === "coach"} onClick={() => setLeftTab("coach")} icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" />} label="AI Coach" />
-              <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`History (${submissions.length})`} />
               <TabButton
                 active={leftTab === "solution"}
                 onClick={() => {
@@ -545,183 +539,20 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 icon={<Code2 className="h-3.5 w-3.5" />}
                 label="Solution"
               />
+              <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`History (${submissions.length})`} />
+              <TabButton active={leftTab === "coach"} onClick={() => setLeftTab("coach")} icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" />} label="AI Coach" />
             </div>
 
             {/* Left Tab Content */}
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               {leftTab === "description" && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                      Skill: <strong className="text-[var(--text-primary)]">{primarySkillInfo?.name ?? problem.primarySkill}</strong>
-                    </span>
-                    <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-muted)]">
-                      {problem.publicTestCases.length} public · {problem.hiddenTestCount} hidden tests
-                    </span>
-                    <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-muted)]">
-                      Order: {problem.gradingRules.orderSensitive ? "Strict" : "Ignored"}
-                    </span>
-                  </div>
-
-                  <MarkdownView content={problem.statementMd} />
-
-                  {problem.constraintsMd && (
-                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-                      <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        Constraints &amp; Edge Cases
-                      </div>
-                      <MarkdownView content={problem.constraintsMd} />
-                    </div>
-                  )}
-
-                  {/* Quick Schema Overview */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        Tables
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setLeftTab("schema")}
-                        className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-                      >
-                        Inspect full schema →
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {problem.schemaMetadata.tables.map((t) => (
-                        <button
-                          key={t.name}
-                          type="button"
-                          onClick={() => setLeftTab("schema")}
-                          className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] hover:border-sky-500/50"
-                        >
-                          {t.name} <span className="text-[var(--text-muted)]">({t.columns.length})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Spoiler-guarded Traps */}
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-                        Edge-Case Traps Tested ({problem.traps.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setRevealTrapTags((v) => !v)}
-                        className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-                      >
-                        {revealTrapTags ? "Hide" : "Reveal spoiler"}
-                      </button>
-                    </div>
-                    {revealTrapTags && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {problem.traps.map((tag) => (
-                          <span
-                            key={tag}
-                            title={TRAP_MAP[tag]?.description}
-                            className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
-                          >
-                            {TRAP_MAP[tag]?.label ?? tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {leftTab === "schema" && (
-                <SchemaExplorer
+                <LeetCodeProblemDescription
                   problem={problem}
                   dialect={dialect}
-                  onInsertIdentifier={(text) => handleSqlChange(`${sqlByDialect[dialect]}${text}`)}
+                  examples={examples}
+                  revealedHintTier={unlockedHintTier}
+                  onUnlockHint={(tier) => void handleUnlockHint(tier)}
                 />
-              )}
-
-              {leftTab === "dialect" && (
-                <div className="space-y-5">
-                  <div className="space-y-2.5">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                      Dialect Parity: MySQL 8 vs PostgreSQL 16
-                    </h3>
-                    <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3">
-                      <div className="mb-1 text-xs font-semibold text-amber-700 dark:text-amber-300">MySQL 8.0</div>
-                      <MarkdownView content={problem.dialectNotes.mysql} />
-                    </div>
-                    <div className="rounded-lg border border-sky-500/25 bg-sky-500/[0.06] p-3">
-                      <div className="mb-1 text-xs font-semibold text-sky-700 dark:text-sky-300">PostgreSQL 16</div>
-                      <MarkdownView content={problem.dialectNotes.postgres} />
-                    </div>
-                    {problem.dialectNotes.keyDifferences.length > 0 && (
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-                        <div className="mb-1.5 text-xs font-semibold text-[var(--text-primary)]">Key Differences</div>
-                        <ul className="list-disc space-y-1.5 pl-4 text-xs text-[var(--text-secondary)]">
-                          {problem.dialectNotes.keyDifferences.map((d, i) => (
-                            <li key={i}>
-                              <MarkdownView content={d} className="text-xs" />
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3-Tier Progressive Hints */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
-                        Progressive Hints (3 Tiers)
-                      </h3>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        Unlocked: {unlockedHintTier}/3
-                      </span>
-                    </div>
-
-                    {([1, 2, 3] as const).map((tier) => {
-                      const titles = ["Tier 1 · Edge-Case Nudge", "Tier 2 · Query Strategy", "Tier 3 · SQL Skeleton"];
-                      const unlocked = unlockedHintTier >= tier;
-                      const canUnlock = tier === 1 || unlockedHintTier >= tier - 1;
-                      return (
-                        <div
-                          key={tier}
-                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">
-                              {titles[tier - 1]}
-                            </span>
-                            {!unlocked && (
-                              <button
-                                type="button"
-                                disabled={!canUnlock}
-                                onClick={() => void handleUnlockHint(tier)}
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
-                              >
-                                <Lock className="h-3 w-3" /> Unlock
-                              </button>
-                            )}
-                          </div>
-                          {unlocked && (
-                            <div className="mt-2">
-                              {tier === 3 ? (
-                                <pre className="overflow-x-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 font-mono text-xs text-[var(--text-primary)]">
-                                  <code>{problem.hints[tier - 1] ?? ""}</code>
-                                </pre>
-                              ) : (
-                                <MarkdownView content={problem.hints[tier - 1] ?? ""} />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
               )}
 
               {leftTab === "coach" && (

@@ -194,6 +194,23 @@ export interface AdaptiveSession {
   };
 }
 
+export interface ExampleTablePreview {
+  name: string;
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+}
+
+export interface ProblemExamplePreview {
+  testId: string;
+  name: string;
+  description?: string;
+  inputTables: ExampleTablePreview[];
+  output: {
+    columns: string[];
+    rows: Array<Array<string | number | boolean | null>>;
+  };
+}
+
 export interface ProblemDetailResponse {
   problem: PublicProblemDetail;
   submissions: SubmissionEvaluatedEvent[];
@@ -205,6 +222,7 @@ export interface ProblemDetailResponse {
     suggestedDialect: Dialect;
     nextReviewAt?: string;
   } | null;
+  examples?: ProblemExamplePreview[];
 }
 
 export interface SolutionResponse {

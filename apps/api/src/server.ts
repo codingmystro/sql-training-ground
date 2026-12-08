@@ -354,10 +354,13 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       },
     };
 
+    const examples = await gradingService.getPublicExamplePreviews(problem);
+
     return {
       problem: detail,
       submissions: prog?.submissions ?? [],
       srs: userState.srsCards[problem.id] ?? null,
+      examples,
     };
   });
 

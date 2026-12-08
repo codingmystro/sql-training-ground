@@ -3,6 +3,11 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.3] - 2026-12-08
+### Changed
+- **LeetCode SQL 50–Style Problem Description:** Every problem now displays full Schema tables (`Column Name | Type` with PK/FK badges + collapsible `SQL Schema` DDL), the problem statement, and real **Example 1 / Example 2** Input & Expected Output data tables directly inside `Description` (auto-generated & cached from real engines for all 36 curated + AI-generated problems).
+- **Simplified 4-Tab Workspace Left Pane:** Reduced from 6 tabs to **4 clean tabs** (`Description | Solution | History | AI Coach`), folding `Schema`, `Dialect Notes`, `Hints`, and spoiler `Traps` neatly inside `Description`.
+
 ## [1.0.2] - 2026-12-08
 ### Changed
 - **Redesigned Clean & Action-First Dashboard:** Replaced the noisy 34-skill heatmap, marketing text block, and 4-mode session jargon with a clear **Next Problem** hero action card (`Solve Now` + 1-click `4-Problem Practice Session`), compact progress bar, LeetCode-style **Up Next to Practice** queue (with `All` / `SQL 50 Core` / `Advanced` tabs), and a focused **Needs More Practice** panel showing only skills/mistakes you actually struggled with.
