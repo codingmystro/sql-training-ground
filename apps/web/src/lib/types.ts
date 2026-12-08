@@ -43,6 +43,7 @@ export interface UpdateCheckResult {
   changes: Array<{ hash: string; date: string; subject: string }>;
   needsInstall: boolean;
   needsRestartHint: boolean;
+  needsDbResetHint: boolean;
   checkedAt: string;
   message?: string;
 }

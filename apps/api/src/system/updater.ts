@@ -26,6 +26,7 @@ export interface UpdateCheckResult {
   changes: CommitSummary[];
   needsInstall: boolean;
   needsRestartHint: boolean;
+  needsDbResetHint: boolean;
   checkedAt: string;
   message?: string;
 }
@@ -111,6 +112,18 @@ export function analyzeChangedFiles(files: string[]): {
   return { needsInstall, needsSharedBuild, needsRestartHint, needsDbResetHint };
 }
 
+export function formatUpdatedRange(
+  previousVersion: string,
+  newVersion: string,
+  previousCommit: string,
+  newCommit: string
+): string {
+  if (previousVersion !== newVersion) {
+    return `v${previousVersion} → v${newVersion} (${newCommit})`;
+  }
+  return `${previousCommit} → ${newCommit} (v${newVersion})`;
+}
+
 /**
  * Checks origin/main for newer commits/versions without modifying any local files.
  * Degrades cleanly to status: "offline" when there is no network connectivity.
@@ -146,6 +159,7 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
       changes: [],
       needsInstall: false,
       needsRestartHint: false,
+      needsDbResetHint: false,
       checkedAt,
       message: `Git repository not available: ${(err as Error).message}`,
     };
@@ -169,6 +183,7 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
       changes: [],
       needsInstall: false,
       needsRestartHint: false,
+      needsDbResetHint: false,
       checkedAt,
       message: `Offline or GitHub unreachable (${msg.slice(0, 120)}). App works 100% offline.`,
     };
@@ -181,7 +196,7 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
       runCmd("git", ["rev-list", "--count", "origin/main..HEAD"]),
       runCmd("git", ["show", "origin/main:package.json"]).catch(() => ({ stdout: "", stderr: "" })),
       runCmd("git", ["log", "HEAD..origin/main", "--pretty=format:%h|%cs|%s", "-n", "20"]),
-      runCmd("git", ["diff", "--name-only", "HEAD..origin/main"]),
+      runCmd("git", ["diff", "--name-only", "HEAD...origin/main"]),
     ]);
 
     const latestCommit = latestShaRes.stdout || currentCommit;
@@ -200,7 +215,10 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
 
     const changes = parseCommitLogLines(logRes.stdout);
     const changedFiles = diffFilesRes.stdout ? diffFilesRes.stdout.split(/\r?\n/).filter(Boolean) : [];
-    const flags = analyzeChangedFiles(changedFiles);
+    const flags =
+      commitsBehind > 0
+        ? analyzeChangedFiles(changedFiles)
+        : { needsInstall: false, needsSharedBuild: false, needsRestartHint: false, needsDbResetHint: false };
 
     return {
       status: commitsBehind > 0 ? "update_available" : "up_to_date",
@@ -215,6 +233,7 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
       changes,
       needsInstall: flags.needsInstall,
       needsRestartHint: flags.needsRestartHint,
+      needsDbResetHint: flags.needsDbResetHint,
       checkedAt,
       message:
         commitsBehind > 0
@@ -235,6 +254,7 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
       changes: [],
       needsInstall: false,
       needsRestartHint: false,
+      needsDbResetHint: false,
       checkedAt,
       message: (err as Error).message,
     };
@@ -341,6 +361,7 @@ export async function applyUpdate(): Promise<UpdateApplyResult> {
 
     const newVersion = await getLocalAppVersion();
     const newCommit = (await runCmd("git", ["rev-parse", "--short", "HEAD"])).stdout || previousCommit;
+    const updatedRange = formatUpdatedRange(previousVersion, newVersion, previousCommit, newCommit);
 
     return {
       ok: true,
@@ -352,8 +373,8 @@ export async function applyUpdate(): Promise<UpdateApplyResult> {
       needsRestart: flags.needsRestartHint,
       needsDbResetHint: flags.needsDbResetHint,
       message: flags.needsRestartHint
-        ? `Updated v${previousVersion} → v${newVersion} (${newCommit}). Restart \`pnpm dev\` if needed to load backend/package changes.`
-        : `Updated v${previousVersion} → v${newVersion} (${newCommit})! Refresh your browser if it does not auto-reload.`,
+        ? `Updated ${updatedRange}. Restart \`pnpm dev\` if needed to load backend/package changes.`
+        : `Updated ${updatedRange}! Refresh your browser if it does not auto-reload.`,
     };
   } catch (err) {
     const msg = (err as Error).message || "Update failed.";
