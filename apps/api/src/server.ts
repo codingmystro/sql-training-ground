@@ -21,6 +21,7 @@ import type { AppConfig } from "./config.js";
 import { MysqlSandboxRunner } from "./grading/mysql-runner.js";
 import { PostgresSandboxRunner } from "./grading/pg-runner.js";
 import { GradingService } from "./grading/service.js";
+import { runExplainPlan } from "./grading/explain.js";
 import { DataDirStore } from "./storage/data-dir.js";
 import { startDataDirWatcher } from "./storage/watcher.js";
 import { recomputeUserState, type RecomputedUserState } from "./adaptive/recompute.js";
@@ -317,9 +318,13 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     };
   });
 
-  // POST /api/grade/run
+  // POST /api/grade/run (supports optional customSeed for user-authored test cases)
+  const RunRequestSchema = GradeRequestSchema.extend({
+    customSeed: z.string().max(15000).optional(),
+  });
+
   app.post("/api/grade/run", async (req, reply) => {
-    const parsed = GradeRequestSchema.safeParse(req.body);
+    const parsed = RunRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: "Invalid request", issues: parsed.error.issues });
     }
@@ -334,6 +339,37 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       dialect: parsed.data.dialect,
       sql: parsed.data.sql,
       mode: "run",
+      customSeed: parsed.data.customSeed,
+    });
+  });
+
+  // POST /api/grade/explain (EXPLAIN / EXPLAIN ANALYZE plan on real MySQL 8 or PostgreSQL 16)
+  const ExplainRequestSchema = z.object({
+    problemId: z.string().min(1),
+    dialect: DialectSchema,
+    sql: z.string().min(1),
+    analyze: z.boolean().default(true),
+    customSeed: z.string().max(15000).optional(),
+  });
+
+  app.post("/api/grade/explain", async (req, reply) => {
+    const parsed = ExplainRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid explain request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+
+    return runExplainPlan({
+      problem,
+      dialect: parsed.data.dialect,
+      sql: parsed.data.sql,
+      analyze: parsed.data.analyze,
+      customSeed: parsed.data.customSeed,
+      runner: gradingService.getRunner(parsed.data.dialect),
     });
   });
 

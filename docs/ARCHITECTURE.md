@@ -1,6 +1,6 @@
 # SQL Training Ground — System Design & MVP Blueprint
 
-> **Trạng thái:** Approved v1.0 (Đang triển khai Phase 1 — MVP)  
+> **Trạng thái:** Implemented v1.0 (Hoàn tất cả 4 Phases — Verified on MySQL 8.0 & PostgreSQL 16)  
 > **Repository:** `codingmystro/sql-training-ground`  
 > **Mục tiêu:** Xây dựng nền tảng luyện SQL thích ứng (Adaptive SQL Training) chạy **Offline-First ($0/tháng)** trên **MySQL 8** và **PostgreSQL 16** thật, lấy cảm hứng từ độ gắt edge-case của **LeetCode SQL 50** và mở rộng lên **Advanced SQL**.
 

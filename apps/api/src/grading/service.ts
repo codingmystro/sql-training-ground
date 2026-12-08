@@ -35,13 +35,26 @@ export class GradingService {
     dialect: Dialect;
     sql: string;
     mode: "run" | "submit";
+    customSeed?: string;
   }): Promise<GradingResponse> {
-    const { problem, dialect, sql, mode } = params;
+    const { problem, dialect, sql, mode, customSeed } = params;
 
-    const testCases =
-      mode === "run"
-        ? problem.testCases.filter((tc) => tc.visibility === "public")
-        : problem.testCases;
+    const testCases: TestCase[] =
+      mode === "run" && customSeed !== undefined
+        ? [
+            {
+              id: "tc_custom",
+              name: "Custom Testcase",
+              visibility: "public",
+              trapsTested: [],
+              description: "User-defined custom seed evaluated against verified reference SQL.",
+              seedMysql: customSeed,
+              seedPostgres: customSeed,
+            },
+          ]
+        : mode === "run"
+          ? problem.testCases.filter((tc) => tc.visibility === "public")
+          : problem.testCases;
 
     const guard = validateUserSql(sql, { allowDml: problem.gradingRules.allowDml });
     if (!guard.ok || !guard.cleanedSql) {
@@ -124,9 +137,10 @@ export class GradingService {
     const ddl = dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres;
     const seed = dialect === "mysql" ? tc.seedMysql : tc.seedPostgres;
     const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+    const isCustom = tc.id === "tc_custom";
     const cacheKey = `${problem.id}:${problem.version}:${dialect}:${tc.id}`;
 
-    const cachedRef = this.refCache.get(cacheKey);
+    const cachedRef = isCustom ? undefined : this.refCache.get(cacheKey);
     const queries = cachedRef
       ? [{ id: "user", sql: userSql }]
       : [
@@ -171,7 +185,9 @@ export class GradingService {
         };
       }
       expectedTable = refOutcome.table;
-      this.setRefCache(cacheKey, expectedTable);
+      if (!isCustom) {
+        this.setRefCache(cacheKey, expectedTable);
+      }
     }
 
     const userOutcome = sandboxRes.outcomes.user;

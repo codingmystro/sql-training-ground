@@ -4,6 +4,7 @@ import type {
   DashboardResponse,
   Dialect,
   Difficulty,
+  ExplainResponse,
   GenerationStreamEvent,
   GradingResponse,
   HealthResponse,
@@ -66,8 +67,20 @@ export const api = {
   getSolution: (slug: string) =>
     apiFetch<SolutionResponse>(`/api/problems/${encodeURIComponent(slug)}/solution`),
 
-  runSql: (payload: { problemId: string; dialect: Dialect; sql: string }) =>
+  runSql: (payload: { problemId: string; dialect: Dialect; sql: string; customSeed?: string }) =>
     apiFetch<GradingResponse>("/api/grade/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  explainSql: (payload: {
+    problemId: string;
+    dialect: Dialect;
+    sql: string;
+    analyze?: boolean;
+    customSeed?: string;
+  }) =>
+    apiFetch<ExplainResponse>("/api/grade/explain", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

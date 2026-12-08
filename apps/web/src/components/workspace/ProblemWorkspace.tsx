@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   BookOpen,
@@ -18,6 +19,7 @@ import {
   Loader2,
   Lock,
   Play,
+  Plus,
   Send,
   SkipForward,
   Sparkles,
@@ -43,9 +45,10 @@ import { CellDiffTable } from "./CellDiffTable";
 import { SchemaExplorer } from "./SchemaExplorer";
 import { SqlEditor } from "./SqlEditor";
 import { AiCoachPanel } from "./AiCoachPanel";
+import { ExplainPlanViewer } from "./ExplainPlanViewer";
 
 type LeftTab = "description" | "schema" | "dialect" | "coach" | "submissions" | "solution";
-type BottomTab = "testcase" | "result";
+type BottomTab = "testcase" | "result" | "explain";
 
 function buildStarterSql(problem: PublicProblemDetail, dialect: Dialect): string {
   const firstTable = problem.schemaMetadata.tables[0]?.name ?? "table_name";
@@ -74,6 +77,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [leftTab, setLeftTab] = useState<LeftTab>("description");
   const [bottomTab, setBottomTab] = useState<BottomTab>("testcase");
   const [selectedPublicIdx, setSelectedPublicIdx] = useState(0);
+  const [isCustomSelected, setIsCustomSelected] = useState(false);
+  const [customSeed, setCustomSeed] = useState("");
   const [selectedResultIdx, setSelectedResultIdx] = useState(0);
 
   const [grading, setGrading] = useState(false);
@@ -123,6 +128,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     setSolution(null);
     setUnlockedHintTier(0);
     setElapsedSec(0);
+    setIsCustomSelected(false);
 
     api
       .getProblem(slug)
@@ -130,6 +136,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         if (!active) return;
         setProblem(res.problem);
         setSubmissions(res.submissions);
+        setCustomSeed(res.problem.publicTestCases[0]?.seedMysql ?? "");
 
         const [mysqlDraft, pgDraft] = await Promise.all([
           api.getDraft(res.problem.id, "mysql").catch(() => ({ sql: null })),
@@ -178,29 +185,33 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     [dialect, problem]
   );
 
-  const handleRun = useCallback(async () => {
-    if (!problem || grading) return;
-    setGrading(true);
-    setGradingMode("run");
-    setGradeError(null);
-    setBottomTab("result");
+  const handleRun = useCallback(
+    async (customSeedOverride?: string) => {
+      if (!problem || grading) return;
+      setGrading(true);
+      setGradingMode("run");
+      setGradeError(null);
+      setBottomTab("result");
 
-    try {
-      const res = await api.runSql({
-        problemId: problem.id,
-        dialect,
-        sql: sqlByDialect[dialect],
-      });
-      setGradeResult(res);
-      const firstFail = res.testResults.findIndex((t) => t.verdict !== "AC");
-      setSelectedResultIdx(firstFail >= 0 ? firstFail : 0);
-    } catch (err) {
-      setGradeError((err as Error).message);
-    } finally {
-      setGrading(false);
-      setGradingMode(null);
-    }
-  }, [problem, grading, dialect, sqlByDialect]);
+      try {
+        const res = await api.runSql({
+          problemId: problem.id,
+          dialect,
+          sql: sqlByDialect[dialect],
+          customSeed: customSeedOverride,
+        });
+        setGradeResult(res);
+        const firstFail = res.testResults.findIndex((t) => t.verdict !== "AC");
+        setSelectedResultIdx(firstFail >= 0 ? firstFail : 0);
+      } catch (err) {
+        setGradeError((err as Error).message);
+      } finally {
+        setGrading(false);
+        setGradingMode(null);
+      }
+    },
+    [problem, grading, dialect, sqlByDialect]
+  );
 
   const handleSubmit = useCallback(async () => {
     if (!problem || grading) return;
@@ -515,16 +526,16 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         <style>{`@media (min-width: 1024px) { #stg-left-pane { width: ${leftWidthPct}%; } }`}</style>
         <section
           id="stg-left-pane"
-          className="flex min-h-[300px] shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:min-h-0 lg:border-b-0 lg:border-r"
+          className="flex min-h-[300px] min-w-0 shrink-0 flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:min-h-0 lg:border-b-0 lg:border-r"
         >
-          <div className="flex h-full flex-col">
+          <div className="flex h-full min-w-0 flex-col">
             {/* Left Tab Header */}
-            <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
+            <div className="flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 text-xs">
               <TabButton active={leftTab === "description"} onClick={() => setLeftTab("description")} icon={<BookOpen className="h-3.5 w-3.5" />} label="Description" />
               <TabButton active={leftTab === "schema"} onClick={() => setLeftTab("schema")} icon={<Database className="h-3.5 w-3.5" />} label="Schema" />
               <TabButton active={leftTab === "dialect"} onClick={() => setLeftTab("dialect")} icon={<Lightbulb className="h-3.5 w-3.5" />} label="Dialect" />
               <TabButton active={leftTab === "coach"} onClick={() => setLeftTab("coach")} icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" />} label="AI Coach" />
-              <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`Submissions (${submissions.length})`} />
+              <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`History (${submissions.length})`} />
               <TabButton
                 active={leftTab === "solution"}
                 onClick={() => {
@@ -849,9 +860,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         />
 
         {/* RIGHT PANE: Top Editor + Bottom Results */}
-        <section ref={rightPaneRef} className="flex min-h-0 flex-1 flex-col">
+        <section ref={rightPaneRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Top: Monaco SQL Editor */}
-          <div style={{ height: `${editorHeightPct}%` }} className="min-h-[180px] shrink-0">
+          <div style={{ height: `${editorHeightPct}%` }} className="min-h-[180px] min-w-0 shrink-0 overflow-hidden">
             <SqlEditor
               value={sqlByDialect[dialect]}
               onChange={handleSqlChange}
@@ -871,8 +882,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             className="h-1.5 shrink-0 cursor-row-resize border-y border-[var(--border-subtle)] bg-[var(--bg-app)] transition hover:bg-sky-500/40"
           />
 
-          {/* Bottom: Testcase / Test Result */}
-          <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-panel)]">
+          {/* Bottom: Testcase / Test Result / Explain Plan */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-panel)]">
             <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
               <div className="flex items-center gap-1">
                 <TabButton
@@ -895,6 +906,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   }
                   label="Test Result"
                 />
+                <TabButton
+                  active={bottomTab === "explain"}
+                  onClick={() => setBottomTab("explain")}
+                  icon={<Activity className="h-3.5 w-3.5 text-purple-500" />}
+                  label="Explain Plan"
+                />
               </div>
 
               {gradeResult && (
@@ -915,9 +932,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                       <button
                         key={tc.id}
                         type="button"
-                        onClick={() => setSelectedPublicIdx(idx)}
+                        onClick={() => {
+                          setIsCustomSelected(false);
+                          setSelectedPublicIdx(idx);
+                        }}
                         className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                          selectedPublicIdx === idx
+                          !isCustomSelected && selectedPublicIdx === idx
                             ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
                             : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         }`}
@@ -925,27 +945,87 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                         Case {idx + 1}: {tc.name}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomSelected(true)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                        isCustomSelected
+                          ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <Plus className="h-3 w-3" /> Custom Case
+                    </button>
                   </div>
 
-                  {activePublicTest && (
-                    <div className="space-y-2">
-                      {activePublicTest.description && (
-                        <p className="text-xs text-[var(--text-secondary)]">{activePublicTest.description}</p>
-                      )}
-                      <div>
-                        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                          Seed Data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
+                  {isCustomSelected ? (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[var(--text-secondary)]">
+                          Write custom <code className="font-mono">INSERT INTO ...</code> seed SQL — we grade your query against the verified reference solution on this exact input!
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const first = problem.publicTestCases[0];
+                              setCustomSeed(
+                                dialect === "mysql" ? (first?.seedMysql ?? "") : (first?.seedPostgres ?? "")
+                              );
+                            }}
+                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            Reset to Case 1
+                          </button>
+                          <button
+                            type="button"
+                            disabled={grading}
+                            onClick={() => void handleRun(customSeed)}
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                          >
+                            <Play className="h-3 w-3" /> Run Custom Case
+                          </button>
                         </div>
-                        <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
-                          <code>
-                            {(dialect === "mysql" ? activePublicTest.seedMysql : activePublicTest.seedPostgres) ||
-                              "-- (empty tables)"}
-                          </code>
-                        </pre>
                       </div>
+                      <textarea
+                        value={customSeed}
+                        onChange={(e) => setCustomSeed(e.target.value)}
+                        rows={6}
+                        spellCheck={false}
+                        placeholder="INSERT INTO ... VALUES (...); (Leave empty to test empty-table edge case!)"
+                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)] focus:border-emerald-500 focus:outline-none"
+                      />
                     </div>
+                  ) : (
+                    activePublicTest && (
+                      <div className="space-y-2">
+                        {activePublicTest.description && (
+                          <p className="text-xs text-[var(--text-secondary)]">{activePublicTest.description}</p>
+                        )}
+                        <div>
+                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            Seed Data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
+                          </div>
+                          <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                            <code>
+                              {(dialect === "mysql" ? activePublicTest.seedMysql : activePublicTest.seedPostgres) ||
+                                "-- (empty tables)"}
+                            </code>
+                          </pre>
+                        </div>
+                      </div>
+                    )
                   )}
                 </div>
+              )}
+
+              {bottomTab === "explain" && (
+                <ExplainPlanViewer
+                  problemId={problem.id}
+                  dialect={dialect}
+                  sql={sqlByDialect[dialect]}
+                  customSeed={isCustomSelected ? customSeed : undefined}
+                />
               )}
 
               {bottomTab === "result" && (
@@ -966,6 +1046,39 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     </div>
                   ) : (
                     <>
+                      {/* Dual-Dialect Challenge CTA Banner after AC */}
+                      {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                            <CheckCircle2 className="h-4 w-4" />
+                            <span className="font-semibold">
+                              All {gradeResult.totalTests} public &amp; hidden edge-case tests passed on{" "}
+                              {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"}!
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setLeftTab("coach")}
+                              className="rounded-md border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                            >
+                              AI Code Review
+                            </button>
+                            {((dialect === "mysql" && !problem.status.postgresSolved) ||
+                              (dialect === "postgres" && !problem.status.mysqlSolved)) && (
+                              <button
+                                type="button"
+                                onClick={() => setDialect(dialect === "mysql" ? "postgres" : "mysql")}
+                                className="rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                              >
+                                Dual-Dialect Challenge: Switch to{" "}
+                                {dialect === "mysql" ? "PostgreSQL 16" : "MySQL 8"} →
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Triggered Traps Banner */}
                       {gradeResult.triggeredTraps.length > 0 && (
                         <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs">
@@ -1120,7 +1233,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
         active
           ? "bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs ring-1 ring-[var(--border-subtle)]"
           : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

@@ -220,6 +220,39 @@ export type GenerationStreamEvent =
     }
   | { type: "failed"; error: string; lastVerification?: VerificationReport };
 
+export interface ExplainPlanNode {
+  id: string;
+  depth: number;
+  operation: string;
+  relation?: string;
+  indexName?: string;
+  accessType?: string;
+  estimatedRows?: number;
+  actualRows?: number;
+  totalCost?: number;
+  actualTimeMs?: number;
+  filter?: string;
+  warnings: string[];
+}
+
+export interface ExplainInsight {
+  severity: "good" | "info" | "warn";
+  title: string;
+  detail: string;
+}
+
+export interface ExplainResponse {
+  ok: boolean;
+  dialect: Dialect;
+  analyze: boolean;
+  execTimeMs: number;
+  nodes: ExplainPlanNode[];
+  insights: ExplainInsight[];
+  rawJson?: unknown;
+  rawText?: string;
+  errorMessage?: string;
+}
+
 export type {
   Dialect,
   Difficulty,
