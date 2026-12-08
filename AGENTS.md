@@ -65,6 +65,50 @@ Mô tả PR phải trả lời 3 câu, ngắn gọn:
 2. **Bằng chứng** — số đo, output test, hoặc lệnh đã chạy. Không nói "đã test" suông.
 3. **Rủi ro / chưa làm** — thẳng thắn. Chỗ nào chưa verify được thì ghi ra.
 
+## Ai làm gì, ai duyệt
+
+Dự án này có ba bên, chia việc theo **năng lực của môi trường**, không chia bừa:
+
+1. **Alex + Claude** bàn và chốt việc cần làm.
+2. **Claude** viết brief, kèm tiêu chuẩn verify bắt buộc.
+3. **Antigravity** viết code và verify trên MySQL/PG thật (chạy local, có Docker).
+4. **Claude** đọc pull request, soi lỗi, nói rõ giới hạn của mình.
+5. **Alex** merge, rồi bấm `Update Now` trong app.
+
+Rồi quay lại bước 1.
+
+### Review chéo — không ai tự duyệt mình
+
+Không agent nào được review pull request của chính mình. Claude review PR của
+Antigravity; Antigravity review PR của Claude. Alex là người duy nhất bấm merge.
+
+Tự viết tự duyệt thì vòng kiểm soát hở đúng chỗ nguy hiểm nhất: chỗ mà tác giả
+đã tin là mình làm đúng.
+
+### Nói rõ cái gì đã verify, cái gì chỉ đọc
+
+Mỗi review phải tách bạch hai thứ:
+
+- **Đã chạy và đo được** — kèm output thật, số thật.
+- **Chỉ đọc code, chưa chạy** — nói thẳng là chưa chạy.
+
+Claude chạy trên cloud, **không có Docker và không cài được package từ registry**.
+Nghĩa là Claude không verify được bất cứ thứ gì cần MySQL/PG thật, và thường
+không chạy được `pnpm test`. Với những phần đó Claude chỉ đọc logic.
+
+Nói "ổn rồi" về một thứ mình chưa chạy là sai, kể cả khi đọc thấy đúng. Người
+đọc sẽ hiểu là đã được kiểm tra.
+
+### Thay đổi chạm tới môi trường phải verify trên CẢ hai máy
+
+Alex dùng cả Windows PC và MacBook Air M2, dữ liệu học đồng bộ qua Synology.
+Bất cứ thay đổi nào chạm tới Docker, đường dẫn file, quyền file, hay script khởi
+động đều phải được verify trên **cả hai** hệ điều hành, kèm output thật của từng máy.
+
+Ví dụ có thật: `docker/mysql/my.cnf` chạy đúng trên Mac nhưng bị MySQL bỏ qua trên
+Windows, vì Docker Desktop mount file với quyền world-writable. Đọc code không bao
+giờ lộ ra lỗi đó.
+
 ## Ý kiến và quyết định ghi ở đâu
 
 - `docs/reviews/YYYY-MM-DD-<agent>-<chủ-đề>.md` — nhận định, phân tích, đề xuất.
