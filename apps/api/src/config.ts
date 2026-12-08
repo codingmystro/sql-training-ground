@@ -57,13 +57,29 @@ export interface AppConfig {
     studentPassword: string;
   };
   ai: {
-    provider: string;
+    provider: "gemini" | "ollama" | "openai";
     model: string;
+    apiKey: string;
+    baseUrl?: string;
     apiKeyConfigured: boolean;
   };
 }
 
 export function loadConfig(): AppConfig {
+  const rawProvider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+  const provider: "gemini" | "ollama" | "openai" =
+    rawProvider === "ollama" || rawProvider === "openai" ? rawProvider : "gemini";
+  const apiKey =
+    (provider === "gemini"
+      ? process.env.GEMINI_API_KEY || process.env.AI_API_KEY
+      : process.env.AI_API_KEY || process.env.OPENAI_API_KEY) || "";
+  const defaultModel =
+    provider === "gemini"
+      ? "gemini-2.5-flash"
+      : provider === "ollama"
+        ? "qwen2.5-coder:7b"
+        : "gpt-4o-mini";
+
   return {
     port: envInt("API_PORT", 4000),
     host: process.env.API_HOST || "127.0.0.1",
@@ -90,9 +106,11 @@ export function loadConfig(): AppConfig {
       studentPassword: process.env.PG_STUDENT_PASSWORD || "stg_student_pass",
     },
     ai: {
-      provider: process.env.AI_PROVIDER || "gemini",
-      model: process.env.AI_MODEL || "gemini-2.5-flash",
-      apiKeyConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+      provider,
+      model: process.env.AI_MODEL || defaultModel,
+      apiKey: apiKey.trim(),
+      baseUrl: process.env.AI_BASE_URL || process.env.OLLAMA_BASE_URL || undefined,
+      apiKeyConfigured: provider === "ollama" ? true : apiKey.trim().length > 0,
     },
   };
 }

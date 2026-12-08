@@ -3,12 +3,14 @@ import cors from "@fastify/cors";
 import { ulid } from "ulid";
 import {
   DialectSchema,
+  DifficultySchema,
   GradeRequestSchema,
   SkillIdSchema,
   SKILLS,
   TrackSchema,
   TRAPS,
   TrapTagSchema,
+  VerdictSchema,
   type HistoryEvent,
   type ProblemDefinition,
   type PublicProblemDetail,
@@ -23,6 +25,9 @@ import { DataDirStore } from "./storage/data-dir.js";
 import { startDataDirWatcher } from "./storage/watcher.js";
 import { recomputeUserState, type RecomputedUserState } from "./adaptive/recompute.js";
 import { buildAdaptiveSession } from "./adaptive/session-builder.js";
+import { createAIProvider } from "./ai/provider.js";
+import { generateVerifiedProblem } from "./ai/generator.js";
+import { getCoachHint, getPostAcReview } from "./ai/coach.js";
 
 const DraftBodySchema = z.object({
   sql: z.string(),
@@ -62,6 +67,29 @@ const AdaptiveSessionBodySchema = z.object({
   trapId: TrapTagSchema.optional(),
 });
 
+const GenerateProblemBodySchema = z.object({
+  skillId: SkillIdSchema,
+  traps: z.array(TrapTagSchema).default([]),
+  difficulty: DifficultySchema.default("medium"),
+  domainHint: z.string().max(120).optional(),
+});
+
+const CoachHintBodySchema = z.object({
+  problemId: z.string().min(1),
+  dialect: DialectSchema,
+  userSql: z.string(),
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  lastVerdict: VerdictSchema.optional(),
+  lastError: z.string().optional(),
+  triggeredTraps: z.array(TrapTagSchema).optional(),
+});
+
+const CoachReviewBodySchema = z.object({
+  problemId: z.string().min(1),
+  dialect: DialectSchema,
+  userSql: z.string().min(1),
+});
+
 export interface ServerContext {
   app: FastifyInstance;
   close: () => Promise<void>;
@@ -75,6 +103,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   const mysqlRunner = new MysqlSandboxRunner(config);
   const pgRunner = new PostgresSandboxRunner(config);
   const gradingService = new GradingService(mysqlRunner, pgRunner);
+  const aiProvider = createAIProvider(config);
 
   let problems: ProblemDefinition[] = [];
   let problemsById = new Map<string, ProblemDefinition>();
@@ -122,7 +151,11 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
         mysql: mysqlHealth,
         postgres: pgHealth,
       },
-      ai: config.ai,
+      ai: {
+        provider: aiProvider.name,
+        model: aiProvider.model,
+        apiKeyConfigured: aiProvider.isConfigured(),
+      },
     };
   });
 
@@ -406,6 +439,124 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       return reply.code(400).send({ error: "Invalid session options", issues: parsed.error.issues });
     }
     return buildAdaptiveSession(problems, userState, parsed.data);
+  });
+
+  // POST /api/problems/generate (SSE stream: AI generation + 3-Stage Auto-Verification)
+  app.post("/api/problems/generate", async (req, reply) => {
+    const parsed = GenerateProblemBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid generator request", issues: parsed.error.issues });
+    }
+
+    reply.raw.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "Access-Control-Allow-Origin": "*",
+    });
+
+    const sendEvent = (payload: unknown) => {
+      reply.raw.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      const outcome = await generateVerifiedProblem({
+        request: parsed.data,
+        provider: aiProvider,
+        runners: { mysql: mysqlRunner, postgres: pgRunner },
+        maxAttempts: 3,
+        onProgress: (ev) => {
+          if (ev.type === "completed") return; // Wait until saved & reloaded before emitting final completed event
+          sendEvent(ev);
+        },
+      });
+
+      if (outcome.ok) {
+        watcher.markLocalWrite();
+        await store.saveGeneratedProblem(outcome.problem);
+        await reloadState();
+        sendEvent({
+          type: "completed",
+          problem: {
+            id: outcome.problem.id,
+            slug: outcome.problem.slug,
+            title: outcome.problem.title,
+            difficulty: outcome.problem.difficulty,
+            primarySkill: outcome.problem.primarySkill,
+          },
+          verification: outcome.verification,
+        });
+      }
+    } catch (err) {
+      sendEvent({ type: "failed", error: (err as Error).message });
+    } finally {
+      reply.raw.end();
+    }
+    return reply;
+  });
+
+  // POST /api/coach/hint (Contextual 3-tier hints with graceful offline fallback)
+  app.post("/api/coach/hint", async (req, reply) => {
+    const parsed = CoachHintBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid coach hint request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+
+    const response = await getCoachHint(
+      {
+        problem,
+        dialect: parsed.data.dialect,
+        userSql: parsed.data.userSql,
+        tier: parsed.data.tier,
+        lastVerdict: parsed.data.lastVerdict,
+        lastError: parsed.data.lastError,
+        triggeredTraps: parsed.data.triggeredTraps,
+      },
+      aiProvider
+    );
+
+    // Record hint_used event in JSONL history
+    const event: HistoryEvent = {
+      eventId: ulid(),
+      type: "hint_used",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      problemId: problem.id,
+      dialect: parsed.data.dialect,
+      tier: parsed.data.tier,
+    };
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    events.push(event);
+
+    return response;
+  });
+
+  // POST /api/coach/review (Post-AC code review & cross-dialect comparison)
+  app.post("/api/coach/review", async (req, reply) => {
+    const parsed = CoachReviewBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid coach review request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+
+    return getPostAcReview(
+      {
+        problem,
+        dialect: parsed.data.dialect,
+        userSql: parsed.data.userSql,
+      },
+      aiProvider
+    );
   });
 
   // GET /api/dashboard

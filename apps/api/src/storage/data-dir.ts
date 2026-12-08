@@ -142,4 +142,17 @@ export class DataDirStore {
     await fs.writeFile(tmpPath, sql, "utf8");
     await fs.rename(tmpPath, filePath);
   }
+
+  /**
+   * Atomically saves a 3-stage verified AI-generated problem JSON to $DATA_DIR/problems/generated/.
+   */
+  async saveGeneratedProblem(problem: ProblemDefinition): Promise<string> {
+    await this.ensureDirs();
+    const safeId = problem.id.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const filePath = path.join(this.generatedDir, `${safeId}.json`);
+    const tmpPath = `${filePath}.tmp`;
+    await fs.writeFile(tmpPath, `${JSON.stringify(problem, null, 2)}\n`, "utf8");
+    await fs.rename(tmpPath, filePath);
+    return filePath;
+  }
 }

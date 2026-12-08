@@ -183,6 +183,43 @@ export interface SolutionResponse {
   explanationMd: string;
 }
 
+export interface CoachResponse {
+  mode: "ai" | "offline_fallback";
+  provider: string;
+  contentMd: string;
+}
+
+export interface VerificationStageReport {
+  stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check";
+  passed: boolean;
+  errors: string[];
+  details: string[];
+}
+
+export interface VerificationReport {
+  problemId: string;
+  slug: string;
+  passed: boolean;
+  stages: VerificationStageReport[];
+  durationMs: number;
+}
+
+export type GenerationStreamEvent =
+  | { type: "status"; attempt: number; maxAttempts: number; message: string }
+  | { type: "verification"; attempt: number; report: VerificationReport }
+  | {
+      type: "completed";
+      problem: {
+        id: string;
+        slug: string;
+        title: string;
+        difficulty: Difficulty;
+        primarySkill: SkillId;
+      };
+      verification: VerificationReport;
+    }
+  | { type: "failed"; error: string; lastVerification?: VerificationReport };
+
 export type {
   Dialect,
   Difficulty,

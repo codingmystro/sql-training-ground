@@ -3,21 +3,25 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, Search, X } from "lucide-react";
+import { Loader2, Search, Sparkles, X } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
-import type { ProblemListItem } from "@/lib/types";
+import type { ProblemListItem, SkillId, TrapTag } from "@/lib/types";
 import { DialectBadges, DifficultyBadge, TrackBadge } from "@/components/Badges";
+import { GenerateProblemModal } from "@/components/GenerateProblemModal";
 
 function ProblemsContent() {
   const searchParams = useSearchParams();
   const [items, setItems] = useState<ProblemListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showGenerator, setShowGenerator] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [q, setQ] = useState("");
   const [track, setTrack] = useState(searchParams.get("track") || "");
   const [difficulty, setDifficulty] = useState(searchParams.get("difficulty") || "");
   const [status, setStatus] = useState(searchParams.get("status") || "");
+  const [source, setSource] = useState(searchParams.get("source") || "");
   const [skill, setSkill] = useState(searchParams.get("skill") || "");
   const [trap, setTrap] = useState(searchParams.get("trap") || "");
 
@@ -29,20 +33,22 @@ function ProblemsContent() {
         track: track || undefined,
         difficulty: difficulty || undefined,
         status: status || undefined,
+        source: source || undefined,
         skill: skill || undefined,
         trap: trap || undefined,
       })
       .then((res) => setItems(res.items))
       .finally(() => setLoading(false));
-  }, [q, track, difficulty, status, skill, trap]);
+  }, [q, track, difficulty, status, source, skill, trap, reloadNonce]);
 
-  const hasFilters = Boolean(q || track || difficulty || status || skill || trap);
+  const hasFilters = Boolean(q || track || difficulty || status || source || skill || trap);
 
   const clearAll = () => {
     setQ("");
     setTrack("");
     setDifficulty("");
     setStatus("");
+    setSource("");
     setSkill("");
     setTrap("");
   };
@@ -53,12 +59,22 @@ function ProblemsContent() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">Problem Bank</h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Every curated problem is verified on real MySQL 8.0 and PostgreSQL 16 with strict hidden edge cases.
+            Every curated and AI-generated problem passes 3-stage real-engine verification on MySQL 8.0 &amp; PostgreSQL 16.
           </p>
         </div>
-        <div className="text-xs text-[var(--text-muted)]">
-          Showing <strong className="text-[var(--text-primary)]">{items.length}</strong> problem
-          {items.length === 1 ? "" : "s"}
+        <div className="flex items-center gap-3">
+          <div className="text-xs text-[var(--text-muted)]">
+            Showing <strong className="text-[var(--text-primary)]">{items.length}</strong> problem
+            {items.length === 1 ? "" : "s"}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowGenerator(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Generate AI Problem</span>
+          </button>
         </div>
       </div>
 
@@ -109,6 +125,16 @@ function ProblemsContent() {
           <option value="solved_both">Solved (Both MySQL &amp; PG)</option>
         </select>
 
+        <select
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs text-[var(--text-primary)]"
+        >
+          <option value="">All Sources</option>
+          <option value="curated">Curated</option>
+          <option value="ai_generated">AI Generated</option>
+        </select>
+
         {hasFilters && (
           <button
             type="button"
@@ -119,6 +145,14 @@ function ProblemsContent() {
           </button>
         )}
       </div>
+
+      <GenerateProblemModal
+        open={showGenerator}
+        onClose={() => setShowGenerator(false)}
+        defaultSkillId={(skill as SkillId) || undefined}
+        defaultTraps={trap ? [trap as TrapTag] : undefined}
+        onCreated={() => setReloadNonce((n) => n + 1)}
+      />
 
       {/* Active Skill / Trap filter chips */}
       {(skill || trap) && (

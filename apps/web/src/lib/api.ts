@@ -1,7 +1,10 @@
 import type {
   AdaptiveSession,
+  CoachResponse,
   DashboardResponse,
   Dialect,
+  Difficulty,
+  GenerationStreamEvent,
   GradingResponse,
   HealthResponse,
   ProblemDetailResponse,
@@ -13,6 +16,7 @@ import type {
   SolutionResponse,
   Track,
   TrapTag,
+  Verdict,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
@@ -119,4 +123,66 @@ export const api = {
     apiFetch<{ ok: boolean; problemCount: number; eventCount: number }>("/api/sync/reload", {
       method: "POST",
     }),
+
+  askCoachHint: (payload: {
+    problemId: string;
+    dialect: Dialect;
+    userSql: string;
+    tier: 1 | 2 | 3;
+    lastVerdict?: Verdict;
+    lastError?: string;
+    triggeredTraps?: TrapTag[];
+  }) =>
+    apiFetch<CoachResponse>("/api/coach/hint", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  askCoachReview: (payload: { problemId: string; dialect: Dialect; userSql: string }) =>
+    apiFetch<CoachResponse>("/api/coach/review", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  streamGenerateProblem: async (
+    payload: {
+      skillId: SkillId;
+      traps: TrapTag[];
+      difficulty: Difficulty;
+      domainHint?: string;
+    },
+    onEvent: (ev: GenerationStreamEvent) => void
+  ): Promise<void> => {
+    const res = await fetch(`${API_BASE}/api/problems/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !res.body) {
+      throw new Error(`Generator request failed (${res.status})`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const chunk of parts) {
+        const dataLine = chunk
+          .split("\n")
+          .find((l) => l.startsWith("data: "));
+        if (!dataLine) continue;
+        try {
+          onEvent(JSON.parse(dataLine.slice(6)) as GenerationStreamEvent);
+        } catch {
+          // Ignore malformed chunk
+        }
+      }
+    }
+  },
 };

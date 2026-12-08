@@ -42,8 +42,9 @@ import { MarkdownView } from "../MarkdownView";
 import { CellDiffTable } from "./CellDiffTable";
 import { SchemaExplorer } from "./SchemaExplorer";
 import { SqlEditor } from "./SqlEditor";
+import { AiCoachPanel } from "./AiCoachPanel";
 
-type LeftTab = "description" | "schema" | "dialect" | "submissions" | "solution";
+type LeftTab = "description" | "schema" | "dialect" | "coach" | "submissions" | "solution";
 type BottomTab = "testcase" | "result";
 
 function buildStarterSql(problem: PublicProblemDetail, dialect: Dialect): string {
@@ -521,7 +522,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
               <TabButton active={leftTab === "description"} onClick={() => setLeftTab("description")} icon={<BookOpen className="h-3.5 w-3.5" />} label="Description" />
               <TabButton active={leftTab === "schema"} onClick={() => setLeftTab("schema")} icon={<Database className="h-3.5 w-3.5" />} label="Schema" />
-              <TabButton active={leftTab === "dialect"} onClick={() => setLeftTab("dialect")} icon={<Lightbulb className="h-3.5 w-3.5" />} label="Dialect & Hints" />
+              <TabButton active={leftTab === "dialect"} onClick={() => setLeftTab("dialect")} icon={<Lightbulb className="h-3.5 w-3.5" />} label="Dialect" />
+              <TabButton active={leftTab === "coach"} onClick={() => setLeftTab("coach")} icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" />} label="AI Coach" />
               <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`Submissions (${submissions.length})`} />
               <TabButton
                 active={leftTab === "solution"}
@@ -709,6 +711,16 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     })}
                   </div>
                 </div>
+              )}
+
+              {leftTab === "coach" && (
+                <AiCoachPanel
+                  problem={problem}
+                  dialect={dialect}
+                  currentSql={sqlByDialect[dialect]}
+                  lastResult={gradeResult}
+                  onHintTierUsed={(tier) => setUnlockedHintTier((prev) => (tier > prev ? tier : prev))}
+                />
               )}
 
               {leftTab === "submissions" && (
