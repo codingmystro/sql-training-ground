@@ -151,9 +151,8 @@ sql-training-ground/
 │           └── verify-all.ts         # CLI chạy Auto-Verification cho toàn bộ kho curated
 │
 ├── docker/
-│   ├── docker-compose.yml            # MySQL 8.0 + PostgreSQL 16 với resource limits
+│   ├── docker-compose.yml            # MySQL 8.0 + PostgreSQL 16 (config qua command flags + resource limits)
 │   ├── mysql/
-│   │   ├── my.cnf                    # Strict sql_mode, secure_file_priv=NULL
 │   │   └── init.sql                  # Tạo runner_admin & runner_student (least privilege)
 │   └── postgres/
 │       └── init.sql                  # Tạo runner_admin & runner_student roles
@@ -678,7 +677,7 @@ Backend Fastify chạy mặc định tại `http://localhost:4000` (CORS mở ch
 ## 11. Vận hành Local & Đồng bộ Mac ↔ Windows PC
 
 ### 11.1. Docker Compose (`docker/docker-compose.yml`)
-- **MySQL 8.0 (`mysql:8.0`)**: port `13306:3306` (tránh đụng port 3306 local nếu máy đã cài MySQL), RAM limit `768m`, mount `my.cnf` và `init.sql`.
+- **MySQL 8.0 (`mysql:8.0`)**: port `13306:3306` (tránh đụng port 3306 local nếu máy đã cài MySQL), RAM limit `768m`, truyền toàn bộ tham số qua `command:` (tránh lỗi world-writable `my.cnf` trên Windows Docker Desktop) và mount `init.sql`.
 - **PostgreSQL 16 (`postgres:16-alpine`)**: port `15432:5432`, RAM limit `512m`, mount `init.sql`.
 - Không cần persistent volume lâu dài cho dữ liệu chấm bài (mọi test case đều ephemeral; thậm chí dùng `tmpfs` cho data dir của container nếu muốn tốc độ chấm bài cực nhanh!).
 

@@ -9,8 +9,18 @@ services:
     ports:
       - "127.0.0.1:13306:3306"
     volumes:
-      - ./mysql/my.cnf:/etc/mysql/conf.d/stg.cnf:ro
       - ./mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    command:
+      - "mysqld"
+      - "--sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY"
+      - "--secure-file-priv=NULL"
+      - "--local-infile=0"
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_0900_ai_ci"
+      - "--default-time-zone=+00:00"
+      - "--max-connections=100"
+      - "--innodb-buffer-pool-size=256M"
+      - "--performance-schema=OFF"
     mem_limit: 768m
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "runner_admin", "-pstg_admin_pass"]
