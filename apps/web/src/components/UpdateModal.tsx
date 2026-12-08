@@ -243,7 +243,7 @@ export function UpdateModal({
                       <div className="font-semibold">
                         {checkResult.latestVersion !== checkResult.currentVersion
                           ? `New update available: v${checkResult.latestVersion} (${checkResult.commitsBehind} new commit${checkResult.commitsBehind === 1 ? "" : "s"})`
-                          : `${checkResult.commitsBehind} commit mới trên origin/main (v${checkResult.currentVersion})`}
+                          : `${checkResult.commitsBehind} new commit${checkResult.commitsBehind === 1 ? "" : "s"} on origin/main (v${checkResult.currentVersion})`}
                       </div>
                       {checkResult.needsRestartHint && (
                         <div className="mt-0.5 text-[11px] opacity-90">
@@ -258,11 +258,11 @@ export function UpdateModal({
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                       <div className="flex-1 space-y-1.5">
                         <div className="font-semibold">
-                          Cấu hình Docker đã thay đổi — cần chạy <code className="font-mono">pnpm db:reset</code> sau khi cập nhật
+                          Docker config changed — run <code className="font-mono">pnpm db:reset</code> after updating
                         </div>
                         <p className="text-[11px] leading-relaxed opacity-95">
-                          Bản cập nhật này có thay đổi trong thư mục <code className="font-mono">docker/</code>. Sau khi cập nhật xong, chạy{" "}
-                          <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">pnpm db:reset</code> để database áp dụng cấu hình mới, nếu không MySQL vẫn chạy như cũ.
+                          This update changes files in <code className="font-mono">docker/</code>. A running container keeps the settings it started with, so after updating run{" "}
+                          <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">pnpm db:reset</code> — otherwise MySQL keeps running the old configuration.
                         </p>
                         <button
                           type="button"
@@ -270,7 +270,7 @@ export function UpdateModal({
                           className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-500/25 dark:text-amber-200"
                         >
                           {copiedDbReset ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                          <span>{copiedDbReset ? "Đã copy" : "Copy pnpm db:reset"}</span>
+                          <span>{copiedDbReset ? "Copied" : "Copy pnpm db:reset"}</span>
                         </button>
                       </div>
                     </div>
@@ -345,11 +345,11 @@ export function UpdateModal({
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="flex-1 space-y-1.5">
                     <div className="font-semibold">
-                      Cần làm ngay: chạy <code className="font-mono">pnpm db:reset</code>
+                      Do this now: run <code className="font-mono">pnpm db:reset</code>
                     </div>
                     <p className="text-[11px] leading-relaxed opacity-95">
-                      Cấu hình Docker đã thay đổi. Chạy{" "}
-                      <code className="rounded bg-amber-500/20 px-1 py-0.5 font-mono">pnpm db:reset</code> để database áp dụng cấu hình mới, nếu không MySQL vẫn chạy như cũ.
+                      Docker config changed in this update. Run{" "}
+                      <code className="rounded bg-amber-500/20 px-1 py-0.5 font-mono">pnpm db:reset</code> so the database picks up the new configuration — otherwise MySQL keeps running the old one.
                     </p>
                     <button
                       type="button"
@@ -357,7 +357,7 @@ export function UpdateModal({
                       className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-950 hover:bg-amber-500/30 dark:text-amber-100"
                     >
                       {copiedDbReset ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                      <span>{copiedDbReset ? "Đã copy" : "Copy pnpm db:reset"}</span>
+                      <span>{copiedDbReset ? "Copied" : "Copy pnpm db:reset"}</span>
                     </button>
                   </div>
                 </div>

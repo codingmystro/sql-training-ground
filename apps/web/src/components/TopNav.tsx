@@ -101,7 +101,7 @@ export function TopNav() {
   const commitsBehind = updateInfo?.commitsBehind ?? 0;
   const updateBadgeLabel = hasNewVersion
     ? `Update v${latestVersion}`
-    : `${commitsBehind} commit mới`;
+    : `${commitsBehind} new commit${commitsBehind === 1 ? "" : "s"}`;
   const updateTooltip = hasUpdate
     ? hasNewVersion
       ? `Update available: v${latestVersion} (${commitsBehind} ${commitsBehind === 1 ? "commit" : "commits"} behind)`
