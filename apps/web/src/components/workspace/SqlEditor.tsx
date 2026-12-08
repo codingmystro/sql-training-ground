@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { format as formatSql } from "sql-formatter";
-import { RotateCcw, Wand2 } from "lucide-react";
+import { Check, Eraser, Save, Wand2 } from "lucide-react";
 import type { Dialect, PublicProblemDetail } from "@/lib/types";
 import { registerSqlSchemaCompletion } from "@/lib/monaco-sql";
 import { useTheme } from "../ThemeProvider";
@@ -15,7 +15,8 @@ interface SqlEditorProps {
   schema: PublicProblemDetail["schemaMetadata"];
   onRun: () => void;
   onSubmit: () => void;
-  onReset: () => void;
+  onSaveDraft: () => void;
+  onClear: () => void;
   saveStatus?: "idle" | "saving" | "saved";
 }
 
@@ -26,12 +27,13 @@ export function SqlEditor({
   schema,
   onRun,
   onSubmit,
-  onReset,
+  onSaveDraft,
+  onClear,
   saveStatus = "idle",
 }: SqlEditorProps) {
   const { theme } = useTheme();
   const contextRef = useRef({ schema, dialect });
-  const actionsRef = useRef({ onRun, onSubmit });
+  const actionsRef = useRef({ onRun, onSubmit, onSaveDraft });
   const completionDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   useEffect(() => {
@@ -39,8 +41,8 @@ export function SqlEditor({
   }, [schema, dialect]);
 
   useEffect(() => {
-    actionsRef.current = { onRun, onSubmit };
-  }, [onRun, onSubmit]);
+    actionsRef.current = { onRun, onSubmit, onSaveDraft };
+  }, [onRun, onSubmit, onSaveDraft]);
 
   useEffect(() => {
     return () => {
@@ -60,6 +62,11 @@ export function SqlEditor({
     // Ctrl/Cmd + Shift + Enter => Submit
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
       actionsRef.current.onSubmit();
+    });
+
+    // Ctrl/Cmd + S => Save Draft
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      actionsRef.current.onSaveDraft();
     });
   };
 
@@ -85,11 +92,26 @@ export function SqlEditor({
           <span className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
             {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"}
           </span>
-          {saveStatus === "saving" && <span className="text-[11px]">Saving draft...</span>}
-          {saveStatus === "saved" && <span className="text-[11px] text-emerald-600 dark:text-emerald-400">Draft saved</span>}
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onSaveDraft}
+            title="Save draft to continue later (Ctrl/Cmd + S)"
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+              saveStatus === "saved"
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "text-[var(--text-secondary)] hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+            }`}
+          >
+            {saveStatus === "saved" ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            <span>{saveStatus === "saving" ? "Saving..." : saveStatus === "saved" ? "Draft Saved" : "Save Draft"}</span>
+          </button>
           <button
             type="button"
             onClick={handleFormat}
@@ -101,12 +123,12 @@ export function SqlEditor({
           </button>
           <button
             type="button"
-            onClick={onReset}
-            title="Reset editor to starter template"
+            onClick={onClear}
+            title="Clear editor (blank)"
             className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset</span>
+            <Eraser className="h-3.5 w-3.5" />
+            <span>Clear</span>
           </button>
         </div>
       </div>

@@ -48,11 +48,6 @@ import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
 
-function buildStarterSql(problem: PublicProblemDetail, dialect: Dialect): string {
-  const firstTable = problem.schemaMetadata.tables[0]?.name ?? "table_name";
-  return `-- ${problem.title} (${dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"})\n-- Write a single SELECT / WITH query below.\n\nSELECT *\nFROM ${firstTable}\nLIMIT 10;\n`;
-}
-
 export function ProblemWorkspace({ slug }: { slug: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -121,8 +116,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
 
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // Load active Adaptive Session if present
   useEffect(() => {
     if (sessionParam) {
@@ -139,7 +132,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     }
   }, [dialectParam, slug]);
 
-  // Load problem + drafts
+  // Load problem + saved drafts (blank by default for new problems)
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -149,6 +142,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     setUnlockedHintTier(0);
     setElapsedSec(0);
     setIsCustomSelected(false);
+    setSaveStatus("idle");
 
     api
       .getProblem(slug)
@@ -165,8 +159,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         ]);
         if (!active) return;
         setSqlByDialect({
-          mysql: mysqlDraft.sql ?? buildStarterSql(res.problem, "mysql"),
-          postgres: pgDraft.sql ?? buildStarterSql(res.problem, "postgres"),
+          mysql: mysqlDraft.sql ?? "",
+          postgres: pgDraft.sql ?? "",
         });
       })
       .catch((err) => {
@@ -188,23 +182,24 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     return () => clearInterval(id);
   }, [timerEnabled]);
 
-  // Auto-save draft with debounce
   const handleSqlChange = useCallback(
     (nextSql: string) => {
       setSqlByDialect((prev) => ({ ...prev, [dialect]: nextSql }));
-      if (!problem) return;
-
-      setSaveStatus("saving");
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        api
-          .saveDraft(problem.id, dialect, nextSql)
-          .then(() => setSaveStatus("saved"))
-          .catch(() => setSaveStatus("idle"));
-      }, 700);
+      setSaveStatus("idle");
     },
-    [dialect, problem]
+    [dialect]
   );
+
+  const handleSaveDraft = useCallback(async () => {
+    if (!problem) return;
+    setSaveStatus("saving");
+    try {
+      await api.saveDraft(problem.id, dialect, sqlByDialect[dialect]);
+      setSaveStatus("saved");
+    } catch {
+      setSaveStatus("idle");
+    }
+  }, [problem, dialect, sqlByDialect]);
 
   const handleRun = useCallback(
     async (customSeedOverride?: string) => {
@@ -266,11 +261,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     }
   }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, timerEnabled, elapsedSec, activeSession]);
 
-  const handleReset = useCallback(() => {
+  const handleClear = useCallback(async () => {
+    setSqlByDialect((prev) => ({ ...prev, [dialect]: "" }));
+    setSaveStatus("idle");
     if (!problem) return;
-    const starter = buildStarterSql(problem, dialect);
-    handleSqlChange(starter);
-  }, [problem, dialect, handleSqlChange]);
+    await api.saveDraft(problem.id, dialect, "").catch(() => undefined);
+  }, [problem, dialect]);
 
   const handleUnlockHint = async (tier: 1 | 2 | 3) => {
     if (!problem) return;
@@ -728,7 +724,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               schema={problem.schemaMetadata}
               onRun={() => void handleRun()}
               onSubmit={() => void handleSubmit()}
-              onReset={handleReset}
+              onSaveDraft={() => void handleSaveDraft()}
+              onClear={() => void handleClear()}
               saveStatus={saveStatus}
             />
           </div>

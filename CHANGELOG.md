@@ -3,6 +3,11 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.6] - 2026-12-08
+### Changed
+- **Blank SQL Editor on New Problems:** Removed pre-filled starter SQL comments and `SELECT * FROM ... LIMIT 10` template — every new problem now opens completely blank so you write from scratch.
+- **Explicit `Save Draft` (`Ctrl/Cmd + S`) & `Clear` Buttons:** Click **Save Draft** whenever you want to save work-in-progress to resume later (synced across Mac & Windows), or click **Clear** to wipe the editor and draft completely blank.
+
 ## [1.0.5] - 2026-12-08
 ### Added
 - **Automatic Edge-Case Failure Explanation (`FailureDiagnosisBox`):** Whenever a Run or Submit test case fails (`WA`, `SE`, `RE`, `TLE`), the `Test Result` pane automatically diagnoses your live SQL & diff (e.g., `NOT IN` + `NULL` collapse, `LEFT JOIN` filter in `WHERE`, `INNER JOIN` dropping unmatched rows, Join Fan-Out duplicates, MySQL double-quoted strings, PG integer division, missing `ORDER BY`) alongside the exact edge-case trap defense tip and auto-expanded input tables preview.
