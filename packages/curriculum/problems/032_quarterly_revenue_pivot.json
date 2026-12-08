@@ -1,0 +1,91 @@
+{
+  "id": "cur_032_quarterly_revenue_pivot",
+  "slug": "quarterly-revenue-pivot-table",
+  "version": 1,
+  "source": "curated",
+  "title": "Quarterly Revenue Pivot Table (Q1–Q4)",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "pivoting_unpivoting",
+  "secondarySkills": ["conditional_aggregation"],
+  "traps": ["zero_count_missing", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Pivot `quarterly_sales` from long format `(dept_id, quarter, revenue)` into wide format with one row per `dept_id`:\n- `dept_id`\n- `q1_rev`\n- `q2_rev`\n- `q3_rev`\n- `q4_rev`\n- `annual_total`\n\nMissing quarters for a department must display **`0`** (never `NULL`). Note that a department may have multiple rows for the same quarter — sum them.\n\nOrder by `dept_id ASC`.",
+  "constraintsMd": "- `quarter` is one of `'Q1'`, `'Q2'`, `'Q3'`, `'Q4'`.\n- Never leave `NULL` in pivoted quarter columns — always default missing quarters to `0`.",
+  "dialectNotes": {
+    "mysql": "Use `SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END)` for each quarter column.",
+    "postgres": "Use either `SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END)` or `COALESCE(SUM(revenue) FILTER (WHERE quarter = 'Q1'), 0)`.",
+    "keyDifferences": ["Conditional aggregation with `CASE WHEN ... ELSE 0 END` is the clean ANSI pivot idiom across both MySQL 8 and PostgreSQL 16."]
+  },
+  "hints": [
+    "Neither MySQL 8 nor core PostgreSQL has a `PIVOT (...)` keyword — what ANSI aggregation pattern creates pivoted columns?",
+    "Use `SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev` for Q1..Q4 and `SUM(revenue) AS annual_total`.",
+    "SELECT dept_id,\n  SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev,\n  SUM(CASE WHEN quarter = 'Q2' THEN revenue ELSE 0 END) AS q2_rev,\n  SUM(CASE WHEN quarter = 'Q3' THEN revenue ELSE 0 END) AS q3_rev,\n  SUM(CASE WHEN quarter = 'Q4' THEN revenue ELSE 0 END) AS q4_rev,\n  SUM(revenue) AS annual_total\nFROM quarterly_sales\nGROUP BY dept_id\nORDER BY dept_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "quarterly_sales",
+        "columns": [
+          { "name": "entry_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "dept_id", "type": "INT", "nullable": false },
+          { "name": "quarter", "type": "VARCHAR(2)", "nullable": false },
+          { "name": "revenue", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE quarterly_sales (entry_id INT PRIMARY KEY, dept_id INT NOT NULL, quarter VARCHAR(2) NOT NULL, revenue INT NOT NULL);",
+    "postgres": "CREATE TABLE quarterly_sales (entry_id INT PRIMARY KEY, dept_id INT NOT NULL, quarter VARCHAR(2) NOT NULL, revenue INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Sparse Quarters Across Two Departments",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO quarterly_sales VALUES (1,1,'Q1',100),(2,1,'Q3',250),(3,2,'Q2',400),(4,2,'Q4',150);",
+      "seedPostgres": "INSERT INTO quarterly_sales VALUES (1,1,'Q1',100),(2,1,'Q3',250),(3,2,'Q2',400),(4,2,'Q4',150);"
+    },
+    {
+      "id": "tc_public_multi_entries",
+      "name": "Multiple Entries Same Quarter Summed",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO quarterly_sales VALUES (1,10,'Q1',50),(2,10,'Q1',75),(3,10,'Q2',100);",
+      "seedPostgres": "INSERT INTO quarterly_sales VALUES (1,10,'Q1',50),(2,10,'Q1',75),(3,10,'Q2',100);"
+    },
+    {
+      "id": "tc_hidden_single_quarter",
+      "name": "Hidden: Only Q4 Exists (Null Pivot Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO quarterly_sales VALUES (1,5,'Q4',900);",
+      "seedPostgres": "INSERT INTO quarterly_sales VALUES (1,5,'Q4',900);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Sales Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT\n  dept_id,\n  SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev,\n  SUM(CASE WHEN quarter = 'Q2' THEN revenue ELSE 0 END) AS q2_rev,\n  SUM(CASE WHEN quarter = 'Q3' THEN revenue ELSE 0 END) AS q3_rev,\n  SUM(CASE WHEN quarter = 'Q4' THEN revenue ELSE 0 END) AS q4_rev,\n  SUM(revenue) AS annual_total\nFROM quarterly_sales\nGROUP BY dept_id\nORDER BY dept_id ASC",
+    "postgresSql": "SELECT\n  dept_id,\n  COALESCE(SUM(revenue) FILTER (WHERE quarter = 'Q1'), 0) AS q1_rev,\n  COALESCE(SUM(revenue) FILTER (WHERE quarter = 'Q2'), 0) AS q2_rev,\n  COALESCE(SUM(revenue) FILTER (WHERE quarter = 'Q3'), 0) AS q3_rev,\n  COALESCE(SUM(revenue) FILTER (WHERE quarter = 'Q4'), 0) AS q4_rev,\n  SUM(revenue) AS annual_total\nFROM quarterly_sales\nGROUP BY dept_id\nORDER BY dept_id ASC",
+    "explanationMd": "Conditional aggregation pivots arbitrary categorical keys into fixed columns in one scan while `ELSE 0` / `COALESCE(..., 0)` eliminates `NULL` gaps.",
+    "buggyQueries": [
+      {
+        "label": "Omits ELSE 0 producing NULLs for missing quarters",
+        "dialect": "both",
+        "sql": "SELECT dept_id, SUM(CASE WHEN quarter = 'Q1' THEN revenue END) AS q1_rev, SUM(CASE WHEN quarter = 'Q2' THEN revenue END) AS q2_rev, SUM(CASE WHEN quarter = 'Q3' THEN revenue END) AS q3_rev, SUM(CASE WHEN quarter = 'Q4' THEN revenue END) AS q4_rev, SUM(revenue) AS annual_total FROM quarterly_sales GROUP BY dept_id ORDER BY dept_id",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_quarter"]
+      }
+    ]
+  }
+}

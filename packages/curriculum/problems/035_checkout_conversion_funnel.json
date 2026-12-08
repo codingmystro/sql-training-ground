@@ -1,0 +1,92 @@
+{
+  "id": "cur_035_checkout_conversion_funnel",
+  "slug": "ordered-checkout-conversion-funnel",
+  "version": 1,
+  "source": "curated",
+  "title": "Ordered 3-Step Checkout Funnel (View → Cart → Pay)",
+  "difficulty": "hard",
+  "estimatedMinutes": 22,
+  "primarySkill": "retention_cohort_funnel",
+  "secondarySkills": ["conditional_aggregation", "cte_multi_step"],
+  "traps": ["date_boundary", "division_by_zero", "integer_division", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Compute a **strictly ordered 3-step checkout funnel** from `funnel_events(user_id, step_name, event_ts)`:\n- **Step 1 (`viewed_users`):** distinct users who have at least one `'view'` event.\n- **Step 2 (`carted_users`):** distinct users who have a `'view'` AND a `'cart'` event occurring **at or after (`>=`)** their **earliest `'view'`** timestamp.\n- **Step 3 (`purchased_users`):** distinct users from Step 2 who also have a `'purchase'` event occurring **at or after (`>=`)** their **earliest valid `'cart'`** timestamp (i.e., earliest `'cart'` that came `>=` earliest `'view'`).\n- **`overall_conv_rate`:** `purchased_users / viewed_users`, rounded to **2 decimal places** (`0.00` if `viewed_users = 0`).\n\nReturn a **single row** with columns: `viewed_users`, `carted_users`, `purchased_users`, `overall_conv_rate`.",
+  "constraintsMd": "- Out-of-order events exist! A user who had `'cart'` at `10:00` and `'view'` at `11:00` (with no later `'cart'`) does **NOT** count in `carted_users`!\n- Empty table must return `(0, 0, 0, 0.00)` without division-by-zero error!",
+  "dialectNotes": {
+    "mysql": "Chain 3 CTEs: `s1` (`MIN(event_ts)` for `'view'`), `s2` (`MIN(event_ts)` for `'cart'` where `>= s1.view_ts`), `s3` (`MIN(event_ts)` for `'purchase'` where `>= s2.cart_ts`).",
+    "postgres": "Same 3-CTE pipeline with `1.0 *` before division to prevent integer truncation.",
+    "keyDifferences": ["Remember `1.0 * COUNT(s3.user_id) / NULLIF(COUNT(s1.user_id), 0)` in PostgreSQL so `1 / 3` becomes `0.33`, not `0.00`."]
+  },
+  "hints": [
+    "Why does simply checking `COUNT(DISTINCT CASE WHEN step_name = 'cart' THEN user_id END)` fail when a user added to cart BEFORE their first view or purchased without viewing?",
+    "Build 3 chained per-user CTEs: `v` (first `view` ts), `c` (first `cart` ts `>= v.view_ts`), `p` (first `purchase` ts `>= c.cart_ts`), then `LEFT JOIN` `v -> c -> p` and guard division by zero with `NULLIF(..., 0)`.",
+    "WITH v AS (SELECT user_id, MIN(event_ts) AS v_ts FROM funnel_events WHERE step_name = 'view' GROUP BY user_id),\nc AS (SELECT f.user_id, MIN(f.event_ts) AS c_ts FROM funnel_events f JOIN v ON v.user_id = f.user_id WHERE f.step_name = 'cart' AND f.event_ts >= v.v_ts GROUP BY f.user_id),\np AS (SELECT f.user_id, MIN(f.event_ts) AS p_ts FROM funnel_events f JOIN c ON c.user_id = f.user_id WHERE f.step_name = 'purchase' AND f.event_ts >= c.c_ts GROUP BY f.user_id)\nSELECT COUNT(v.user_id) AS viewed_users, COUNT(c.user_id) AS carted_users, COUNT(p.user_id) AS purchased_users,\n  ROUND(COALESCE(1.0 * COUNT(p.user_id) / NULLIF(COUNT(v.user_id), 0), 0), 2) AS overall_conv_rate\nFROM v LEFT JOIN c ON c.user_id = v.user_id LEFT JOIN p ON p.user_id = c.user_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "funnel_events",
+        "columns": [
+          { "name": "event_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "step_name", "type": "VARCHAR(20)", "nullable": false },
+          { "name": "event_ts", "type": "TIMESTAMP", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE funnel_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, step_name VARCHAR(20) NOT NULL, event_ts DATETIME NOT NULL);",
+    "postgres": "CREATE TABLE funnel_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, step_name VARCHAR(20) NOT NULL, event_ts TIMESTAMP NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Clean Ordered 3-User Funnel",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "seedMysql": "INSERT INTO funnel_events VALUES (1,1,'view','2025-01-01 10:00:00'),(2,1,'cart','2025-01-01 10:05:00'),(3,1,'purchase','2025-01-01 10:10:00'),(4,2,'view','2025-01-01 11:00:00'),(5,2,'cart','2025-01-01 11:05:00'),(6,3,'view','2025-01-01 12:00:00');",
+      "seedPostgres": "INSERT INTO funnel_events VALUES (1,1,'view','2025-01-01 10:00:00'),(2,1,'cart','2025-01-01 10:05:00'),(3,1,'purchase','2025-01-01 10:10:00'),(4,2,'view','2025-01-01 11:00:00'),(5,2,'cart','2025-01-01 11:05:00'),(6,3,'view','2025-01-01 12:00:00');"
+    },
+    {
+      "id": "tc_public_out_of_order",
+      "name": "Cart Before View Does Not Qualify",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO funnel_events VALUES (1,1,'cart','2025-01-01 09:00:00'),(2,1,'view','2025-01-01 10:00:00'),(3,1,'purchase','2025-01-01 11:00:00');",
+      "seedPostgres": "INSERT INTO funnel_events VALUES (1,1,'cart','2025-01-01 09:00:00'),(2,1,'view','2025-01-01 10:00:00'),(3,1,'purchase','2025-01-01 11:00:00');"
+    },
+    {
+      "id": "tc_hidden_early_cart_then_valid_cart",
+      "name": "Hidden: Invalid Early Cart Followed by Valid Cart & Purchase",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "User 1 had an old cart at 08:00, viewed at 10:00, carted again at 10:30, purchased at 11:00 -> MUST convert!",
+      "seedMysql": "INSERT INTO funnel_events VALUES (1,1,'cart','2025-01-01 08:00:00'),(2,1,'view','2025-01-01 10:00:00'),(3,1,'cart','2025-01-01 10:30:00'),(4,1,'purchase','2025-01-01 11:00:00'),(5,2,'purchase','2025-01-01 12:00:00');",
+      "seedPostgres": "INSERT INTO funnel_events VALUES (1,1,'cart','2025-01-01 08:00:00'),(2,1,'view','2025-01-01 10:00:00'),(3,1,'cart','2025-01-01 10:30:00'),(4,1,'purchase','2025-01-01 11:00:00'),(5,2,'purchase','2025-01-01 12:00:00');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Funnel Returns Zeros Without Div-by-Zero",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table", "division_by_zero"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH v AS (\n  SELECT user_id, MIN(event_ts) AS v_ts\n  FROM funnel_events\n  WHERE step_name = 'view'\n  GROUP BY user_id\n),\nc AS (\n  SELECT f.user_id, MIN(f.event_ts) AS c_ts\n  FROM funnel_events f\n  JOIN v ON v.user_id = f.user_id\n  WHERE f.step_name = 'cart' AND f.event_ts >= v.v_ts\n  GROUP BY f.user_id\n),\np AS (\n  SELECT f.user_id, MIN(f.event_ts) AS p_ts\n  FROM funnel_events f\n  JOIN c ON c.user_id = f.user_id\n  WHERE f.step_name = 'purchase' AND f.event_ts >= c.c_ts\n  GROUP BY f.user_id\n)\nSELECT\n  COUNT(v.user_id) AS viewed_users,\n  COUNT(c.user_id) AS carted_users,\n  COUNT(p.user_id) AS purchased_users,\n  ROUND(COALESCE(1.0 * COUNT(p.user_id) / NULLIF(COUNT(v.user_id), 0), 0), 2) AS overall_conv_rate\nFROM v\nLEFT JOIN c ON c.user_id = v.user_id\nLEFT JOIN p ON p.user_id = c.user_id",
+    "postgresSql": "WITH v AS (\n  SELECT user_id, MIN(event_ts) AS v_ts\n  FROM funnel_events\n  WHERE step_name = 'view'\n  GROUP BY user_id\n),\nc AS (\n  SELECT f.user_id, MIN(f.event_ts) AS c_ts\n  FROM funnel_events f\n  JOIN v ON v.user_id = f.user_id\n  WHERE f.step_name = 'cart' AND f.event_ts >= v.v_ts\n  GROUP BY f.user_id\n),\np AS (\n  SELECT f.user_id, MIN(f.event_ts) AS p_ts\n  FROM funnel_events f\n  JOIN c ON c.user_id = f.user_id\n  WHERE f.step_name = 'purchase' AND f.event_ts >= c.c_ts\n  GROUP BY f.user_id\n)\nSELECT\n  COUNT(v.user_id) AS viewed_users,\n  COUNT(c.user_id) AS carted_users,\n  COUNT(p.user_id) AS purchased_users,\n  ROUND(COALESCE(1.0 * COUNT(p.user_id) / NULLIF(COUNT(v.user_id), 0), 0)::numeric, 2) AS overall_conv_rate\nFROM v\nLEFT JOIN c ON c.user_id = v.user_id\nLEFT JOIN p ON p.user_id = c.user_id",
+    "explanationMd": "Chaining per-step earliest qualifying timestamps (`v -> c -> p`) enforces strict chronological ordering even when users repeat steps out of order, and `NULLIF(..., 0)` safely handles empty tables.",
+    "buggyQueries": [
+      {
+        "label": "Counts distinct users per step ignoring timestamp order",
+        "dialect": "both",
+        "sql": "SELECT COUNT(DISTINCT CASE WHEN step_name='view' THEN user_id END) AS viewed_users, COUNT(DISTINCT CASE WHEN step_name='cart' THEN user_id END) AS carted_users, COUNT(DISTINCT CASE WHEN step_name='purchase' THEN user_id END) AS purchased_users, ROUND(COALESCE(1.0 * COUNT(DISTINCT CASE WHEN step_name='purchase' THEN user_id END) / NULLIF(COUNT(DISTINCT CASE WHEN step_name='view' THEN user_id END), 0), 0), 2) AS overall_conv_rate FROM funnel_events",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_public_out_of_order", "tc_hidden_early_cart_then_valid_cart"]
+      }
+    ]
+  }
+}

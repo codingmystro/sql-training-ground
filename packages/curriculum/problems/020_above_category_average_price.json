@@ -1,0 +1,98 @@
+{
+  "id": "cur_020_above_category_average_price",
+  "slug": "products-priced-above-category-average",
+  "version": 1,
+  "source": "curated",
+  "title": "Products Priced Strictly Above Category Average",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "primarySkill": "correlated_subquery",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["single_row_or_all_same", "null_comparison", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all products whose `price` is **strictly greater (`>`)** than the **average price of their own `category`** (excluding products whose `price IS NULL` from both output and average).\n\nReturn `product_id`, `category`, and `price`, ordered by `category ASC, price DESC, product_id ASC`.",
+  "constraintsMd": "- A category with only 1 product (or all equal prices) has **no** product strictly above its average.\n- Do not compare against the global average across all categories!",
+  "dialectNotes": {
+    "mysql": "Both a correlated subquery `WHERE p.price > (SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category)` and a window `AVG(price) OVER (PARTITION BY category)` work cleanly.",
+    "postgres": "Identical ANSI SQL behavior in PostgreSQL 16.",
+    "keyDifferences": ["Both engines execute correlated aggregate subqueries cleanly via hash aggregation."]
+  },
+  "hints": [
+    "What happens if you use `>=` instead of `>` for a category containing only one item?",
+    "Compare each row's `price` against `(SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category)` (or use `AVG(price) OVER (PARTITION BY category)` in a CTE).",
+    "SELECT p.product_id, p.category, p.price\nFROM items p\nWHERE p.price > (\n  SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category\n)\nORDER BY p.category, p.price DESC, p.product_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "items",
+        "columns": [
+          { "name": "product_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "category", "type": "VARCHAR(40)", "nullable": false },
+          { "name": "price", "type": "DECIMAL(10,2)", "nullable": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE items (product_id INT PRIMARY KEY, category VARCHAR(40) NOT NULL, price DECIMAL(10,2) NULL);",
+    "postgres": "CREATE TABLE items (product_id INT PRIMARY KEY, category VARCHAR(40) NOT NULL, price NUMERIC(10,2) NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Categories",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO items VALUES (1,'Audio',100.00),(2,'Audio',200.00),(3,'Audio',300.00),(4,'Cables',10.00),(5,'Cables',20.00);",
+      "seedPostgres": "INSERT INTO items VALUES (1,'Audio',100.00),(2,'Audio',200.00),(3,'Audio',300.00),(4,'Cables',10.00),(5,'Cables',20.00);"
+    },
+    {
+      "id": "tc_public_single_cat",
+      "name": "Single-Item Category Excluded",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO items VALUES (1,'Solo',50.00),(2,'Pair',10.00),(3,'Pair',30.00);",
+      "seedPostgres": "INSERT INTO items VALUES (1,'Solo',50.00),(2,'Pair',10.00),(3,'Pair',30.00);"
+    },
+    {
+      "id": "tc_hidden_global_vs_category",
+      "name": "Hidden: Low-Priced Category vs High Global Average",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison", "single_row_or_all_same"],
+      "description": "Catches queries comparing to global AVG instead of per-category AVG, and tests NULL prices.",
+      "seedMysql": "INSERT INTO items VALUES (1,'Luxury',1000.00),(2,'Luxury',1000.00),(3,'Budget',5.00),(4,'Budget',15.00),(5,'Budget',NULL);",
+      "seedPostgres": "INSERT INTO items VALUES (1,'Luxury',1000.00),(2,'Luxury',1000.00),(3,'Budget',5.00),(4,'Budget',15.00),(5,'Budget',NULL);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT p.product_id, p.category, p.price\nFROM items p\nWHERE p.price > (\n  SELECT AVG(p2.price)\n  FROM items p2\n  WHERE p2.category = p.category\n)\nORDER BY p.category ASC, p.price DESC, p.product_id ASC",
+    "postgresSql": "SELECT p.product_id, p.category, p.price\nFROM items p\nWHERE p.price > (\n  SELECT AVG(p2.price)\n  FROM items p2\n  WHERE p2.category = p.category\n)\nORDER BY p.category ASC, p.price DESC, p.product_id ASC",
+    "explanationMd": "The correlated subquery computes each category's average (automatically ignoring `NULL` prices), and strict `>` excludes single-item or all-equal categories.",
+    "buggyQueries": [
+      {
+        "label": "Compares against global average instead of per-category average",
+        "dialect": "both",
+        "sql": "SELECT product_id, category, price FROM items WHERE price > (SELECT AVG(price) FROM items) ORDER BY category, price DESC, product_id",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_global_vs_category"]
+      },
+      {
+        "label": "Uses >= instead of strictly > including equal-to-average items",
+        "dialect": "both",
+        "sql": "SELECT p.product_id, p.category, p.price FROM items p WHERE p.price >= (SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category) ORDER BY p.category, p.price DESC, p.product_id",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_single_cat", "tc_hidden_global_vs_category"]
+      }
+    ]
+  }
+}

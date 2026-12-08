@@ -1,0 +1,92 @@
+{
+  "id": "cur_017_classes_five_distinct_students",
+  "slug": "classes-with-five-distinct-active-students",
+  "version": 1,
+  "source": "curated",
+  "title": "Classes With Five Distinct Active Students",
+  "difficulty": "easy",
+  "estimatedMinutes": 10,
+  "primarySkill": "group_by_having",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all `class_name` values that have **at least 5 distinct active students** (`status = 'active'`).\n\nA student may have duplicate enrollment rows in the same class — count each student **only once per class**.\n\nReturn `class_name` and `active_student_count`, ordered by `active_student_count DESC, class_name ASC`.",
+  "constraintsMd": "- Filter `status = 'active'` **before** grouping (`WHERE`), and filter `COUNT(DISTINCT student_id) >= 5` **after** grouping (`HAVING`).",
+  "dialectNotes": {
+    "mysql": "MySQL 8 allows referencing the `SELECT` alias in `HAVING`, but repeating `COUNT(DISTINCT student_id) >= 5` is portable to PostgreSQL.",
+    "postgres": "PostgreSQL does **not** allow `SELECT` column aliases inside `HAVING` — always write `HAVING COUNT(DISTINCT student_id) >= 5`.",
+    "keyDifferences": [
+      "MySQL permits `HAVING active_student_count >= 5`, whereas PostgreSQL throws `ERROR: column \"active_student_count\" does not exist` in `HAVING`!"
+    ]
+  },
+  "hints": [
+    "Why does `HAVING active_student_count >= 5` work in MySQL 8 but fail in PostgreSQL 16?",
+    "Filter `WHERE status = 'active'`, `GROUP BY class_name`, and write `HAVING COUNT(DISTINCT student_id) >= 5`.",
+    "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count\nFROM enrollments\nWHERE status = 'active'\nGROUP BY class_name\nHAVING COUNT(DISTINCT student_id) >= 5\nORDER BY active_student_count DESC, class_name ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "enrollments",
+        "columns": [
+          { "name": "student_id", "type": "INT", "nullable": false },
+          { "name": "class_name", "type": "VARCHAR(50)", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE enrollments (student_id INT NOT NULL, class_name VARCHAR(50) NOT NULL, status VARCHAR(20) NOT NULL);",
+    "postgres": "CREATE TABLE enrollments (student_id INT NOT NULL, class_name VARCHAR(50) NOT NULL, status VARCHAR(20) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "One Qualifying Class",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO enrollments VALUES (1,'Math','active'),(2,'Math','active'),(3,'Math','active'),(4,'Math','active'),(5,'Math','active'),(1,'Art','active'),(2,'Art','active');",
+      "seedPostgres": "INSERT INTO enrollments VALUES (1,'Math','active'),(2,'Math','active'),(3,'Math','active'),(4,'Math','active'),(5,'Math','active'),(1,'Art','active'),(2,'Art','active');"
+    },
+    {
+      "id": "tc_public_dropped_excluded",
+      "name": "Dropped Students Excluded",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO enrollments VALUES (1,'CS','active'),(2,'CS','active'),(3,'CS','active'),(4,'CS','active'),(5,'CS','dropped'),(6,'CS','active');",
+      "seedPostgres": "INSERT INTO enrollments VALUES (1,'CS','active'),(2,'CS','active'),(3,'CS','active'),(4,'CS','active'),(5,'CS','dropped'),(6,'CS','active');"
+    },
+    {
+      "id": "tc_hidden_duplicates",
+      "name": "Hidden: Duplicate Enrollments Inflate COUNT(*)",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO enrollments VALUES (1,'Bio','active'),(1,'Bio','active'),(2,'Bio','active'),(3,'Bio','active'),(4,'Bio','active'),(1,'Chem','active'),(2,'Chem','active'),(3,'Chem','active'),(4,'Chem','active'),(5,'Chem','active'),(5,'Chem','active');",
+      "seedPostgres": "INSERT INTO enrollments VALUES (1,'Bio','active'),(1,'Bio','active'),(2,'Bio','active'),(3,'Bio','active'),(4,'Bio','active'),(1,'Chem','active'),(2,'Chem','active'),(3,'Chem','active'),(4,'Chem','active'),(5,'Chem','active'),(5,'Chem','active');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Enrollments",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count\nFROM enrollments\nWHERE status = 'active'\nGROUP BY class_name\nHAVING COUNT(DISTINCT student_id) >= 5\nORDER BY active_student_count DESC, class_name ASC",
+    "postgresSql": "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count\nFROM enrollments\nWHERE status = 'active'\nGROUP BY class_name\nHAVING COUNT(DISTINCT student_id) >= 5\nORDER BY active_student_count DESC, class_name ASC",
+    "explanationMd": "Using `COUNT(DISTINCT student_id)` in both `SELECT` and `HAVING` handles duplicate enrollments and stays portable across MySQL 8 and PostgreSQL 16.",
+    "buggyQueries": [
+      {
+        "label": "Uses COUNT(*) without DISTINCT allowing duplicate enrollments to pass >= 5",
+        "dialect": "both",
+        "sql": "SELECT class_name, COUNT(*) AS active_student_count FROM enrollments WHERE status = 'active' GROUP BY class_name HAVING COUNT(*) >= 5 ORDER BY active_student_count DESC, class_name ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_duplicates"]
+      }
+    ]
+  }
+}

@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   Flame,
-  Layers,
   Loader2,
+  Map as MapIcon,
   Play,
   Sparkles,
   Target,
+  Zap,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { DashboardResponse, SkillMasteryItem } from "@/lib/types";
+import { saveActiveSession } from "@/lib/session-storage";
+import type { DashboardResponse, SessionMode, SkillMasteryItem, Track } from "@/lib/types";
 import { DifficultyBadge, TrackBadge, VerdictBadge } from "@/components/Badges";
 
 function masteryColor(score: number, totalProblems: number): string {
@@ -34,9 +38,16 @@ function masteryColor(score: number, totalProblems: number): string {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Adaptive Session Launcher State
+  const [sessionMode, setSessionMode] = useState<SessionMode>("balanced");
+  const [sessionCount, setSessionCount] = useState(4);
+  const [topicTrack, setTopicTrack] = useState<Track>("advanced");
+  const [startingSession, setStartingSession] = useState(false);
 
   useEffect(() => {
     api
@@ -45,6 +56,28 @@ export default function DashboardPage() {
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoading(false));
   }, []);
+
+  const handleStartSession = async (override?: { mode?: SessionMode; trapId?: DashboardResponse["trapStats"][number]["trapId"] }) => {
+    setStartingSession(true);
+    try {
+      const mode = override?.mode ?? sessionMode;
+      const session = await api.createAdaptiveSession({
+        mode,
+        count: sessionCount,
+        track: mode === "topic_focus" && !override?.trapId ? topicTrack : undefined,
+        trapId: override?.trapId,
+      });
+      if (session.items.length > 0) {
+        saveActiveSession(session);
+        const first = session.items[0]!;
+        router.push(`/problems/${first.slug}?session=${session.sessionId}&dialect=${first.suggestedDialect}`);
+      } else {
+        router.push("/problems");
+      }
+    } finally {
+      setStartingSession(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -71,10 +104,10 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
-      {/* Hero Banner + Recommended Next Problem */}
-      <section className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-6">
-        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-          <div className="space-y-2">
+      {/* Hero Banner + Adaptive Session Launcher */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-2.5 lg:col-span-6">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               <Sparkles className="h-3.5 w-3.5" />
               Offline-First · Real MySQL 8 &amp; PostgreSQL 16
@@ -82,28 +115,110 @@ export default function DashboardPage() {
             <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               SQL Training Ground
             </h1>
-            <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-              Master SQL 50 edge-case traps and Advanced SQL patterns with strict real-engine verification, cell-by-cell diffs, and conflict-free multi-device history.
+            <p className="max-w-xl text-sm text-[var(--text-secondary)]">
+              Adaptive SQL training across all 34 micro-skills (SQL 50 Core → Advanced SQL) with SM-2 spaced repetition, cross-dialect challenges, and strict edge-case grading.
             </p>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <Link
+                href="/roadmap"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-sky-500/50"
+              >
+                <MapIcon className="h-3.5 w-3.5 text-sky-500" />
+                <span>34-Skill Roadmap</span>
+              </Link>
+              <Link
+                href="/problems"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-sky-500/50"
+              >
+                <span>Browse All {data.kpis.totalProblems} Problems</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {data.recommendedProblem && (
-              <Link
-                href={`/problems/${data.recommendedProblem.slug}`}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Next: {data.recommendedProblem.title}</span>
-              </Link>
+          {/* Start Adaptive Session Card */}
+          <div className="rounded-xl border border-emerald-500/25 bg-[var(--bg-elevated)] p-4 lg:col-span-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
+                <Zap className="h-4 w-4 text-emerald-500" />
+                <span>Start Adaptive Session</span>
+              </div>
+              <div className="flex items-center gap-1 text-xs">
+                {[3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setSessionCount(n)}
+                    className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                      sessionCount === n
+                        ? "bg-emerald-600 text-white"
+                        : "border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {n} Qs
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              {(
+                [
+                  { id: "balanced", label: "Balanced", sub: "Weak + SRS + New" },
+                  { id: "weakness_drill", label: "Weakness", sub: "Top Traps & Gaps" },
+                  { id: "spaced_review", label: "SRS Review", sub: `${data.kpis.dueReviewsCount} due` },
+                  { id: "topic_focus", label: "Topic Focus", sub: "Track Drill" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSessionMode(m.id)}
+                  className={`rounded-lg border p-2 text-left transition ${
+                    sessionMode === m.id
+                      ? "border-emerald-500/60 bg-emerald-500/12 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-sky-500/40"
+                  }`}
+                >
+                  <div className="font-semibold">{m.label}</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">{m.sub}</div>
+                </button>
+              ))}
+            </div>
+
+            {sessionMode === "topic_focus" && (
+              <div className="mt-2.5 flex items-center gap-2 text-xs">
+                <span className="text-[var(--text-muted)]">Track:</span>
+                {(["sql50_core", "advanced"] as const).map((tr) => (
+                  <button
+                    key={tr}
+                    type="button"
+                    onClick={() => setTopicTrack(tr)}
+                    className={`rounded-md border px-2.5 py-1 text-[11px] font-medium ${
+                      topicTrack === tr
+                        ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {tr === "sql50_core" ? "SQL 50 Core" : "Advanced SQL"}
+                  </button>
+                ))}
+              </div>
             )}
-            <Link
-              href="/problems"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:border-sky-500/50"
+
+            <button
+              type="button"
+              disabled={startingSession}
+              onClick={() => void handleStartSession()}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
             >
-              <span>Browse All Problems</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+              {startingSession ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4 fill-current" />
+              )}
+              <span>Launch {sessionCount}-Problem Adaptive Session</span>
+            </button>
           </div>
         </div>
       </section>
@@ -123,30 +238,30 @@ export default function DashboardPage() {
           sub={`${data.kpis.acceptedSubmissions} AC / ${data.kpis.totalSubmissions} submissions`}
         />
         <KpiCard
+          icon={<CalendarClock className="h-4 w-4 text-purple-500" />}
+          label="Due for Review (SM-2)"
+          value={`${data.kpis.dueReviewsCount}`}
+          sub="Auto-flips MySQL ↔ PostgreSQL"
+        />
+        <KpiCard
           icon={<Flame className="h-4 w-4 text-amber-500" />}
           label="Practice Streak"
           value={`${data.kpis.streakDays} day${data.kpis.streakDays === 1 ? "" : "s"}`}
-          sub="Synced via append-only JSONL"
-        />
-        <KpiCard
-          icon={<Layers className="h-4 w-4 text-purple-500" />}
-          label="Skill Taxonomy"
-          value="34 Micro-Skills"
-          sub="20 Core SQL 50 · 14 Advanced SQL"
+          sub="Conflict-free JSONL sync"
         />
       </section>
 
-      {/* Main Grid: Skill Heatmap (left 8 cols) + Top Traps & Recent Submissions (right 4 cols) */}
+      {/* Main Grid: Skill Heatmap (left 8 cols) + SRS Due / Top Traps / Recent (right 4 cols) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Skill Heatmap */}
         <section className="space-y-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 xl:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                34-Skill Roadmap &amp; Mastery Heatmap
+                34-Skill Mastery Heatmap
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Click any skill with problems to jump directly into targeted drills.
+                100% micro-skill coverage across Core SQL 50 &amp; Advanced SQL. Click any skill to filter problems.
               </p>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
@@ -160,8 +275,54 @@ export default function DashboardPage() {
           <SkillTrackGrid title="Track 2 · Advanced & Production SQL (14 Skills)" skills={advSkills} />
         </section>
 
-        {/* Right Sidebar: Top Traps + Recent Activity */}
+        {/* Right Sidebar: Due Reviews + Top Traps + Recent Activity */}
         <div className="space-y-6 xl:col-span-4">
+          {/* Spaced Repetition Due Queue */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-4 w-4 text-purple-500" />
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">Spaced Repetition Queue</h2>
+              </div>
+              {data.dueReviews.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartSession({ mode: "spaced_review" })}
+                  className="text-xs font-semibold text-purple-600 hover:underline dark:text-purple-400"
+                >
+                  Review All →
+                </button>
+              )}
+            </div>
+
+            {data.dueReviews.length === 0 ? (
+              <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs text-[var(--text-muted)]">
+                No reviews due today! Solved problems enter your SM-2 queue automatically (1d → 6d → EF×) and flip dialects on review.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {data.dueReviews.slice(0, 5).map((item) => (
+                  <Link
+                    key={item.problemId}
+                    href={`/problems/${item.slug}?dialect=${item.suggestedDialect}`}
+                    className="block rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs transition hover:border-purple-500/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-semibold text-[var(--text-primary)]">{item.title}</span>
+                      <span className="shrink-0 rounded bg-purple-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">
+                        Try {item.suggestedDialect === "mysql" ? "MySQL 8" : "PG 16"}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                      <span>{item.overdueDays > 0 ? `Overdue ${item.overdueDays}d` : "Due today"}</span>
+                      <span>EF {item.easeFactor}</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* Top Traps Radar */}
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
             <div className="mb-3 flex items-center gap-2">
@@ -181,12 +342,13 @@ export default function DashboardPage() {
                     className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <Link
-                        href={`/problems?trap=${trap.trapId}`}
-                        className="font-semibold text-[var(--text-primary)] hover:underline"
+                      <button
+                        type="button"
+                        onClick={() => void handleStartSession({ mode: "topic_focus", trapId: trap.trapId })}
+                        className="text-left font-semibold text-[var(--text-primary)] hover:underline"
                       >
                         {trap.label}
-                      </Link>
+                      </button>
                       <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                         {trap.hits} hit{trap.hits === 1 ? "" : "s"} ({Math.round(trap.failRate * 100)}%)
                       </span>
@@ -207,7 +369,7 @@ export default function DashboardPage() {
               </p>
             ) : (
               <div className="space-y-2">
-                {data.recentSubmissions.slice(0, 8).map((sub) => (
+                {data.recentSubmissions.slice(0, 6).map((sub) => (
                   <Link
                     key={sub.eventId}
                     href={`/problems/${sub.problemSlug}`}
@@ -236,7 +398,7 @@ export default function DashboardPage() {
       {data.recommendedProblem && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[var(--text-muted)]">Recommended Next:</span>
+            <span className="font-semibold text-[var(--text-muted)]">Quick Single Problem:</span>
             <span className="font-semibold text-[var(--text-primary)]">{data.recommendedProblem.title}</span>
             <DifficultyBadge difficulty={data.recommendedProblem.difficulty} />
             <TrackBadge track={data.recommendedProblem.track} />
@@ -281,20 +443,17 @@ function SkillTrackGrid({ title, skills }: { title: string; skills: SkillMastery
     <div className="space-y-2.5">
       <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</h3>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {skills.map((skill) => {
-          const hasProblems = skill.totalProblems > 0;
-          const card = (
+        {skills.map((skill) => (
+          <Link key={skill.skillId} href={`/problems?skill=${skill.skillId}`}>
             <div
-              className={`rounded-lg border px-3 py-2 text-xs transition ${masteryColor(
+              className={`rounded-lg border px-3 py-2 text-xs transition hover:ring-1 hover:ring-sky-500/60 ${masteryColor(
                 skill.masteryScore,
                 skill.totalProblems
-              )} ${hasProblems ? "hover:ring-1 hover:ring-sky-500/60" : ""}`}
+              )}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate font-semibold">{skill.name}</span>
-                <span className="shrink-0 font-mono text-[11px] font-bold">
-                  {hasProblems ? `${skill.masteryScore}%` : "Soon"}
-                </span>
+                <span className="shrink-0 font-mono text-[11px] font-bold">{skill.masteryScore}%</span>
               </div>
               <div className="mt-1 flex items-center justify-between text-[10px] opacity-80">
                 <span>{skill.groupLabel}</span>
@@ -303,16 +462,8 @@ function SkillTrackGrid({ title, skills }: { title: string; skills: SkillMastery
                 </span>
               </div>
             </div>
-          );
-
-          return hasProblems ? (
-            <Link key={skill.skillId} href={`/problems?skill=${skill.skillId}`}>
-              {card}
-            </Link>
-          ) : (
-            <div key={skill.skillId}>{card}</div>
-          );
-        })}
+          </Link>
+        ))}
       </div>
     </div>
   );

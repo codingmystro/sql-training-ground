@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Database, LayoutDashboard, ListChecks, Moon, RefreshCw, Sun } from "lucide-react";
+import { Database, LayoutDashboard, ListChecks, Map as MapIcon, Moon, RefreshCw, Sun } from "lucide-react";
 import { api } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
 import { useTheme } from "./ThemeProvider";
@@ -62,6 +62,10 @@ export function TopNav() {
             <Link href="/" className={navLinkClass(pathname === "/")}>
               <LayoutDashboard className="h-4 w-4" />
               <span>Dashboard</span>
+            </Link>
+            <Link href="/roadmap" className={navLinkClass(pathname.startsWith("/roadmap"))}>
+              <MapIcon className="h-4 w-4" />
+              <span>Roadmap</span>
             </Link>
             <Link href="/problems" className={navLinkClass(pathname.startsWith("/problems"))}>
               <ListChecks className="h-4 w-4" />

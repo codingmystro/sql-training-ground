@@ -1,0 +1,95 @@
+{
+  "id": "cur_034_sargable_q1_orders_index",
+  "slug": "sargable-q1-high-value-orders-index",
+  "version": 1,
+  "source": "curated",
+  "title": "Sargable Q1 High-Value Orders (Index & EXPLAIN)",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "explain_index_sargability",
+  "secondarySkills": ["date_range_boundaries"],
+  "traps": ["date_boundary", "empty_table"],
+  "track": "advanced",
+  "statementMd": "The `ledger_orders` table has a composite B-Tree index `idx_status_created (status, created_at)`.\n\nWrite a **sargable (index-friendly)** query to return `order_id`, `customer_id`, and `amount` for all orders where:\n- `status = 'paid'`\n- `created_at` falls in **Q1 2025** (`2025-01-01 00:00:00` through `2025-03-31 23:59:59`, inclusive)\n- `amount >= 500.00`\n\nOrder by `created_at ASC, order_id ASC`.\n\n**Optimization Tip:** Avoid wrapping `created_at` in functions like `YEAR(created_at) = 2025` or `EXTRACT(QUARTER FROM created_at) = 1` — that disables B-Tree range scans on `idx_status_created`! Use the **EXPLAIN** tab to compare your query plan!",
+  "constraintsMd": "- Half-open range `created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00'` both avoids the March 31 timestamp `BETWEEN` bug AND enables an index range scan on `idx_status_created`.",
+  "dialectNotes": {
+    "mysql": "Use `WHERE status = 'paid' AND created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00' AND amount >= 500`. In `EXPLAIN`, notice `key: idx_status_created` (range scan) vs full scan when wrapping `YEAR(created_at)`.",
+    "postgres": "Use `WHERE status = 'paid' AND created_at >= TIMESTAMP '2025-01-01 00:00:00' AND created_at < TIMESTAMP '2025-04-01 00:00:00' AND amount >= 500`.",
+    "keyDifferences": [
+      "Both MySQL 8 and PostgreSQL 16 B-Tree indexes require the indexed column (`created_at`) to stand bare on one side of comparison operators (sargable) to use range scans."
+    ]
+  },
+  "hints": [
+    "Why does `WHERE status = 'paid' AND YEAR(created_at) = 2025 AND QUARTER(created_at) = 1` prevent the optimizer from using `idx_status_created`?",
+    "Rewrite the date predicate as a bare half-open range: `created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00'`.",
+    "SELECT order_id, customer_id, amount\nFROM ledger_orders\nWHERE status = 'paid'\n  AND created_at >= '2025-01-01 00:00:00'\n  AND created_at < '2025-04-01 00:00:00'\n  AND amount >= 500.00\nORDER BY created_at ASC, order_id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "ledger_orders",
+        "description": "Indexed on (status, created_at)",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_id", "type": "INT", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false },
+          { "name": "created_at", "type": "TIMESTAMP", "nullable": false },
+          { "name": "amount", "type": "DECIMAL(10,2)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE ledger_orders (order_id INT PRIMARY KEY, customer_id INT NOT NULL, status VARCHAR(20) NOT NULL, created_at DATETIME NOT NULL, amount DECIMAL(10,2) NOT NULL, INDEX idx_status_created (status, created_at));",
+    "postgres": "CREATE TABLE ledger_orders (order_id INT PRIMARY KEY, customer_id INT NOT NULL, status VARCHAR(20) NOT NULL, created_at TIMESTAMP NOT NULL, amount NUMERIC(10,2) NOT NULL);\nCREATE INDEX idx_status_created ON ledger_orders (status, created_at);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Q1 Paid High-Value Orders",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO ledger_orders VALUES (1,10,'paid','2025-01-15 10:00:00',750.00),(2,11,'paid','2025-02-20 12:00:00',499.99),(3,12,'cancelled','2025-02-21 12:00:00',900.00),(4,13,'paid','2025-03-01 09:30:00',500.00);",
+      "seedPostgres": "INSERT INTO ledger_orders VALUES (1,10,'paid','2025-01-15 10:00:00',750.00),(2,11,'paid','2025-02-20 12:00:00',499.99),(3,12,'cancelled','2025-02-21 12:00:00',900.00),(4,13,'paid','2025-03-01 09:30:00',500.00);"
+    },
+    {
+      "id": "tc_public_q2_excluded",
+      "name": "Excludes Dec 31 and Apr 1 Midnight",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO ledger_orders VALUES (1,1,'paid','2024-12-31 23:59:59',800.00),(2,2,'paid','2025-01-01 00:00:00',800.00),(3,3,'paid','2025-04-01 00:00:00',800.00);",
+      "seedPostgres": "INSERT INTO ledger_orders VALUES (1,1,'paid','2024-12-31 23:59:59',800.00),(2,2,'paid','2025-01-01 00:00:00',800.00),(3,3,'paid','2025-04-01 00:00:00',800.00);"
+    },
+    {
+      "id": "tc_hidden_mar31_end_of_day",
+      "name": "Hidden: March 31 23:59:59 Boundary (BETWEEN Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO ledger_orders VALUES (10,1,'paid','2025-03-31 00:00:00',600.00),(11,2,'paid','2025-03-31 18:45:00',700.00),(12,3,'paid','2025-03-31 23:59:59',500.00),(13,4,'paid','2025-04-01 00:00:00',999.00);",
+      "seedPostgres": "INSERT INTO ledger_orders VALUES (10,1,'paid','2025-03-31 00:00:00',600.00),(11,2,'paid','2025-03-31 18:45:00',700.00),(12,3,'paid','2025-03-31 23:59:59',500.00),(13,4,'paid','2025-04-01 00:00:00',999.00);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Orders Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT order_id, customer_id, amount\nFROM ledger_orders\nWHERE status = 'paid'\n  AND created_at >= '2025-01-01 00:00:00'\n  AND created_at < '2025-04-01 00:00:00'\n  AND amount >= 500.00\nORDER BY created_at ASC, order_id ASC",
+    "postgresSql": "SELECT order_id, customer_id, amount\nFROM ledger_orders\nWHERE status = 'paid'\n  AND created_at >= TIMESTAMP '2025-01-01 00:00:00'\n  AND created_at < TIMESTAMP '2025-04-01 00:00:00'\n  AND amount >= 500.00\nORDER BY created_at ASC, order_id ASC",
+    "explanationMd": "Keeping `created_at` unwrapped in a half-open range `>= '2025-01-01' AND < '2025-04-01'` both enables an efficient B-Tree index range scan on `(status, created_at)` and captures late-day March 31 timestamps.",
+    "buggyQueries": [
+      {
+        "label": "Uses BETWEEN '2025-01-01' AND '2025-03-31' dropping March 31 afternoon orders",
+        "dialect": "both",
+        "sql": "SELECT order_id, customer_id, amount FROM ledger_orders WHERE status = 'paid' AND created_at BETWEEN '2025-01-01' AND '2025-03-31' AND amount >= 500.00 ORDER BY created_at ASC, order_id ASC",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_mar31_end_of_day"]
+      }
+    ]
+  }
+}

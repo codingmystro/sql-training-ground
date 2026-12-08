@@ -1,0 +1,100 @@
+{
+  "id": "cur_033_json_order_payload_aggregation",
+  "slug": "extract-shipping-region-from-json-orders",
+  "version": 1,
+  "source": "curated",
+  "title": "Aggregate Shipping Revenue From JSON Payloads",
+  "difficulty": "hard",
+  "estimatedMinutes": 20,
+  "primarySkill": "json_querying",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["null_comparison", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Each row in `webhook_orders` stores a JSON `payload` with structure:\n```json\n{\"shipping\": {\"region\": \"APAC\", \"express\": true}, \"total_cents\": 4500}\n```\n\nFor all orders where `shipping.express` is **`true`** and `shipping.region` is **present (not null)**, aggregate by `region`:\n- `region` (plain unquoted string, e.g. `APAC`, NOT `\"APAC\"`!)\n- `express_orders`: count of qualifying orders\n- `total_cents`: sum of `total_cents` as an integer\n\nOrder by `total_cents DESC, region ASC`.",
+  "constraintsMd": "- **Major MySQL 8 vs PostgreSQL 16 Trap:**\n  - In MySQL 8, `payload->'$.shipping.region'` keeps literal double quotes (`\"APAC\"`)! Use `->>` (`JSON_UNQUOTE(JSON_EXTRACT(...))`).\n  - In PostgreSQL 16, `payload->'shipping'->>'region'` extracts unquoted text, and `(payload->'shipping'->>'express')::boolean = true` parses boolean cleanly.\n- Some payloads omit the `shipping` key or set `region: null` — exclude those safely.",
+  "dialectNotes": {
+    "mysql": "Use `payload->>'$.shipping.region'` for unquoted text, `CAST(payload->>'$.total_cents' AS SIGNED)` for integer total, and `JSON_EXTRACT(payload, '$.shipping.express') = true`.",
+    "postgres": "Use `payload->'shipping'->>'region'` for unquoted text, `(payload->>'total_cents')::int` for integer total, and `(payload->'shipping'->>'express')::boolean = true`.",
+    "keyDifferences": [
+      "MySQL uses JSONPath strings (`$.shipping.region`) with `->` (quoted JSON) and `->>` (unquoted text).",
+      "PostgreSQL chains `->` (JSONB object) and `->>` (text) with explicit casts like `::int` / `::boolean`."
+    ]
+  },
+  "hints": [
+    "In MySQL 8, why does `payload->'$.shipping.region'` return `\"APAC\"` (with extra quotes) instead of `APAC`?",
+    "Use `->>` for unquoted text in both dialects: `payload->>'$.shipping.region'` (MySQL) vs `payload->'shipping'->>'region'` (PostgreSQL), and filter `region IS NOT NULL`.",
+    "SELECT payload->>'$.shipping.region' AS region, COUNT(*) AS express_orders, SUM(CAST(payload->>'$.total_cents' AS SIGNED)) AS total_cents\nFROM webhook_orders\nWHERE JSON_EXTRACT(payload, '$.shipping.express') = true\n  AND payload->>'$.shipping.region' IS NOT NULL\nGROUP BY payload->>'$.shipping.region'\nORDER BY total_cents DESC, region ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "webhook_orders",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "payload", "type": "JSON / JSONB", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE webhook_orders (order_id INT PRIMARY KEY, payload JSON NOT NULL);",
+    "postgres": "CREATE TABLE webhook_orders (order_id INT PRIMARY KEY, payload JSONB NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Express vs Standard JSON Payloads",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":\"APAC\",\"express\":true},\"total_cents\":4500}'), (2, '{\"shipping\":{\"region\":\"APAC\",\"express\":true},\"total_cents\":1500}'), (3, '{\"shipping\":{\"region\":\"EU\",\"express\":false},\"total_cents\":9000}'), (4, '{\"shipping\":{\"region\":\"US\",\"express\":true},\"total_cents\":3000}');",
+      "seedPostgres": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":\"APAC\",\"express\":true},\"total_cents\":4500}'::jsonb), (2, '{\"shipping\":{\"region\":\"APAC\",\"express\":true},\"total_cents\":1500}'::jsonb), (3, '{\"shipping\":{\"region\":\"EU\",\"express\":false},\"total_cents\":9000}'::jsonb), (4, '{\"shipping\":{\"region\":\"US\",\"express\":true},\"total_cents\":3000}'::jsonb);"
+    },
+    {
+      "id": "tc_public_tie_break",
+      "name": "Tie-Break Regions Alphabetically",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":\"US\",\"express\":true},\"total_cents\":1000}'), (2, '{\"shipping\":{\"region\":\"EU\",\"express\":true},\"total_cents\":1000}');",
+      "seedPostgres": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":\"US\",\"express\":true},\"total_cents\":1000}'::jsonb), (2, '{\"shipping\":{\"region\":\"EU\",\"express\":true},\"total_cents\":1000}'::jsonb);"
+    },
+    {
+      "id": "tc_hidden_missing_or_null_region",
+      "name": "Hidden: Missing Shipping Key and Explicit JSON null Region",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "description": "Contains JSON null (`\"region\": null`) and missing `shipping` object — both must be excluded cleanly.",
+      "seedMysql": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":null,\"express\":true},\"total_cents\":5000}'), (2, '{\"total_cents\":2000}'), (3, '{\"shipping\":{\"region\":\"JP\",\"express\":true},\"total_cents\":2500}');",
+      "seedPostgres": "INSERT INTO webhook_orders VALUES (1, '{\"shipping\":{\"region\":null,\"express\":true},\"total_cents\":5000}'::jsonb), (2, '{\"total_cents\":2000}'::jsonb), (3, '{\"shipping\":{\"region\":\"JP\",\"express\":true},\"total_cents\":2500}'::jsonb);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Webhooks Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT\n  payload->>'$.shipping.region' AS region,\n  COUNT(*) AS express_orders,\n  SUM(CAST(payload->>'$.total_cents' AS SIGNED)) AS total_cents\nFROM webhook_orders\nWHERE JSON_EXTRACT(payload, '$.shipping.express') = true\n  AND JSON_TYPE(JSON_EXTRACT(payload, '$.shipping.region')) = 'STRING'\nGROUP BY payload->>'$.shipping.region'\nORDER BY total_cents DESC, region ASC",
+    "postgresSql": "SELECT\n  payload->'shipping'->>'region' AS region,\n  COUNT(*) AS express_orders,\n  SUM((payload->>'total_cents')::int) AS total_cents\nFROM webhook_orders\nWHERE (payload->'shipping'->>'express')::boolean = true\n  AND payload->'shipping'->>'region' IS NOT NULL\nGROUP BY payload->'shipping'->>'region'\nORDER BY total_cents DESC, region ASC",
+    "explanationMd": "Watch out for JSON `null` in MySQL: `JSON_UNQUOTE(JSON_EXTRACT('{\"r\":null}', '$.r'))` returns the **4-character string `'null'`** rather than SQL `NULL`! Checking `JSON_TYPE(...) = 'STRING'` in MySQL 8 (and `->>` `IS NOT NULL` in PostgreSQL 16) avoids that notorious trap.",
+    "buggyQueries": [
+      {
+        "label": "MySQL ->> turns JSON null into literal string 'null' instead of SQL NULL",
+        "dialect": "mysql",
+        "sql": "SELECT payload->>'$.shipping.region' AS region, COUNT(*) AS express_orders, SUM(CAST(payload->>'$.total_cents' AS SIGNED)) AS total_cents FROM webhook_orders WHERE JSON_EXTRACT(payload, '$.shipping.express') = true AND payload->>'$.shipping.region' IS NOT NULL GROUP BY payload->>'$.shipping.region' ORDER BY total_cents DESC, region ASC",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_missing_or_null_region"]
+      },
+      {
+        "label": "Forgets to filter express = true",
+        "dialect": "postgres",
+        "sql": "SELECT payload->'shipping'->>'region' AS region, COUNT(*) AS express_orders, SUM((payload->>'total_cents')::int) AS total_cents FROM webhook_orders WHERE payload->'shipping'->>'region' IS NOT NULL GROUP BY payload->'shipping'->>'region' ORDER BY total_cents DESC, region ASC",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_basic"]
+      }
+    ]
+  }
+}

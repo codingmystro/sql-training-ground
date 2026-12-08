@@ -1,0 +1,100 @@
+{
+  "id": "cur_028_date_spine_daily_revenue",
+  "slug": "complete-week-daily-revenue-date-spine",
+  "version": 1,
+  "source": "curated",
+  "title": "Complete 7-Day Revenue Spine (Gap Filling)",
+  "difficulty": "hard",
+  "estimatedMinutes": 20,
+  "primarySkill": "date_spine_fill",
+  "secondarySkills": ["recursive_series_gen", "inner_left_join_basics"],
+  "traps": ["zero_count_missing", "date_boundary", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Generate a **complete 7-day calendar report** from **`2025-01-01` through `2025-01-07`** (inclusive — always exactly **7 rows**!), showing:\n- `report_date`\n- `order_count`: number of `paid` orders on that date (`0` if none)\n- `total_revenue`: sum of `amount` for `paid` orders on that date (`0.00` if none)\n\nOrders with `status <> 'paid'` or outside `2025-01-01..2025-01-07` must be ignored.\n\nOrder by `report_date ASC`.",
+  "constraintsMd": "- Even if `week_orders` is completely empty, your query MUST return all 7 calendar dates with `order_count = 0` and `total_revenue = 0.00`!",
+  "dialectNotes": {
+    "mysql": "Build the 7-day calendar spine with `WITH RECURSIVE spine AS (SELECT DATE('2025-01-01') AS dt UNION ALL SELECT DATE_ADD(dt, INTERVAL 1 DAY) FROM spine WHERE dt < '2025-01-07')`, then `LEFT JOIN week_orders` with `o.status = 'paid'` inside `ON`.",
+    "postgres": "You can use `GENERATE_SERIES(DATE '2025-01-01', DATE '2025-01-07', INTERVAL '1 day')::date` OR the portable `WITH RECURSIVE` date spine.",
+    "keyDifferences": [
+      "PostgreSQL has built-in `GENERATE_SERIES(start, stop, step)` for concise calendar generation; MySQL 8 uses `WITH RECURSIVE`."
+    ]
+  },
+  "hints": [
+    "Where do dates with 0 orders come from if they never exist in `week_orders`?",
+    "Generate the 7 dates (`2025-01-01`..`2025-01-07`) via `WITH RECURSIVE` (or PG `GENERATE_SERIES`), then `LEFT JOIN week_orders o ON o.order_date = s.report_date AND o.status = 'paid'`.",
+    "WITH RECURSIVE spine AS (\n  SELECT DATE('2025-01-01') AS report_date\n  UNION ALL\n  SELECT DATE_ADD(report_date, INTERVAL 1 DAY) FROM spine WHERE report_date < '2025-01-07'\n)\nSELECT s.report_date, COUNT(o.order_id) AS order_count, ROUND(COALESCE(SUM(o.amount), 0), 2) AS total_revenue\nFROM spine s\nLEFT JOIN week_orders o ON o.order_date = s.report_date AND o.status = 'paid'\nGROUP BY s.report_date\nORDER BY s.report_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "week_orders",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "order_date", "type": "DATE", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false },
+          { "name": "amount", "type": "DECIMAL(10,2)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE week_orders (order_id INT PRIMARY KEY, order_date DATE NOT NULL, status VARCHAR(20) NOT NULL, amount DECIMAL(10,2) NOT NULL);",
+    "postgres": "CREATE TABLE week_orders (order_id INT PRIMARY KEY, order_date DATE NOT NULL, status VARCHAR(20) NOT NULL, amount NUMERIC(10,2) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_sparse",
+      "name": "Sparse Orders Across Week",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO week_orders VALUES (1,'2025-01-01','paid',50.00),(2,'2025-01-01','paid',25.00),(3,'2025-01-04','paid',100.00),(4,'2025-01-07','cancelled',99.00);",
+      "seedPostgres": "INSERT INTO week_orders VALUES (1,'2025-01-01','paid',50.00),(2,'2025-01-01','paid',25.00),(3,'2025-01-04','paid',100.00),(4,'2025-01-07','cancelled',99.00);"
+    },
+    {
+      "id": "tc_public_out_of_range",
+      "name": "Ignores Orders Outside Jan 1-7",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO week_orders VALUES (1,'2024-12-31','paid',500.00),(2,'2025-01-03','paid',40.00),(3,'2025-01-08','paid',600.00);",
+      "seedPostgres": "INSERT INTO week_orders VALUES (1,'2024-12-31','paid',500.00),(2,'2025-01-03','paid',40.00),(3,'2025-01-08','paid',600.00);"
+    },
+    {
+      "id": "tc_hidden_empty_still_7_rows",
+      "name": "Hidden: Empty Orders Table Must Still Return 7 Zero Rows",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table", "zero_count_missing"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    },
+    {
+      "id": "tc_hidden_only_cancelled",
+      "name": "Hidden: All Orders Cancelled (WHERE Filter Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["left_join_where_trap", "zero_count_missing"],
+      "seedMysql": "INSERT INTO week_orders VALUES (1,'2025-01-02','cancelled',120.00),(2,'2025-01-05','refunded',80.00);",
+      "seedPostgres": "INSERT INTO week_orders VALUES (1,'2025-01-02','cancelled',120.00),(2,'2025-01-05','refunded',80.00);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH RECURSIVE spine AS (\n  SELECT DATE('2025-01-01') AS report_date\n  UNION ALL\n  SELECT DATE_ADD(report_date, INTERVAL 1 DAY)\n  FROM spine\n  WHERE report_date < DATE('2025-01-07')\n)\nSELECT\n  s.report_date,\n  COUNT(o.order_id) AS order_count,\n  ROUND(COALESCE(SUM(o.amount), 0), 2) AS total_revenue\nFROM spine s\nLEFT JOIN week_orders o\n  ON o.order_date = s.report_date\n  AND o.status = 'paid'\nGROUP BY s.report_date\nORDER BY s.report_date ASC",
+    "postgresSql": "WITH spine AS (\n  SELECT gs::date AS report_date\n  FROM GENERATE_SERIES(DATE '2025-01-01', DATE '2025-01-07', INTERVAL '1 day') AS gs\n)\nSELECT\n  s.report_date,\n  COUNT(o.order_id) AS order_count,\n  ROUND(COALESCE(SUM(o.amount), 0), 2) AS total_revenue\nFROM spine s\nLEFT JOIN week_orders o\n  ON o.order_date = s.report_date\n  AND o.status = 'paid'\nGROUP BY s.report_date\nORDER BY s.report_date ASC",
+    "explanationMd": "Anchoring on a generated 7-day calendar spine with `LEFT JOIN ... AND o.status = 'paid'` guarantees every date appears with `0` count and `0.00` revenue even when orders are absent or cancelled.",
+    "buggyQueries": [
+      {
+        "label": "Groups directly on week_orders without date spine (misses zero-order days)",
+        "dialect": "both",
+        "sql": "SELECT order_date AS report_date, COUNT(*) AS order_count, ROUND(SUM(amount), 2) AS total_revenue FROM week_orders WHERE status = 'paid' AND order_date BETWEEN '2025-01-01' AND '2025-01-07' GROUP BY order_date ORDER BY report_date",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_sparse", "tc_hidden_empty_still_7_rows"]
+      },
+      {
+        "label": "Puts o.status = 'paid' in WHERE dropping days with no paid orders",
+        "dialect": "postgres",
+        "sql": "WITH spine AS (SELECT gs::date AS report_date FROM GENERATE_SERIES(DATE '2025-01-01', DATE '2025-01-07', INTERVAL '1 day') gs) SELECT s.report_date, COUNT(o.order_id) AS order_count, ROUND(COALESCE(SUM(o.amount), 0), 2) AS total_revenue FROM spine s LEFT JOIN week_orders o ON o.order_date = s.report_date WHERE o.status = 'paid' GROUP BY s.report_date ORDER BY s.report_date",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_hidden_only_cancelled", "tc_hidden_empty_still_7_rows"]
+      }
+    ]
+  }
+}

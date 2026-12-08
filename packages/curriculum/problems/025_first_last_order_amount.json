@@ -1,0 +1,91 @@
+{
+  "id": "cur_025_first_last_order_amount",
+  "slug": "customer-first-and-latest-order-amount",
+  "version": 1,
+  "source": "curated",
+  "title": "Customer First & Latest Order Amount (LAST_VALUE Trap)",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "first_last_nth_value",
+  "secondarySkills": ["window_frames_rows_range"],
+  "traps": ["window_frame_default", "single_row_or_all_same", "tie_breaking", "empty_table"],
+  "track": "advanced",
+  "statementMd": "For every `customer_id` present in `customer_orders`, return:\n- `customer_id`\n- `first_order_amount`: `amount` of their **earliest** order\n- `latest_order_amount`: `amount` of their **latest** order\n- `amount_delta`: `latest_order_amount - first_order_amount`\n\nUse `(order_date ASC, order_id ASC)` to break same-day ties.\n\nOrder by `customer_id ASC`.",
+  "constraintsMd": "- **Classic `LAST_VALUE` Trap:** `LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id)` defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` — meaning `LAST_VALUE` returns the **current row's** amount instead of the partition's last row unless you specify `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`!",
+  "dialectNotes": {
+    "mysql": "Declare the full partition frame `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` for `LAST_VALUE`, or use `ROW_NUMBER()` ASC/DESC with conditional aggregation.",
+    "postgres": "Identical ANSI SQL window frame rule in PostgreSQL 16.",
+    "keyDifferences": ["Both engines enforce the ANSI default frame ending at `CURRENT ROW`, catching anyone who forgets `UNBOUNDED FOLLOWING` with `LAST_VALUE`."]
+  },
+  "hints": [
+    "Why does `LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id)` return the first order's amount on row 1?",
+    "Add `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` to `LAST_VALUE(...) OVER (...)`, and deduplicate with `SELECT DISTINCT` (or filter `ROW_NUMBER() = 1`).",
+    "SELECT DISTINCT customer_id,\n  FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS first_order_amount,\n  LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS latest_order_amount,\n  LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) - FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS amount_delta\nFROM customer_orders\nORDER BY customer_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "customer_orders",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_id", "type": "INT", "nullable": false },
+          { "name": "order_date", "type": "DATE", "nullable": false },
+          { "name": "amount", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE customer_orders (order_id INT PRIMARY KEY, customer_id INT NOT NULL, order_date DATE NOT NULL, amount INT NOT NULL);",
+    "postgres": "CREATE TABLE customer_orders (order_id INT PRIMARY KEY, customer_id INT NOT NULL, order_date DATE NOT NULL, amount INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Multiple Orders per Customer",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO customer_orders VALUES (1,10,'2025-01-01',100),(2,10,'2025-01-10',250),(3,10,'2025-01-20',180),(4,20,'2025-02-01',50),(5,20,'2025-02-05',90);",
+      "seedPostgres": "INSERT INTO customer_orders VALUES (1,10,'2025-01-01',100),(2,10,'2025-01-10',250),(3,10,'2025-01-20',180),(4,20,'2025-02-01',50),(5,20,'2025-02-05',90);"
+    },
+    {
+      "id": "tc_public_single_order",
+      "name": "Single-Order Customer (Delta = 0)",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO customer_orders VALUES (1,99,'2025-03-01',75);",
+      "seedPostgres": "INSERT INTO customer_orders VALUES (1,99,'2025-03-01',75);"
+    },
+    {
+      "id": "tc_hidden_same_day_tie",
+      "name": "Hidden: Same-Day Orders Tie-Break by order_id",
+      "visibility": "hidden",
+      "trapsTested": ["tie_breaking", "window_frame_default"],
+      "seedMysql": "INSERT INTO customer_orders VALUES (10,1,'2025-01-05',40),(12,1,'2025-01-05',120),(11,1,'2025-01-05',80);",
+      "seedPostgres": "INSERT INTO customer_orders VALUES (10,1,'2025-01-05',40),(12,1,'2025-01-05',120),(11,1,'2025-01-05',80);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Orders",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH enriched AS (\n  SELECT\n    customer_id,\n    FIRST_VALUE(amount) OVER (\n      PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n    ) AS first_order_amount,\n    LAST_VALUE(amount) OVER (\n      PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n    ) AS latest_order_amount,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC) AS rn\n  FROM customer_orders\n)\nSELECT\n  customer_id,\n  first_order_amount,\n  latest_order_amount,\n  latest_order_amount - first_order_amount AS amount_delta\nFROM enriched\nWHERE rn = 1\nORDER BY customer_id ASC",
+    "postgresSql": "WITH enriched AS (\n  SELECT\n    customer_id,\n    FIRST_VALUE(amount) OVER (\n      PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n    ) AS first_order_amount,\n    LAST_VALUE(amount) OVER (\n      PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n    ) AS latest_order_amount,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC) AS rn\n  FROM customer_orders\n)\nSELECT\n  customer_id,\n  first_order_amount,\n  latest_order_amount,\n  latest_order_amount - first_order_amount AS amount_delta\nFROM enriched\nWHERE rn = 1\nORDER BY customer_id ASC",
+    "explanationMd": "Specifying `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` makes `LAST_VALUE` look across the entire partition instead of stopping at `CURRENT ROW`.",
+    "buggyQueries": [
+      {
+        "label": "LAST_VALUE without UNBOUNDED FOLLOWING returns first row's value on rn = 1",
+        "dialect": "both",
+        "sql": "WITH e AS (SELECT customer_id, FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS first_order_amount, LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS latest_order_amount, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS rn FROM customer_orders) SELECT customer_id, first_order_amount, latest_order_amount, latest_order_amount - first_order_amount AS amount_delta FROM e WHERE rn = 1 ORDER BY customer_id",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_same_day_tie"]
+      }
+    ]
+  }
+}

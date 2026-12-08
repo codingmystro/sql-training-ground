@@ -1,0 +1,92 @@
+{
+  "id": "cur_030_graph_dependencies_cycle_guard",
+  "slug": "service-dependencies-recursive-cycle-guard",
+  "version": 1,
+  "source": "curated",
+  "title": "Reachable Service Dependencies (Recursive Cycle Guard)",
+  "difficulty": "hard",
+  "estimatedMinutes": 25,
+  "primarySkill": "recursive_graph_cycles",
+  "secondarySkills": ["recursive_hierarchy"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Given a directed microservice dependency graph in `service_edges(src_service, dst_service)`, find **all distinct services reachable from `'gateway'`** (excluding `'gateway'` itself) along with the **minimum hop distance (`min_hops`)** from `'gateway'`.\n\n**Critical Trap:** The dependency graph **may contain cycles** (e.g., `gateway -> auth -> billing -> auth` or `A -> B -> gateway`)! A recursive CTE without cycle protection will hit infinite recursion / timeout.\n\nReturn `service_name` and `min_hops`, ordered by `min_hops ASC, service_name ASC`.",
+  "constraintsMd": "- Exclude `'gateway'` from the final output even if a cycle loops back to `'gateway'`.\n- If `'gateway'` has multiple paths to a service (e.g., 1 hop and 3 hops), return the **minimum** hop count.",
+  "dialectNotes": {
+    "mysql": "Track visited nodes in a delimited path string `CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000))` and check `LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0` to prevent revisiting any node in a cycle.",
+    "postgres": "Use a PostgreSQL `TEXT[]` path array (`ARRAY[src_service, dst_service]`) with `NOT (e.dst_service = ANY(r.path))` — or the `CYCLE` clause in PG 14+.",
+    "keyDifferences": [
+      "PostgreSQL supports native arrays (`NOT (node = ANY(path))`) and SQL:2011 `CYCLE ... SET is_cycle USING path`; MySQL 8 uses string path containment (`LOCATE(..., path) = 0`) with explicit `CAST(... AS CHAR(1000))` so the anchor column doesn't truncate."
+    ]
+  },
+  "hints": [
+    "In MySQL 8, if you initialize `path` in the anchor without `CAST(... AS CHAR(1000))`, MySQL sizes the column to the anchor string's length and throws a truncation error on step 2!",
+    "Keep `path` of visited nodes (`',' || node || ','` in MySQL or `ARRAY[...]` in PG), stop whenever `e.dst_service` is already in `path`, then group by `service_name` taking `MIN(hops)`.",
+    "WITH RECURSIVE reach AS (\n  SELECT dst_service AS svc, 1 AS hops, CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000)) AS path\n  FROM service_edges WHERE src_service = 'gateway'\n  UNION ALL\n  SELECT e.dst_service, r.hops + 1, CONCAT(r.path, e.dst_service, ',')\n  FROM reach r JOIN service_edges e ON e.src_service = r.svc\n  WHERE LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0\n)\nSELECT svc AS service_name, MIN(hops) AS min_hops\nFROM reach\nWHERE svc <> 'gateway'\nGROUP BY svc\nORDER BY min_hops, service_name;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "service_edges",
+        "columns": [
+          { "name": "src_service", "type": "VARCHAR(40)", "nullable": false },
+          { "name": "dst_service", "type": "VARCHAR(40)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE service_edges (src_service VARCHAR(40) NOT NULL, dst_service VARCHAR(40) NOT NULL);",
+    "postgres": "CREATE TABLE service_edges (src_service VARCHAR(40) NOT NULL, dst_service VARCHAR(40) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_dag",
+      "name": "Acyclic Diamond Graph (Shortest Hop)",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO service_edges VALUES ('gateway','auth'),('gateway','orders'),('auth','users'),('orders','payments'),('orders','users');",
+      "seedPostgres": "INSERT INTO service_edges VALUES ('gateway','auth'),('gateway','orders'),('auth','users'),('orders','payments'),('orders','users');"
+    },
+    {
+      "id": "tc_public_shortcut",
+      "name": "Multiple Paths With Different Hop Counts",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');",
+      "seedPostgres": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');"
+    },
+    {
+      "id": "tc_hidden_cycle_back_to_gateway",
+      "name": "Hidden: Cyclic Graph Looping Back to Auth and Gateway",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Contains cycle auth <-> billing and billing -> gateway; unguarded recursion hits max depth / timeout!",
+      "seedMysql": "INSERT INTO service_edges VALUES ('gateway','auth'),('auth','billing'),('billing','auth'),('billing','ledger'),('ledger','gateway'),('isolated','orphan');",
+      "seedPostgres": "INSERT INTO service_edges VALUES ('gateway','auth'),('auth','billing'),('billing','auth'),('billing','ledger'),('ledger','gateway'),('isolated','orphan');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: No Outgoing Edges From Gateway",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "INSERT INTO service_edges VALUES ('a','b');",
+      "seedPostgres": "INSERT INTO service_edges VALUES ('a','b');"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH RECURSIVE reach AS (\n  SELECT\n    dst_service AS svc,\n    1 AS hops,\n    CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000)) AS path\n  FROM service_edges\n  WHERE src_service = 'gateway'\n  UNION ALL\n  SELECT\n    e.dst_service,\n    r.hops + 1,\n    CONCAT(r.path, e.dst_service, ',')\n  FROM reach r\n  JOIN service_edges e ON e.src_service = r.svc\n  WHERE LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0\n)\nSELECT svc AS service_name, MIN(hops) AS min_hops\nFROM reach\nWHERE svc <> 'gateway'\nGROUP BY svc\nORDER BY min_hops ASC, service_name ASC",
+    "postgresSql": "WITH RECURSIVE reach AS (\n  SELECT\n    dst_service AS svc,\n    1 AS hops,\n    ARRAY[src_service::text, dst_service::text] AS path\n  FROM service_edges\n  WHERE src_service = 'gateway'\n  UNION ALL\n  SELECT\n    e.dst_service,\n    r.hops + 1,\n    r.path || e.dst_service::text\n  FROM reach r\n  JOIN service_edges e ON e.src_service = r.svc\n  WHERE NOT (e.dst_service::text = ANY(r.path))\n)\nSELECT svc AS service_name, MIN(hops) AS min_hops\nFROM reach\nWHERE svc <> 'gateway'\nGROUP BY svc\nORDER BY min_hops ASC, service_name ASC",
+    "explanationMd": "Tracking the visited path (`LOCATE` in MySQL 8, `ANY(ARRAY)` in PostgreSQL 16) prevents revisiting nodes in cycles, and `MIN(hops)` picks the shortest path across diamonds.",
+    "buggyQueries": [
+      {
+        "label": "Unguarded recursive CTE loops infinitely on cycles",
+        "dialect": "mysql",
+        "sql": "WITH RECURSIVE reach AS (SELECT dst_service AS svc, 1 AS hops FROM service_edges WHERE src_service = 'gateway' UNION ALL SELECT e.dst_service, r.hops + 1 FROM reach r JOIN service_edges e ON e.src_service = r.svc) SELECT svc AS service_name, MIN(hops) AS min_hops FROM reach WHERE svc <> 'gateway' GROUP BY svc ORDER BY min_hops, service_name",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_cycle_back_to_gateway"]
+      }
+    ]
+  }
+}

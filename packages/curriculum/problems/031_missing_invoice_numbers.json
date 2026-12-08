@@ -1,0 +1,97 @@
+{
+  "id": "cur_031_missing_invoice_numbers",
+  "slug": "missing-invoice-sequence-numbers",
+  "version": 1,
+  "source": "curated",
+  "title": "Missing Invoice Sequence Numbers (Recursive Series)",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "recursive_series_gen",
+  "secondarySkills": ["anti_join_missing_records"],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "advanced",
+  "statementMd": "Find all **missing integer invoice numbers** between `1` and `MAX(invoice_id)` (inclusive) that do **not** exist in `invoices`.\n\nIf `invoices` is empty or has no gaps from `1..MAX(invoice_id)`, return 0 rows.\n\nReturn a single column `missing_id`, ordered by `missing_id ASC`.",
+  "constraintsMd": "- `MAX(invoice_id)` is guaranteed to be `<= 500`.\n- Watch out when `invoices` is empty (`MAX(invoice_id)` is `NULL` — make sure your recursive CTE terminates with 0 rows!).",
+  "dialectNotes": {
+    "mysql": "Use `WITH RECURSIVE seq AS (SELECT 1 AS n, (SELECT MAX(invoice_id) FROM invoices) AS max_id WHERE EXISTS (SELECT 1 FROM invoices) UNION ALL SELECT n + 1, max_id FROM seq WHERE n < max_id)`.",
+    "postgres": "Either use the portable `WITH RECURSIVE` CTE or `GENERATE_SERIES(1, COALESCE((SELECT MAX(invoice_id) FROM invoices), 0))`.",
+    "keyDifferences": [
+      "PostgreSQL `GENERATE_SERIES(1, 0)` returns 0 rows cleanly, whereas in MySQL 8 `WITH RECURSIVE` you must guard the anchor with `WHERE EXISTS (SELECT 1 FROM invoices)` so an empty table doesn't emit `1`!"
+    ]
+  },
+  "hints": [
+    "If you start your recursive CTE with `SELECT 1 AS n` unconditionally, what does it output when `invoices` is completely empty?",
+    "Guard the anchor with `WHERE (SELECT MAX(invoice_id) FROM invoices) IS NOT NULL`, step `n + 1` up to `max_id`, and anti-join with `NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = seq.n)`.",
+    "WITH RECURSIVE seq AS (\n  SELECT 1 AS n, MAX(invoice_id) AS max_id FROM invoices HAVING MAX(invoice_id) IS NOT NULL\n  UNION ALL\n  SELECT n + 1, max_id FROM seq WHERE n < max_id\n)\nSELECT s.n AS missing_id\nFROM seq s\nWHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n)\nORDER BY s.n;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "invoices",
+        "columns": [
+          { "name": "invoice_id", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE invoices (invoice_id INT PRIMARY KEY);",
+    "postgres": "CREATE TABLE invoices (invoice_id INT PRIMARY KEY);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Gaps Starting From 1",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO invoices VALUES (1),(4),(5);",
+      "seedPostgres": "INSERT INTO invoices VALUES (1),(4),(5);"
+    },
+    {
+      "id": "tc_public_missing_start",
+      "name": "Invoice 1 and 2 Missing",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO invoices VALUES (3),(5);",
+      "seedPostgres": "INSERT INTO invoices VALUES (3),(5);"
+    },
+    {
+      "id": "tc_hidden_no_gaps",
+      "name": "Hidden: Complete Sequence With Zero Gaps",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO invoices VALUES (1),(2),(3),(4);",
+      "seedPostgres": "INSERT INTO invoices VALUES (1),(2),(3),(4);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Invoices Table Must Return 0 Rows (Not 1!)",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH RECURSIVE seq AS (\n  SELECT 1 AS n, MAX(invoice_id) AS max_id\n  FROM invoices\n  HAVING MAX(invoice_id) IS NOT NULL\n  UNION ALL\n  SELECT n + 1, max_id\n  FROM seq\n  WHERE n < max_id\n)\nSELECT s.n AS missing_id\nFROM seq s\nWHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n)\nORDER BY s.n ASC",
+    "postgresSql": "SELECT s.n AS missing_id\nFROM GENERATE_SERIES(1, COALESCE((SELECT MAX(invoice_id) FROM invoices), 0)) AS s(n)\nWHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n)\nORDER BY s.n ASC",
+    "explanationMd": "Guarding the recursive anchor with `HAVING MAX(invoice_id) IS NOT NULL` (MySQL) or `GENERATE_SERIES(1, COALESCE(max, 0))` (PostgreSQL) handles empty tables cleanly while detecting missing numbers from `1` up to `MAX(invoice_id)`.",
+    "buggyQueries": [
+      {
+        "label": "Unguarded anchor SELECT 1 outputs missing_id=1 on empty table",
+        "dialect": "mysql",
+        "sql": "WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < (SELECT MAX(invoice_id) FROM invoices)) SELECT s.n AS missing_id FROM seq s WHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n) ORDER BY s.n",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_hidden_empty"]
+      },
+      {
+        "label": "Starts series at MIN(invoice_id) instead of 1 (misses 1 and 2)",
+        "dialect": "postgres",
+        "sql": "SELECT s.n AS missing_id FROM GENERATE_SERIES((SELECT MIN(invoice_id) FROM invoices), (SELECT MAX(invoice_id) FROM invoices)) AS s(n) WHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n) ORDER BY s.n",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_public_missing_start"]
+      }
+    ]
+  }
+}

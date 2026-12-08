@@ -103,6 +103,8 @@ function ProblemsContent() {
         >
           <option value="">All Statuses</option>
           <option value="unsolved">Unsolved</option>
+          <option value="due">Due for Review (SM-2)</option>
+          <option value="single_dialect">Dual-Dialect Challenge (1 of 2 Solved)</option>
           <option value="solved">Solved (Any Dialect)</option>
           <option value="solved_both">Solved (Both MySQL &amp; PG)</option>
         </select>

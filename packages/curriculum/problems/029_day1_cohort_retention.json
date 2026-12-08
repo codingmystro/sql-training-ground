@@ -1,0 +1,100 @@
+{
+  "id": "cur_029_day1_cohort_retention",
+  "slug": "day-1-cohort-retention-rate",
+  "version": 1,
+  "source": "curated",
+  "title": "Day-1 Cohort Retention Rate",
+  "difficulty": "hard",
+  "estimatedMinutes": 22,
+  "primarySkill": "retention_cohort_funnel",
+  "secondarySkills": ["cte_multi_step", "division_by_zero_precision"],
+  "traps": ["duplicate_rows", "integer_division", "date_boundary", "empty_table"],
+  "track": "advanced",
+  "statementMd": "A user's **cohort date** (`cohort_date`) is the **earliest `event_date`** they ever appeared in `player_activity`.\n\nA user is **Day-1 retained** if they also have an activity row on **`cohort_date + 1 day`**.\n\nFor each `cohort_date`, compute:\n- `cohort_size`: distinct users whose first login was on `cohort_date`\n- `retained_d1`: distinct users from that cohort who logged in on `cohort_date + 1 day`\n- `d1_retention_rate`: `retained_d1 / cohort_size`, rounded to **2 decimal places**\n\nOrder by `cohort_date ASC`.",
+  "constraintsMd": "- A user can have multiple rows on `cohort_date + 1 day` (do NOT double-count them in `retained_d1`!).\n- Watch out for PostgreSQL integer division (`retained_d1 / cohort_size = 0` without `1.0 *`).",
+  "dialectNotes": {
+    "mysql": "Compute `first_seen` per `player_id`, then `LEFT JOIN` deduplicated `(player_id, event_date)` on `event_date = DATE_ADD(cohort_date, INTERVAL 1 DAY)`.",
+    "postgres": "Use `event_date = cohort_date + 1` and multiply numerator by `1.0` before dividing (`ROUND((1.0 * COUNT(r.player_id) / COUNT(c.player_id))::numeric, 2)`).",
+    "keyDifferences": [
+      "PostgreSQL requires `1.0 *` or `::numeric` to prevent integer division truncation.",
+      "Date + 1 day: MySQL `DATE_ADD(d, INTERVAL 1 DAY)` vs PG `d + 1`."
+    ]
+  },
+  "hints": [
+    "What happens if Player 1 logs in twice on Day-1 (`cohort_date + 1`) and you `LEFT JOIN player_activity` directly without deduplicating?",
+    "Create CTE `cohorts` (`SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id`) and CTE `daily` (`SELECT DISTINCT player_id, event_date FROM player_activity`), then `LEFT JOIN` on `cohort_date + 1 day`.",
+    "WITH cohorts AS (SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id),\ndaily AS (SELECT DISTINCT player_id, event_date FROM player_activity)\nSELECT c.cohort_date, COUNT(*) AS cohort_size, COUNT(d.player_id) AS retained_d1,\n  ROUND(1.0 * COUNT(d.player_id) / COUNT(*), 2) AS d1_retention_rate\nFROM cohorts c\nLEFT JOIN daily d ON d.player_id = c.player_id AND d.event_date = DATE_ADD(c.cohort_date, INTERVAL 1 DAY)\nGROUP BY c.cohort_date\nORDER BY c.cohort_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "player_activity",
+        "columns": [
+          { "name": "player_id", "type": "INT", "nullable": false },
+          { "name": "event_date", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE player_activity (player_id INT NOT NULL, event_date DATE NOT NULL);",
+    "postgres": "CREATE TABLE player_activity (player_id INT NOT NULL, event_date DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Cohorts With 50% and 100% Retention",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "seedMysql": "INSERT INTO player_activity VALUES (1,'2025-01-01'),(1,'2025-01-02'),(2,'2025-01-01'),(2,'2025-01-05'),(3,'2025-01-02'),(3,'2025-01-03');",
+      "seedPostgres": "INSERT INTO player_activity VALUES (1,'2025-01-01'),(1,'2025-01-02'),(2,'2025-01-01'),(2,'2025-01-05'),(3,'2025-01-02'),(3,'2025-01-03');"
+    },
+    {
+      "id": "tc_public_zero_retention",
+      "name": "Cohort With 0% Retention",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO player_activity VALUES (10,'2025-02-01'),(11,'2025-02-01');",
+      "seedPostgres": "INSERT INTO player_activity VALUES (10,'2025-02-01'),(11,'2025-02-01');"
+    },
+    {
+      "id": "tc_hidden_duplicate_day1_logins",
+      "name": "Hidden: Duplicate Day-1 Logins Inflate Rate > 1.00",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows", "integer_division"],
+      "description": "Player 1 logs in 3 times on Day-1 while Player 2 and 3 churn -> true retention is 1/3 = 0.33, not 3/5 or 1.00!",
+      "seedMysql": "INSERT INTO player_activity VALUES (1,'2025-03-01'),(1,'2025-03-02'),(1,'2025-03-02'),(1,'2025-03-02'),(2,'2025-03-01'),(3,'2025-03-01');",
+      "seedPostgres": "INSERT INTO player_activity VALUES (1,'2025-03-01'),(1,'2025-03-02'),(1,'2025-03-02'),(1,'2025-03-02'),(2,'2025-03-01'),(3,'2025-03-01');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Activity",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH cohorts AS (\n  SELECT player_id, MIN(event_date) AS cohort_date\n  FROM player_activity\n  GROUP BY player_id\n),\ndaily AS (\n  SELECT DISTINCT player_id, event_date\n  FROM player_activity\n)\nSELECT\n  c.cohort_date,\n  COUNT(*) AS cohort_size,\n  COUNT(d.player_id) AS retained_d1,\n  ROUND(1.0 * COUNT(d.player_id) / COUNT(*), 2) AS d1_retention_rate\nFROM cohorts c\nLEFT JOIN daily d\n  ON d.player_id = c.player_id\n  AND d.event_date = DATE_ADD(c.cohort_date, INTERVAL 1 DAY)\nGROUP BY c.cohort_date\nORDER BY c.cohort_date ASC",
+    "postgresSql": "WITH cohorts AS (\n  SELECT player_id, MIN(event_date) AS cohort_date\n  FROM player_activity\n  GROUP BY player_id\n),\ndaily AS (\n  SELECT DISTINCT player_id, event_date\n  FROM player_activity\n)\nSELECT\n  c.cohort_date,\n  COUNT(*) AS cohort_size,\n  COUNT(d.player_id) AS retained_d1,\n  ROUND((1.0 * COUNT(d.player_id) / COUNT(*))::numeric, 2) AS d1_retention_rate\nFROM cohorts c\nLEFT JOIN daily d\n  ON d.player_id = c.player_id\n  AND d.event_date = c.cohort_date + 1\nGROUP BY c.cohort_date\nORDER BY c.cohort_date ASC",
+    "explanationMd": "Deduplicating `(player_id, event_date)` prevents multiple Day-1 events from inflating `cohort_size` or `retained_d1`, and `1.0 *` keeps decimal precision on PostgreSQL.",
+    "buggyQueries": [
+      {
+        "label": "Joins raw player_activity without deduplicating Day-1 events",
+        "dialect": "mysql",
+        "sql": "WITH cohorts AS (SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id) SELECT c.cohort_date, COUNT(*) AS cohort_size, COUNT(p.player_id) AS retained_d1, ROUND(1.0 * COUNT(p.player_id) / COUNT(*), 2) AS d1_retention_rate FROM cohorts c LEFT JOIN player_activity p ON p.player_id = c.player_id AND p.event_date = DATE_ADD(c.cohort_date, INTERVAL 1 DAY) GROUP BY c.cohort_date ORDER BY c.cohort_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_duplicate_day1_logins"]
+      },
+      {
+        "label": "PG integer division truncates 1/3 and 1/2 to 0.00",
+        "dialect": "postgres",
+        "sql": "WITH cohorts AS (SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id), daily AS (SELECT DISTINCT player_id, event_date FROM player_activity) SELECT c.cohort_date, COUNT(*) AS cohort_size, COUNT(d.player_id) AS retained_d1, ROUND((COUNT(d.player_id) / COUNT(*))::numeric, 2) AS d1_retention_rate FROM cohorts c LEFT JOIN daily d ON d.player_id = c.player_id AND d.event_date = c.cohort_date + 1 GROUP BY c.cohort_date ORDER BY c.cohort_date",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_duplicate_day1_logins"]
+      }
+    ]
+  }
+}

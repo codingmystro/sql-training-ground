@@ -1,0 +1,101 @@
+{
+  "id": "cur_014_valid_corporate_emails",
+  "slug": "valid-corporate-emails-case-sensitivity",
+  "version": 1,
+  "source": "curated",
+  "title": "Valid Corporate Emails (Regex & Case Sensitivity)",
+  "difficulty": "easy",
+  "estimatedMinutes": 12,
+  "primarySkill": "string_pattern_matching",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["case_sensitivity", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all users with a **valid corporate email** matching these rules:\n1. Prefix starts with an **ASCII letter** (`A-Z` or `a-z`).\n2. Remaining prefix characters may only contain letters, digits (`0-9`), underscores (`_`), dots (`.`), or hyphens (`-`).\n3. Domain must be **exact lowercase** `@acme.com` (e.g., `@ACME.COM` or `@acme.com.org` are **invalid**!).\n\nReturn `user_id`, `full_name`, and `email`, ordered by `user_id ASC`.",
+  "constraintsMd": "- **Major MySQL 8 vs PostgreSQL 16 Trap:** MySQL's default `utf8mb4_0900_ai_ci` collation makes `REGEXP` and `LIKE` **case-insensitive**! Use `REGEXP_LIKE(email, '...', 'c')` in MySQL 8 to enforce case-sensitive domain matching.\n- In PostgreSQL 16, `~` is case-sensitive by default (while `~*` is case-insensitive).",
+  "dialectNotes": {
+    "mysql": "Use `REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')`. The `'c'` match-type flag enforces case-sensitivity so `@ACME.COM` is rejected!",
+    "postgres": "Use `email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'`. Remember to escape `.` as `\\.` so `@acmeXcom` doesn't match!",
+    "keyDifferences": [
+      "MySQL `REGEXP` defaults to case-insensitive under `utf8mb4_0900_ai_ci`; always pass `'c'` to `REGEXP_LIKE(col, pattern, 'c')` for case-sensitive regex.",
+      "PostgreSQL `~` is case-sensitive by default (`~*` for case-insensitive) and uses single backslash escaping inside standard string literals (`'\\.'`), while MySQL requires double backslash (`'\\\\.'`)."
+    ]
+  },
+  "hints": [
+    "Why does `email REGEXP '^[a-zA-Z][a-zA-Z0-9_.-]*@acme\\.com$'` accidentally accept `bob@ACME.COM` in MySQL 8?",
+    "In MySQL 8, use `REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')`. In PostgreSQL 16, use `email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'`. Don't forget to escape the dot in `@acme.com`!",
+    "SELECT user_id, full_name, email\nFROM contacts\nWHERE REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')\nORDER BY user_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "contacts",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "full_name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "email", "type": "VARCHAR(120)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE contacts (user_id INT PRIMARY KEY, full_name VARCHAR(60) NOT NULL, email VARCHAR(120) NOT NULL);",
+    "postgres": "CREATE TABLE contacts (user_id INT PRIMARY KEY, full_name VARCHAR(60) NOT NULL, email VARCHAR(120) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Valid vs Invalid Prefixes",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO contacts VALUES (1, 'Alice', 'alice_99@acme.com'), (2, 'Bob', '9bob@acme.com'), (3, 'Carol', 'carol.d-1@acme.com'), (4, 'Dave', 'dave#1@acme.com');",
+      "seedPostgres": "INSERT INTO contacts VALUES (1, 'Alice', 'alice_99@acme.com'), (2, 'Bob', '9bob@acme.com'), (3, 'Carol', 'carol.d-1@acme.com'), (4, 'Dave', 'dave#1@acme.com');"
+    },
+    {
+      "id": "tc_public_wrong_domain",
+      "name": "Wrong Domain & Trailing Suffix",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO contacts VALUES (1, 'Eve', 'eve@acme.com'), (2, 'Frank', 'frank@acme.com.net'), (3, 'Grace', 'grace@other.com');",
+      "seedPostgres": "INSERT INTO contacts VALUES (1, 'Eve', 'eve@acme.com'), (2, 'Frank', 'frank@acme.com.net'), (3, 'Grace', 'grace@other.com');"
+    },
+    {
+      "id": "tc_hidden_case_and_unescaped_dot",
+      "name": "Hidden: Uppercase Domain & Unescaped Dot Trap",
+      "visibility": "hidden",
+      "trapsTested": ["case_sensitivity"],
+      "description": "Rejects @ACME.COM (MySQL case-insensitive trap) and @acmeXcom (unescaped dot regex trap).",
+      "seedMysql": "INSERT INTO contacts VALUES (1, 'Valid', 'John.Doe@acme.com'), (2, 'UpperDom', 'jane@ACME.COM'), (3, 'BadDot', 'sam@acmeXcom'), (4, 'MixedDom', 'kim@Acme.com');",
+      "seedPostgres": "INSERT INTO contacts VALUES (1, 'Valid', 'John.Doe@acme.com'), (2, 'UpperDom', 'jane@ACME.COM'), (3, 'BadDot', 'sam@acmeXcom'), (4, 'MixedDom', 'kim@Acme.com');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Contacts Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT user_id, full_name, email\nFROM contacts\nWHERE REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')\nORDER BY user_id ASC",
+    "postgresSql": "SELECT user_id, full_name, email\nFROM contacts\nWHERE email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'\nORDER BY user_id ASC",
+    "explanationMd": "Anchoring with `^...$`, escaping the literal dot (`\\.`), and enforcing case-sensitivity (`'c'` in MySQL `REGEXP_LIKE`, `~` in PostgreSQL) ensures exact validation across both dialects.",
+    "buggyQueries": [
+      {
+        "label": "MySQL REGEXP without 'c' flag accepts @ACME.COM",
+        "dialect": "mysql",
+        "sql": "SELECT user_id, full_name, email FROM contacts WHERE email REGEXP '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$' ORDER BY user_id",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_hidden_case_and_unescaped_dot"]
+      },
+      {
+        "label": "Unescaped dot in @acme.com accepts @acmeXcom",
+        "dialect": "postgres",
+        "sql": "SELECT user_id, full_name, email FROM contacts WHERE email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme.com$' ORDER BY user_id",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_hidden_case_and_unescaped_dot"]
+      }
+    ]
+  }
+}

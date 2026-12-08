@@ -1,0 +1,95 @@
+{
+  "id": "cur_018_monthly_transactions_summary",
+  "slug": "monthly-transactions-conditional-aggregation",
+  "version": 1,
+  "source": "curated",
+  "title": "Monthly Approved & Declined Transactions",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "conditional_aggregation",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["zero_count_missing", "null_comparison", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "For each `(month, country)` pair (where `month` is formatted as `'YYYY-MM'`), compute:\n- `trans_count`: total number of transactions\n- `approved_count`: number of transactions with `state = 'approved'`\n- `trans_total_amount`: sum of `amount` for all transactions\n- `approved_total_amount`: sum of `amount` for `'approved'` transactions (`0` if none approved in that group)\n\nNote that `country` can be `NULL` (treat `NULL` country as its own group!).\n\nOrder by `month ASC, COALESCE(country, 'ZZZ') ASC`.",
+  "constraintsMd": "- When a `(month, country)` group has only `'declined'` transactions, `approved_total_amount` must be `0`, **never `NULL`**!",
+  "dialectNotes": {
+    "mysql": "Format month via `DATE_FORMAT(trans_date, '%Y-%m')` and use `SUM(CASE WHEN state = 'approved' THEN amount ELSE 0 END)`.",
+    "postgres": "Format month via `TO_CHAR(trans_date, 'YYYY-MM')` and use `COALESCE(SUM(amount) FILTER (WHERE state = 'approved'), 0)` or `SUM(CASE WHEN state = 'approved' THEN amount ELSE 0 END)`.",
+    "keyDifferences": [
+      "MySQL uses `DATE_FORMAT(d, '%Y-%m')`, whereas PostgreSQL uses `TO_CHAR(d, 'YYYY-MM')`.",
+      "PostgreSQL `FILTER (WHERE ...)` returns `NULL` when 0 rows match the filter — remember `COALESCE(..., 0)`!"
+    ]
+  },
+  "hints": [
+    "What does `SUM(CASE WHEN state = 'approved' THEN amount END)` (without `ELSE 0`) return when all rows in a month are `'declined'`?",
+    "Always include `ELSE 0` inside `SUM(CASE WHEN ... THEN amount ELSE 0 END)` (or wrap PG `FILTER` in `COALESCE(..., 0)`).",
+    "SELECT DATE_FORMAT(trans_date, '%Y-%m') AS month, country,\n  COUNT(*) AS trans_count,\n  SUM(CASE WHEN state = 'approved' THEN 1 ELSE 0 END) AS approved_count,\n  SUM(amount) AS trans_total_amount,\n  SUM(CASE WHEN state = 'approved' THEN amount ELSE 0 END) AS approved_total_amount\nFROM transactions\nGROUP BY DATE_FORMAT(trans_date, '%Y-%m'), country\nORDER BY month, COALESCE(country, 'ZZZ');"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "transactions",
+        "columns": [
+          { "name": "tx_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "country", "type": "VARCHAR(10)", "nullable": true },
+          { "name": "state", "type": "VARCHAR(20)", "nullable": false },
+          { "name": "amount", "type": "INT", "nullable": false },
+          { "name": "trans_date", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE transactions (tx_id INT PRIMARY KEY, country VARCHAR(10) NULL, state VARCHAR(20) NOT NULL, amount INT NOT NULL, trans_date DATE NOT NULL);",
+    "postgres": "CREATE TABLE transactions (tx_id INT PRIMARY KEY, country VARCHAR(10) NULL, state VARCHAR(20) NOT NULL, amount INT NOT NULL, trans_date DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Months and Two Countries",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO transactions VALUES (1,'US','approved',1000,'2025-01-18'),(2,'US','declined',2000,'2025-01-19'),(3,'US','approved',2000,'2025-02-01'),(4,'DE','approved',2000,'2025-02-07');",
+      "seedPostgres": "INSERT INTO transactions VALUES (1,'US','approved',1000,'2025-01-18'),(2,'US','declined',2000,'2025-01-19'),(3,'US','approved',2000,'2025-02-01'),(4,'DE','approved',2000,'2025-02-07');"
+    },
+    {
+      "id": "tc_public_all_declined",
+      "name": "Month With Zero Approved",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO transactions VALUES (1,'VN','declined',500,'2025-03-05'),(2,'VN','declined',300,'2025-03-10');",
+      "seedPostgres": "INSERT INTO transactions VALUES (1,'VN','declined',500,'2025-03-05'),(2,'VN','declined',300,'2025-03-10');"
+    },
+    {
+      "id": "tc_hidden_null_country",
+      "name": "Hidden: NULL Country Group & All Declined",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison", "zero_count_missing"],
+      "seedMysql": "INSERT INTO transactions VALUES (1,NULL,'declined',400,'2025-04-01'),(2,NULL,'declined',600,'2025-04-15'),(3,'US','approved',100,'2025-04-02');",
+      "seedPostgres": "INSERT INTO transactions VALUES (1,NULL,'declined',400,'2025-04-01'),(2,NULL,'declined',600,'2025-04-15'),(3,'US','approved',100,'2025-04-02');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Transactions",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT\n  DATE_FORMAT(trans_date, '%Y-%m') AS month,\n  country,\n  COUNT(*) AS trans_count,\n  SUM(CASE WHEN state = 'approved' THEN 1 ELSE 0 END) AS approved_count,\n  SUM(amount) AS trans_total_amount,\n  SUM(CASE WHEN state = 'approved' THEN amount ELSE 0 END) AS approved_total_amount\nFROM transactions\nGROUP BY DATE_FORMAT(trans_date, '%Y-%m'), country\nORDER BY month ASC, COALESCE(country, 'ZZZ') ASC",
+    "postgresSql": "SELECT\n  TO_CHAR(trans_date, 'YYYY-MM') AS month,\n  country,\n  COUNT(*) AS trans_count,\n  COUNT(*) FILTER (WHERE state = 'approved') AS approved_count,\n  SUM(amount) AS trans_total_amount,\n  COALESCE(SUM(amount) FILTER (WHERE state = 'approved'), 0) AS approved_total_amount\nFROM transactions\nGROUP BY TO_CHAR(trans_date, 'YYYY-MM'), country\nORDER BY month ASC, COALESCE(country, 'ZZZ') ASC",
+    "explanationMd": "Conditional aggregation computes all 4 metrics in a single table scan while ensuring `0` (not `NULL`) for groups with zero approved transactions.",
+    "buggyQueries": [
+      {
+        "label": "Omits ELSE 0 inside CASE WHEN returning NULL approved_total_amount",
+        "dialect": "mysql",
+        "sql": "SELECT DATE_FORMAT(trans_date, '%Y-%m') AS month, country, COUNT(*) AS trans_count, SUM(CASE WHEN state = 'approved' THEN 1 ELSE 0 END) AS approved_count, SUM(amount) AS trans_total_amount, SUM(CASE WHEN state = 'approved' THEN amount END) AS approved_total_amount FROM transactions GROUP BY DATE_FORMAT(trans_date, '%Y-%m'), country ORDER BY month, COALESCE(country, 'ZZZ')",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_all_declined", "tc_hidden_null_country"]
+      }
+    ]
+  }
+}

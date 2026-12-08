@@ -1,0 +1,93 @@
+{
+  "id": "cur_016_rising_temperature_prev_day",
+  "slug": "rising-temperature-previous-calendar-day",
+  "version": 1,
+  "source": "curated",
+  "title": "Rising Temperature vs Previous Calendar Day",
+  "difficulty": "easy",
+  "estimatedMinutes": 10,
+  "primarySkill": "self_join_pairs",
+  "secondarySkills": ["date_range_boundaries"],
+  "traps": ["date_boundary", "single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all `weather_id` values whose `temperature` is **strictly higher** than the **immediately preceding calendar day's** (`record_date - 1 day`) temperature.\n\n**Important:** If yesterday's date is **missing** from the table (a calendar gap), do **NOT** compare against an earlier row!\n\nReturn `weather_id`, ordered by `weather_id ASC`.",
+  "constraintsMd": "- `record_date` is unique, but rows are **not** guaranteed to be in date order or without calendar gaps.\n- Negative temperatures and month/year rollovers (e.g., Dec 31 → Jan 1) can appear.",
+  "dialectNotes": {
+    "mysql": "Self-join using `w1.record_date = DATE_ADD(w2.record_date, INTERVAL 1 DAY)` (or `DATEDIFF(w1.record_date, w2.record_date) = 1`).",
+    "postgres": "Self-join using `w1.record_date = w2.record_date + 1` (or `w1.record_date = w2.record_date + INTERVAL '1 day'`).",
+    "keyDifferences": [
+      "MySQL uses `DATEDIFF(d1, d2) = 1` or `DATE_ADD(d2, INTERVAL 1 DAY)`; PostgreSQL supports direct `DATE - DATE = 1` or `d2 + 1`."
+    ]
+  },
+  "hints": [
+    "Why does a naive `LAG(temperature) OVER (ORDER BY record_date)` fail when Jan 2 is missing and Jan 3 is compared to Jan 1?",
+    "Self-join `weather cur JOIN weather prev ON cur.record_date = prev.record_date + 1 day` and check `cur.temperature > prev.temperature`.",
+    "SELECT cur.weather_id\nFROM weather cur\nJOIN weather prev\n  ON cur.record_date = DATE_ADD(prev.record_date, INTERVAL 1 DAY)\nWHERE cur.temperature > prev.temperature\nORDER BY cur.weather_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "weather",
+        "columns": [
+          { "name": "weather_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "record_date", "type": "DATE", "nullable": false },
+          { "name": "temperature", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE weather (weather_id INT PRIMARY KEY, record_date DATE NOT NULL, temperature INT NOT NULL);",
+    "postgres": "CREATE TABLE weather (weather_id INT PRIMARY KEY, record_date DATE NOT NULL, temperature INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Four Consecutive Days",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO weather VALUES (1, '2025-01-01', 10), (2, '2025-01-02', 25), (3, '2025-01-03', 20), (4, '2025-01-04', 30);",
+      "seedPostgres": "INSERT INTO weather VALUES (1, '2025-01-01', 10), (2, '2025-01-02', 25), (3, '2025-01-03', 20), (4, '2025-01-04', 30);"
+    },
+    {
+      "id": "tc_public_negative",
+      "name": "Negative Temperatures & Rollover",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO weather VALUES (10, '2024-12-31', -5), (11, '2025-01-01', -2), (12, '2025-01-02', -2);",
+      "seedPostgres": "INSERT INTO weather VALUES (10, '2024-12-31', -5), (11, '2025-01-01', -2), (12, '2025-01-02', -2);"
+    },
+    {
+      "id": "tc_hidden_calendar_gap",
+      "name": "Hidden: Missing Calendar Day (LAG Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "Jan 2 is missing; Jan 3 (30) is warmer than Jan 1 (10) but must NOT qualify because Jan 2 is absent.",
+      "seedMysql": "INSERT INTO weather VALUES (1, '2025-01-01', 10), (2, '2025-01-03', 30), (3, '2025-01-04', 35);",
+      "seedPostgres": "INSERT INTO weather VALUES (1, '2025-01-01', 10), (2, '2025-01-03', 30), (3, '2025-01-04', 35);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Single Row & Empty",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same", "empty_table"],
+      "seedMysql": "INSERT INTO weather VALUES (1, '2025-05-01', 20);",
+      "seedPostgres": "INSERT INTO weather VALUES (1, '2025-05-01', 20);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT cur.weather_id\nFROM weather cur\nJOIN weather prev\n  ON cur.record_date = DATE_ADD(prev.record_date, INTERVAL 1 DAY)\nWHERE cur.temperature > prev.temperature\nORDER BY cur.weather_id ASC",
+    "postgresSql": "SELECT cur.weather_id\nFROM weather cur\nJOIN weather prev\n  ON cur.record_date = prev.record_date + 1\nWHERE cur.temperature > prev.temperature\nORDER BY cur.weather_id ASC",
+    "explanationMd": "Self-joining on `cur.record_date = prev.record_date + 1 day` guarantees exact previous-calendar-day matching and ignores multi-day gaps.",
+    "buggyQueries": [
+      {
+        "label": "Naive LAG(temperature) ignores missing calendar days",
+        "dialect": "both",
+        "sql": "WITH t AS (SELECT weather_id, temperature, LAG(temperature) OVER (ORDER BY record_date) AS prev_t FROM weather) SELECT weather_id FROM t WHERE temperature > prev_t ORDER BY weather_id",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_calendar_gap"]
+      }
+    ]
+  }
+}

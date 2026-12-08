@@ -18,6 +18,7 @@
   "dependencies": {
     "@fastify/cors": "^10.0.2",
     "@stg/shared": "workspace:*",
+    "chokidar": "^4.0.3",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "mysql2": "^3.12.0",

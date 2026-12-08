@@ -1,0 +1,111 @@
+{
+  "id": "cur_022_active_badged_not_suspended",
+  "slug": "employees-with-active-badge-not-suspended",
+  "version": 1,
+  "source": "curated",
+  "title": "Active Badged Employees Not Suspended (EXISTS vs IN)",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "primarySkill": "exists_vs_in_traps",
+  "secondarySkills": ["anti_join_missing_records"],
+  "traps": ["null_not_in", "duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all employees who:\n1. Have **at least one** active badge (`status = 'active'`) in `badges`, AND\n2. Do **NOT** appear in `suspensions`.\n\n**Watch out:** An employee may hold **multiple active badges** (do not duplicate the employee in the output!), and `suspensions.emp_id` can contain **`NULL`** values (external contractor holds).\n\nReturn `emp_id` and `emp_name`, ordered by `emp_id ASC`.",
+  "constraintsMd": "- Joining `staff JOIN badges` without deduplication duplicates employees with 2+ active badges.\n- Using `emp_id NOT IN (SELECT emp_id FROM suspensions)` returns **0 rows** whenever `suspensions` contains a `NULL` `emp_id`!",
+  "dialectNotes": {
+    "mysql": "Semi-join (`EXISTS`) + Anti-join (`NOT EXISTS`) avoids both duplicate row fan-out and `NOT IN` NULL collapse.",
+    "postgres": "Identical semi-join and anti-join optimization in PostgreSQL 16.",
+    "keyDifferences": ["Identical ANSI SQL syntax and semantics in both engines."]
+  },
+  "hints": [
+    "Why is `EXISTS (SELECT 1 FROM badges b ...)` cleaner than `JOIN badges` when an employee can have 3 active badges?",
+    "Combine `WHERE EXISTS (SELECT 1 FROM badges ...)` with `AND NOT EXISTS (SELECT 1 FROM suspensions ...)`.",
+    "SELECT s.emp_id, s.emp_name\nFROM staff s\nWHERE EXISTS (SELECT 1 FROM badges b WHERE b.emp_id = s.emp_id AND b.status = 'active')\n  AND NOT EXISTS (SELECT 1 FROM suspensions x WHERE x.emp_id = s.emp_id)\nORDER BY s.emp_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "staff",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "emp_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "badges",
+        "columns": [
+          { "name": "badge_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "emp_id", "type": "INT", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false }
+        ]
+      },
+      {
+        "name": "suspensions",
+        "columns": [
+          { "name": "case_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "emp_id", "type": "INT", "nullable": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE staff (emp_id INT PRIMARY KEY, emp_name VARCHAR(50) NOT NULL);\nCREATE TABLE badges (badge_id INT PRIMARY KEY, emp_id INT NOT NULL, status VARCHAR(20) NOT NULL);\nCREATE TABLE suspensions (case_id INT PRIMARY KEY, emp_id INT NULL);",
+    "postgres": "CREATE TABLE staff (emp_id INT PRIMARY KEY, emp_name VARCHAR(50) NOT NULL);\nCREATE TABLE badges (badge_id INT PRIMARY KEY, emp_id INT NOT NULL, status VARCHAR(20) NOT NULL);\nCREATE TABLE suspensions (case_id INT PRIMARY KEY, emp_id INT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Standard Active & Suspended",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO staff VALUES (1,'Alice'),(2,'Bob'),(3,'Carol');\nINSERT INTO badges VALUES (10,1,'active'),(11,2,'active'),(12,3,'revoked');\nINSERT INTO suspensions VALUES (1,2);",
+      "seedPostgres": "INSERT INTO staff VALUES (1,'Alice'),(2,'Bob'),(3,'Carol');\nINSERT INTO badges VALUES (10,1,'active'),(11,2,'active'),(12,3,'revoked');\nINSERT INTO suspensions VALUES (1,2);"
+    },
+    {
+      "id": "tc_public_multi_badge",
+      "name": "Multiple Active Badges (No Duplicate Output)",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO staff VALUES (1,'Alice');\nINSERT INTO badges VALUES (10,1,'active'),(11,1,'active');",
+      "seedPostgres": "INSERT INTO staff VALUES (1,'Alice');\nINSERT INTO badges VALUES (10,1,'active'),(11,1,'active');"
+    },
+    {
+      "id": "tc_hidden_null_suspension",
+      "name": "Hidden: NULL emp_id in Suspensions (NOT IN Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["null_not_in", "duplicate_rows"],
+      "seedMysql": "INSERT INTO staff VALUES (1,'Alice'),(2,'Bob');\nINSERT INTO badges VALUES (10,1,'active'),(11,1,'active'),(12,2,'active');\nINSERT INTO suspensions VALUES (1,NULL),(2,2);",
+      "seedPostgres": "INSERT INTO staff VALUES (1,'Alice'),(2,'Bob');\nINSERT INTO badges VALUES (10,1,'active'),(11,1,'active'),(12,2,'active');\nINSERT INTO suspensions VALUES (1,NULL),(2,2);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Staff",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT s.emp_id, s.emp_name\nFROM staff s\nWHERE EXISTS (\n  SELECT 1 FROM badges b WHERE b.emp_id = s.emp_id AND b.status = 'active'\n)\nAND NOT EXISTS (\n  SELECT 1 FROM suspensions x WHERE x.emp_id = s.emp_id\n)\nORDER BY s.emp_id ASC",
+    "postgresSql": "SELECT s.emp_id, s.emp_name\nFROM staff s\nWHERE EXISTS (\n  SELECT 1 FROM badges b WHERE b.emp_id = s.emp_id AND b.status = 'active'\n)\nAND NOT EXISTS (\n  SELECT 1 FROM suspensions x WHERE x.emp_id = s.emp_id\n)\nORDER BY s.emp_id ASC",
+    "explanationMd": "`EXISTS` guarantees each employee appears at most once regardless of badge count, and `NOT EXISTS` is immune to `NULL` values in `suspensions.emp_id`.",
+    "buggyQueries": [
+      {
+        "label": "Uses NOT IN which returns 0 rows when suspensions contains NULL",
+        "dialect": "both",
+        "sql": "SELECT s.emp_id, s.emp_name FROM staff s WHERE EXISTS (SELECT 1 FROM badges b WHERE b.emp_id = s.emp_id AND b.status = 'active') AND s.emp_id NOT IN (SELECT emp_id FROM suspensions) ORDER BY s.emp_id",
+        "trapTag": "null_not_in",
+        "mustFailTestIds": ["tc_hidden_null_suspension"]
+      },
+      {
+        "label": "Plain INNER JOIN badges without DISTINCT duplicates multi-badge staff",
+        "dialect": "both",
+        "sql": "SELECT s.emp_id, s.emp_name FROM staff s JOIN badges b ON b.emp_id = s.emp_id AND b.status = 'active' WHERE NOT EXISTS (SELECT 1 FROM suspensions x WHERE x.emp_id = s.emp_id) ORDER BY s.emp_id",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_multi_badge", "tc_hidden_null_suspension"]
+      }
+    ]
+  }
+}

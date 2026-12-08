@@ -1,0 +1,92 @@
+{
+  "id": "cur_024_elevator_boarding_running_total",
+  "slug": "last-person-to-fit-in-elevator-running-total",
+  "version": 1,
+  "source": "curated",
+  "title": "Last Passenger Within Elevator Weight Limit",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "running_totals_basic",
+  "secondarySkills": ["cte_multi_step"],
+  "traps": ["window_frame_default", "single_row_or_all_same", "tie_breaking"],
+  "track": "sql50_core",
+  "statementMd": "Passengers board an elevator one by one according to `turn_order` (starting at `1`), with tie-breaker `person_id ASC` if two people share the same `turn_order`.\n\nThe elevator has a maximum weight limit of **`1000` kg**. Find the `person_name` of the **last person** who can board without the cumulative weight exceeding `1000` kg.\n\nReturn a single column `person_name` (and 0 rows if even the first person exceeds `1000` kg).",
+  "constraintsMd": "- **Subtle Window Frame Trap:** If two passengers share the same `turn_order`, `SUM(weight) OVER (ORDER BY turn_order)` defaults to `RANGE` and adds BOTH weights together on both rows! Always include deterministic tie-breaker `ORDER BY turn_order, person_id` with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+  "dialectNotes": {
+    "mysql": "Use `SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` in a CTE, filter `<= 1000`, and take the last passenger (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
+    "postgres": "Identical ANSI window syntax in PostgreSQL 16.",
+    "keyDifferences": ["Both engines default `OVER (ORDER BY x)` to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which groups peer ties together."]
+  },
+  "hints": [
+    "What happens if Passenger A (`turn_order=2, weight=300`) and Passenger B (`turn_order=2, weight=300`) tie on `turn_order` and you write `SUM(weight) OVER (ORDER BY turn_order)` without `person_id` or `ROWS`?",
+    "Compute running weight with `ORDER BY turn_order, person_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, filter `WHERE cum_weight <= 1000`, and pick the last one (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
+    "WITH boarded AS (\n  SELECT person_id, person_name, turn_order,\n    SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_wt\n  FROM boarding_queue\n)\nSELECT person_name\nFROM boarded\nWHERE cum_wt <= 1000\nORDER BY turn_order DESC, person_id DESC\nLIMIT 1;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "boarding_queue",
+        "columns": [
+          { "name": "person_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "person_name", "type": "VARCHAR(50)", "nullable": false },
+          { "name": "weight", "type": "INT", "nullable": false },
+          { "name": "turn_order", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE boarding_queue (person_id INT PRIMARY KEY, person_name VARCHAR(50) NOT NULL, weight INT NOT NULL, turn_order INT NOT NULL);",
+    "postgres": "CREATE TABLE boarding_queue (person_id INT PRIMARY KEY, person_name VARCHAR(50) NOT NULL, weight INT NOT NULL, turn_order INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Exact 1000kg Boundary",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO boarding_queue VALUES (5,'Alice',250,1),(4,'Bob',175,5),(3,'Alex',350,2),(6,'John Cena',400,3),(1,'Winston',500,6),(2,'Marie',200,4);",
+      "seedPostgres": "INSERT INTO boarding_queue VALUES (5,'Alice',250,1),(4,'Bob',175,5),(3,'Alex',350,2),(6,'John Cena',400,3),(1,'Winston',500,6),(2,'Marie',200,4);"
+    },
+    {
+      "id": "tc_public_everyone_fits",
+      "name": "All Passengers Fit",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO boarding_queue VALUES (1,'Ada',100,1),(2,'Lin',200,2);",
+      "seedPostgres": "INSERT INTO boarding_queue VALUES (1,'Ada',100,1),(2,'Lin',200,2);"
+    },
+    {
+      "id": "tc_hidden_tied_turn_range_trap",
+      "name": "Hidden: Tied turn_order (Default RANGE Frame Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["window_frame_default", "tie_breaking"],
+      "description": "P1 (600kg, turn 1), P2 (300kg, turn 2), P3 (300kg, turn 2). Default RANGE on turn_order sums P2+P3=1200 rejecting P2! Correct winner is P2 (900kg).",
+      "seedMysql": "INSERT INTO boarding_queue VALUES (1,'First',600,1),(2,'SecondOK',300,2),(3,'ThirdOver',300,2);",
+      "seedPostgres": "INSERT INTO boarding_queue VALUES (1,'First',600,1),(2,'SecondOK',300,2),(3,'ThirdOver',300,2);"
+    },
+    {
+      "id": "tc_hidden_first_too_heavy",
+      "name": "Hidden: First Person Exceeds 1000kg",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO boarding_queue VALUES (1,'Heavy',1200,1),(2,'Light',100,2);",
+      "seedPostgres": "INSERT INTO boarding_queue VALUES (1,'Heavy',1200,1),(2,'Light',100,2);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH boarded AS (\n  SELECT\n    person_id,\n    person_name,\n    turn_order,\n    SUM(weight) OVER (\n      ORDER BY turn_order ASC, person_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS cum_weight\n  FROM boarding_queue\n)\nSELECT person_name\nFROM boarded\nWHERE cum_weight <= 1000\nORDER BY turn_order DESC, person_id DESC\nLIMIT 1",
+    "postgresSql": "WITH boarded AS (\n  SELECT\n    person_id,\n    person_name,\n    turn_order,\n    SUM(weight) OVER (\n      ORDER BY turn_order ASC, person_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS cum_weight\n  FROM boarding_queue\n)\nSELECT person_name\nFROM boarded\nWHERE cum_weight <= 1000\nORDER BY turn_order DESC, person_id DESC\nLIMIT 1",
+    "explanationMd": "Explicit `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` with deterministic `ORDER BY turn_order, person_id` avoids peer-grouping distortion under default `RANGE` frames.",
+    "buggyQueries": [
+      {
+        "label": "Default RANGE over turn_order alone rejects SecondOK on tied turn_order",
+        "dialect": "both",
+        "sql": "WITH boarded AS (SELECT person_id, person_name, turn_order, SUM(weight) OVER (ORDER BY turn_order) AS cum_weight FROM boarding_queue) SELECT person_name FROM boarded WHERE cum_weight <= 1000 ORDER BY turn_order DESC, person_id DESC LIMIT 1",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_hidden_tied_turn_range_trap"]
+      }
+    ]
+  }
+}

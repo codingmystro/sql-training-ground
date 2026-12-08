@@ -1,0 +1,99 @@
+{
+  "id": "cur_023_combined_ledger_union_all",
+  "slug": "combined-cashflow-ledger-set-operations",
+  "version": 1,
+  "source": "curated",
+  "title": "Combined Cashflow Ledger (UNION ALL vs UNION)",
+  "difficulty": "easy",
+  "estimatedMinutes": 10,
+  "primarySkill": "set_operations",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Combine incoming payments (`inflows`, positive `amount`) and outgoing payouts (`outflows`, recorded as positive `amount` in the table, so negate them as `-amount` in the net cashflow) to compute the **total net cashflow per `account_id`**.\n\n**Trap:** Two separate inflows (or an inflow and another transaction) may have the **exact same `(account_id, amount)`**! Using `UNION` instead of `UNION ALL` silently deletes identical amounts and corrupts the sum.\n\nReturn `account_id` and `net_balance`, ordered by `account_id ASC`.",
+  "constraintsMd": "- Include every `account_id` appearing in either `inflows` or `outflows`.\n- Either table may be empty.",
+  "dialectNotes": {
+    "mysql": "`UNION ALL` preserves duplicate `(account_id, delta)` rows before aggregating with `SUM(delta)`.",
+    "postgres": "Identical ANSI SQL `UNION ALL` semantics.",
+    "keyDifferences": ["Identical in MySQL 8 and PostgreSQL 16."]
+  },
+  "hints": [
+    "If Account 1 receives two separate `$100` inflows, what does `(SELECT account_id, amount FROM inflows) UNION (SELECT account_id, -amount FROM outflows)` do to the second `$100`?",
+    "Stack both tables in a CTE using `UNION ALL` (with `-amount` for outflows), then `GROUP BY account_id`.",
+    "WITH ledger AS (\n  SELECT account_id, amount AS delta FROM inflows\n  UNION ALL\n  SELECT account_id, -amount AS delta FROM outflows\n)\nSELECT account_id, SUM(delta) AS net_balance\nFROM ledger\nGROUP BY account_id\nORDER BY account_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "inflows",
+        "columns": [
+          { "name": "tx_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "account_id", "type": "INT", "nullable": false },
+          { "name": "amount", "type": "INT", "nullable": false }
+        ]
+      },
+      {
+        "name": "outflows",
+        "columns": [
+          { "name": "tx_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "account_id", "type": "INT", "nullable": false },
+          { "name": "amount", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE inflows (tx_id INT PRIMARY KEY, account_id INT NOT NULL, amount INT NOT NULL);\nCREATE TABLE outflows (tx_id INT PRIMARY KEY, account_id INT NOT NULL, amount INT NOT NULL);",
+    "postgres": "CREATE TABLE inflows (tx_id INT PRIMARY KEY, account_id INT NOT NULL, amount INT NOT NULL);\nCREATE TABLE outflows (tx_id INT PRIMARY KEY, account_id INT NOT NULL, amount INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Basic Inflows and Outflows",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO inflows VALUES (1,101,500),(2,102,300);\nINSERT INTO outflows VALUES (1,101,120),(2,103,75);",
+      "seedPostgres": "INSERT INTO inflows VALUES (1,101,500),(2,102,300);\nINSERT INTO outflows VALUES (1,101,120),(2,103,75);"
+    },
+    {
+      "id": "tc_public_zero_net",
+      "name": "Account Balancing to Zero",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO inflows VALUES (1,10,250);\nINSERT INTO outflows VALUES (1,10,250);",
+      "seedPostgres": "INSERT INTO inflows VALUES (1,10,250);\nINSERT INTO outflows VALUES (1,10,250);"
+    },
+    {
+      "id": "tc_hidden_identical_amounts",
+      "name": "Hidden: Multiple Identical Amounts (UNION Deletes Duplicates)",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Account 1 has three identical $100 inflows and two identical $50 outflows.",
+      "seedMysql": "INSERT INTO inflows VALUES (1,1,100),(2,1,100),(3,1,100);\nINSERT INTO outflows VALUES (1,1,50),(2,1,50);",
+      "seedPostgres": "INSERT INTO inflows VALUES (1,1,100),(2,1,100),(3,1,100);\nINSERT INTO outflows VALUES (1,1,50),(2,1,50);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Both Tables Empty",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH ledger AS (\n  SELECT account_id, amount AS delta FROM inflows\n  UNION ALL\n  SELECT account_id, -amount AS delta FROM outflows\n)\nSELECT account_id, SUM(delta) AS net_balance\nFROM ledger\nGROUP BY account_id\nORDER BY account_id ASC",
+    "postgresSql": "WITH ledger AS (\n  SELECT account_id, amount AS delta FROM inflows\n  UNION ALL\n  SELECT account_id, -amount AS delta FROM outflows\n)\nSELECT account_id, SUM(delta) AS net_balance\nFROM ledger\nGROUP BY account_id\nORDER BY account_id ASC",
+    "explanationMd": "Always use `UNION ALL` when combining transaction streams before aggregation; plain `UNION` deduplicates identical `(account_id, delta)` rows.",
+    "buggyQueries": [
+      {
+        "label": "Uses UNION instead of UNION ALL dropping identical-amount transactions",
+        "dialect": "both",
+        "sql": "WITH ledger AS (SELECT account_id, amount AS delta FROM inflows UNION SELECT account_id, -amount AS delta FROM outflows) SELECT account_id, SUM(delta) AS net_balance FROM ledger GROUP BY account_id ORDER BY account_id",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_identical_amounts"]
+      }
+    ]
+  }
+}

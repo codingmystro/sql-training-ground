@@ -1,0 +1,108 @@
+{
+  "id": "cur_021_movie_rating_pipeline_cte",
+  "slug": "top-reviewer-and-top-february-movie-cte",
+  "version": 1,
+  "source": "curated",
+  "title": "Top Reviewer & Best February Movie (Multi-Step CTE)",
+  "difficulty": "medium",
+  "estimatedMinutes": 18,
+  "primarySkill": "cte_multi_step",
+  "secondarySkills": ["set_operations", "date_range_boundaries"],
+  "traps": ["tie_breaking", "duplicate_rows", "date_boundary"],
+  "track": "sql50_core",
+  "statementMd": "Return **2 rows** in a single column named `results`:\n1. First row: the `user_name` of the user who has rated the **greatest number of movies**. In case of a tie, pick the **lexicographically smaller** `user_name`.\n2. Second row: the `title` of the movie with the **highest average rating in February 2025** (`2025-02-01` to `2025-02-28`). In case of a tie, pick the **lexicographically smaller** `title`.\n\n**Trap:** What if the winning user's name and the winning movie's title are the **exact same string** (e.g., `'Rebecca'`)? You MUST still return **2 rows** — use `UNION ALL`, NOT `UNION`!",
+  "constraintsMd": "- Each test case is guaranteed to have at least 1 user rating and at least 1 February 2025 movie rating.\n- Output order is not checked, or keep `top_user` then `top_movie` (here `orderSensitive: false` with multiset duplicate preservation!).",
+  "dialectNotes": {
+    "mysql": "Wrap each `ORDER BY ... LIMIT 1` branch in parentheses `(SELECT ... LIMIT 1) UNION ALL (SELECT ... LIMIT 1)`, or use two CTEs and `UNION ALL`.",
+    "postgres": "Same rule: `ORDER BY ... LIMIT 1` inside a `UNION ALL` requires parentheses or separate CTEs.",
+    "keyDifferences": [
+      "Using two named CTEs (`top_user`, `top_movie`) + `SELECT name AS results FROM top_user UNION ALL SELECT title AS results FROM top_movie` is clean and identical in both MySQL 8 and PostgreSQL 16."
+    ]
+  },
+  "hints": [
+    "Why does `UNION` fail when the top reviewer's name happens to equal the top movie's title?",
+    "Build two CTEs: `top_user` (`ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1`) and `top_movie` (`WHERE rated_at >= '2025-02-01' AND rated_at < '2025-03-01' ... ORDER BY AVG(rating) DESC, m.title ASC LIMIT 1`), then combine with `UNION ALL`.",
+    "WITH top_user AS (\n  SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id\n  GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1\n),\ntop_movie AS (\n  SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id\n  WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01'\n  GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1\n)\nSELECT results FROM top_user UNION ALL SELECT results FROM top_movie;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "reviewers",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "user_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "movies",
+        "columns": [
+          { "name": "movie_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "title", "type": "VARCHAR(60)", "nullable": false }
+        ]
+      },
+      {
+        "name": "movie_ratings",
+        "columns": [
+          { "name": "movie_id", "type": "INT", "nullable": false },
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "rating", "type": "INT", "nullable": false },
+          { "name": "rated_at", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE reviewers (user_id INT PRIMARY KEY, user_name VARCHAR(50) NOT NULL);\nCREATE TABLE movies (movie_id INT PRIMARY KEY, title VARCHAR(60) NOT NULL);\nCREATE TABLE movie_ratings (movie_id INT NOT NULL, user_id INT NOT NULL, rating INT NOT NULL, rated_at DATE NOT NULL);",
+    "postgres": "CREATE TABLE reviewers (user_id INT PRIMARY KEY, user_name VARCHAR(50) NOT NULL);\nCREATE TABLE movies (movie_id INT PRIMARY KEY, title VARCHAR(60) NOT NULL);\nCREATE TABLE movie_ratings (movie_id INT NOT NULL, user_id INT NOT NULL, rating INT NOT NULL, rated_at DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Distinct Winners With Tie-Breaking",
+      "visibility": "public",
+      "trapsTested": ["tie_breaking"],
+      "seedMysql": "INSERT INTO reviewers VALUES (1,'Daniel'),(2,'Monica'),(3,'Maria');\nINSERT INTO movies VALUES (1,'Avengers'),(2,'Frozen 2'),(3,'Joker');\nINSERT INTO movie_ratings VALUES (1,1,3,'2025-01-12'),(1,2,4,'2025-02-11'),(1,3,2,'2025-02-12'),(2,1,5,'2025-02-17'),(2,2,2,'2025-02-01'),(3,1,3,'2025-02-22'),(3,2,4,'2025-02-25');",
+      "seedPostgres": "INSERT INTO reviewers VALUES (1,'Daniel'),(2,'Monica'),(3,'Maria');\nINSERT INTO movies VALUES (1,'Avengers'),(2,'Frozen 2'),(3,'Joker');\nINSERT INTO movie_ratings VALUES (1,1,3,'2025-01-12'),(1,2,4,'2025-02-11'),(1,3,2,'2025-02-12'),(2,1,5,'2025-02-17'),(2,2,2,'2025-02-01'),(3,1,3,'2025-02-22'),(3,2,4,'2025-02-25');"
+    },
+    {
+      "id": "tc_public_month_filter",
+      "name": "Excludes January & March Ratings for Best Movie",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO reviewers VALUES (1,'Alex');\nINSERT INTO movies VALUES (1,'JanHit'),(2,'FebGem');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-01-31'),(2,1,4,'2025-02-28');",
+      "seedPostgres": "INSERT INTO reviewers VALUES (1,'Alex');\nINSERT INTO movies VALUES (1,'JanHit'),(2,'FebGem');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-01-31'),(2,1,4,'2025-02-28');"
+    },
+    {
+      "id": "tc_hidden_same_name_union_trap",
+      "name": "Hidden: User Name Equals Movie Title (UNION vs UNION ALL)",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Both winning reviewer and winning movie are named 'Rebecca' — UNION collapses 2 rows into 1!",
+      "seedMysql": "INSERT INTO reviewers VALUES (1,'Rebecca'),(2,'Zed');\nINSERT INTO movies VALUES (1,'Rebecca'),(2,'Other');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-02-10'),(2,1,3,'2025-02-11'),(2,2,2,'2025-02-12');",
+      "seedPostgres": "INSERT INTO reviewers VALUES (1,'Rebecca'),(2,'Zed');\nINSERT INTO movies VALUES (1,'Rebecca'),(2,'Other');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-02-10'),(2,1,3,'2025-02-11'),(2,2,2,'2025-02-12');"
+    },
+    {
+      "id": "tc_hidden_lex_tie",
+      "name": "Hidden: Exact Tie Requiring Lexicographical Sort",
+      "visibility": "hidden",
+      "trapsTested": ["tie_breaking"],
+      "seedMysql": "INSERT INTO reviewers VALUES (1,'Zoe'),(2,'Amy');\nINSERT INTO movies VALUES (1,'Zebra'),(2,'Alpha');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-02-05'),(2,2,5,'2025-02-06');",
+      "seedPostgres": "INSERT INTO reviewers VALUES (1,'Zoe'),(2,'Amy');\nINSERT INTO movies VALUES (1,'Zebra'),(2,'Alpha');\nINSERT INTO movie_ratings VALUES (1,1,5,'2025-02-05'),(2,2,5,'2025-02-06');"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH top_user AS (\n  SELECT u.user_name AS results\n  FROM movie_ratings r\n  JOIN reviewers u ON u.user_id = r.user_id\n  GROUP BY u.user_id, u.user_name\n  ORDER BY COUNT(*) DESC, u.user_name ASC\n  LIMIT 1\n),\ntop_movie AS (\n  SELECT m.title AS results\n  FROM movie_ratings r\n  JOIN movies m ON m.movie_id = r.movie_id\n  WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01'\n  GROUP BY m.movie_id, m.title\n  ORDER BY AVG(r.rating) DESC, m.title ASC\n  LIMIT 1\n)\nSELECT results FROM top_user\nUNION ALL\nSELECT results FROM top_movie",
+    "postgresSql": "WITH top_user AS (\n  SELECT u.user_name AS results\n  FROM movie_ratings r\n  JOIN reviewers u ON u.user_id = r.user_id\n  GROUP BY u.user_id, u.user_name\n  ORDER BY COUNT(*) DESC, u.user_name ASC\n  LIMIT 1\n),\ntop_movie AS (\n  SELECT m.title AS results\n  FROM movie_ratings r\n  JOIN movies m ON m.movie_id = r.movie_id\n  WHERE r.rated_at >= DATE '2025-02-01' AND r.rated_at < DATE '2025-03-01'\n  GROUP BY m.movie_id, m.title\n  ORDER BY AVG(r.rating) DESC, m.title ASC\n  LIMIT 1\n)\nSELECT results FROM top_user\nUNION ALL\nSELECT results FROM top_movie",
+    "explanationMd": "Separating the two rankings into CTEs and combining with `UNION ALL` preserves duplicate rows when the top user name and top movie title coincide.",
+    "buggyQueries": [
+      {
+        "label": "Uses UNION instead of UNION ALL collapsing identical user/movie names",
+        "dialect": "both",
+        "sql": "WITH top_user AS (SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1), top_movie AS (SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01' GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1) SELECT results FROM top_user UNION SELECT results FROM top_movie",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_same_name_union_trap"]
+      }
+    ]
+  }
+}

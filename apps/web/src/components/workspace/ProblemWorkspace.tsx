@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Code2,
   Database,
@@ -16,13 +19,18 @@ import {
   Lock,
   Play,
   Send,
+  SkipForward,
   Sparkles,
   TableProperties,
+  X,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
+import { clearActiveSession, loadActiveSession } from "@/lib/session-storage";
 import type {
+  AdaptiveSession,
   Dialect,
   GradingResponse,
   PublicProblemDetail,
@@ -44,12 +52,18 @@ function buildStarterSql(problem: PublicProblemDetail, dialect: Dialect): string
 }
 
 export function ProblemWorkspace({ slug }: { slug: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionParam = searchParams.get("session");
+  const dialectParam = searchParams.get("dialect");
+
+  const [activeSession, setActiveSession] = useState<AdaptiveSession | null>(null);
   const [problem, setProblem] = useState<PublicProblemDetail | null>(null);
   const [submissions, setSubmissions] = useState<SubmissionEvaluatedEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [dialect, setDialect] = useState<Dialect>("mysql");
+  const [dialect, setDialect] = useState<Dialect>(dialectParam === "postgres" ? "postgres" : "mysql");
   const [sqlByDialect, setSqlByDialect] = useState<Record<Dialect, string>>({
     mysql: "",
     postgres: "",
@@ -83,6 +97,22 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Load active Adaptive Session if present
+  useEffect(() => {
+    if (sessionParam) {
+      setActiveSession(loadActiveSession(sessionParam));
+    } else {
+      setActiveSession(null);
+    }
+  }, [sessionParam, slug]);
+
+  // Honor suggested dialect query param when navigating between problems
+  useEffect(() => {
+    if (dialectParam === "mysql" || dialectParam === "postgres") {
+      setDialect(dialectParam);
+    }
+  }, [dialectParam, slug]);
+
   // Load problem + drafts
   useEffect(() => {
     let active = true;
@@ -91,6 +121,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     setGradeResult(null);
     setSolution(null);
     setUnlockedHintTier(0);
+    setElapsedSec(0);
 
     api
       .getProblem(slug)
@@ -184,6 +215,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         sql: sqlByDialect[dialect],
         hintsUsedMaxTier: unlockedHintTier,
         durationSec: elapsedSec,
+        sessionId: activeSession?.sessionId,
       });
       setGradeResult(res);
       const firstFail = res.testResults.findIndex((t) => t.verdict !== "AC");
@@ -199,7 +231,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       setGrading(false);
       setGradingMode(null);
     }
-  }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, elapsedSec]);
+  }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, elapsedSec, activeSession]);
 
   const handleReset = useCallback(() => {
     if (!problem) return;
@@ -291,8 +323,98 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const activeResultTest = gradeResult?.testResults[selectedResultIdx];
   const activePublicTest = problem.publicTestCases[selectedPublicIdx];
 
+  const sessionIdx = activeSession
+    ? activeSession.items.findIndex((i) => i.slug === problem.slug || i.problemId === problem.id)
+    : -1;
+  const sessionItem = activeSession && sessionIdx >= 0 ? activeSession.items[sessionIdx] : null;
+  const prevSessionItem = activeSession && sessionIdx > 0 ? activeSession.items[sessionIdx - 1] : null;
+  const nextSessionItem =
+    activeSession && sessionIdx >= 0 && sessionIdx < activeSession.items.length - 1
+      ? activeSession.items[sessionIdx + 1]
+      : null;
+
+  const navigateSessionItem = (target: NonNullable<typeof sessionItem>) => {
+    if (!activeSession) return;
+    router.push(`/problems/${target.slug}?session=${activeSession.sessionId}&dialect=${target.suggestedDialect}`);
+  };
+
+  const handleSkipInSession = async () => {
+    if (!problem || !activeSession) return;
+    void api.recordSkip({ problemId: problem.id, sessionId: activeSession.sessionId }).catch(() => undefined);
+    if (nextSessionItem) {
+      navigateSessionItem(nextSessionItem);
+    } else {
+      clearActiveSession();
+      router.push("/");
+    }
+  };
+
   return (
     <div className="flex h-[calc(100vh-3.25rem)] flex-col overflow-hidden bg-[var(--bg-app)]">
+      {/* Adaptive Session Navigation Strip (when inside an active session) */}
+      {activeSession && sessionItem && (
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/[0.08] px-3 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+              <Zap className="h-3.5 w-3.5" />
+              Adaptive Session ({sessionIdx + 1}/{activeSession.items.length})
+            </span>
+            <span className="hidden truncate text-[var(--text-secondary)] sm:inline">
+              · {sessionItem.reasonDetail}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!prevSessionItem}
+              onClick={() => prevSessionItem && navigateSessionItem(prevSessionItem)}
+              className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3 w-3" /> Prev
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSkipInSession()}
+              className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+            >
+              <SkipForward className="h-3 w-3" /> Skip
+            </button>
+            {nextSessionItem ? (
+              <button
+                type="button"
+                onClick={() => navigateSessionItem(nextSessionItem)}
+                className="inline-flex items-center gap-0.5 rounded bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+              >
+                Next <ChevronRight className="h-3 w-3" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  clearActiveSession();
+                  router.push("/");
+                }}
+                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+              >
+                Finish Session
+              </button>
+            )}
+            <button
+              type="button"
+              title="Exit Adaptive Session"
+              onClick={() => {
+                clearActiveSession();
+                setActiveSession(null);
+              }}
+              className="ml-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Workspace Action Bar */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3">
         <div className="flex min-w-0 items-center gap-2.5">

@@ -3,6 +3,7 @@ import type {
   Difficulty,
   GradingResponse,
   PublicProblemDetail,
+  SkillGroupId,
   SkillId,
   SubmissionEvaluatedEvent,
   Track,
@@ -16,6 +17,7 @@ export interface HealthResponse {
   dataDir: string;
   problemCount: number;
   eventCount: number;
+  lastReloadedAt?: string;
   engines: {
     mysql: { ok: boolean; version?: string; error?: string };
     postgres: { ok: boolean; version?: string; error?: string };
@@ -46,19 +48,45 @@ export interface ProblemListItem {
     attempts: number;
     lastAttemptAt?: string;
   };
+  srs?: {
+    isDue: boolean;
+    overdueDays: number;
+    nextReviewAt?: string;
+    suggestedDialect: Dialect;
+  };
 }
 
 export interface SkillMasteryItem {
   skillId: SkillId;
   name: string;
-  group: string;
+  group: SkillGroupId;
   groupLabel: string;
   track: Track;
+  order: number;
+  summary: string;
+  prerequisites: SkillId[];
   masteryScore: number;
   solvedProblems: number;
   totalProblems: number;
   attempts: number;
   lastPracticedAt?: string;
+}
+
+export interface RoadmapSkillNode extends SkillMasteryItem {
+  status: "locked" | "available" | "in_progress" | "mastered";
+}
+
+export interface DueReviewItem {
+  problemId: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  primarySkill: SkillId;
+  overdueDays: number;
+  easeFactor: number;
+  intervalDays: number;
+  suggestedDialect: Dialect;
+  lastReviewedAt?: string;
 }
 
 export interface TrapStatItem {
@@ -82,15 +110,18 @@ export interface DashboardResponse {
     acceptedSubmissions: number;
     streakDays: number;
     overallMastery: number;
+    dueReviewsCount: number;
   };
   skillMastery: SkillMasteryItem[];
   trapStats: TrapStatItem[];
+  dueReviews: DueReviewItem[];
   recentSubmissions: Array<
     SubmissionEvaluatedEvent & {
       problemTitle: string;
       problemSlug: string;
     }
   >;
+  lastReloadedAt?: string;
   recommendedProblem: {
     id: string;
     slug: string;
@@ -101,9 +132,49 @@ export interface DashboardResponse {
   } | null;
 }
 
+export interface RoadmapResponse {
+  roadmap: RoadmapSkillNode[];
+  kpis: DashboardResponse["kpis"];
+}
+
+export type SessionMode = "balanced" | "weakness_drill" | "spaced_review" | "topic_focus";
+
+export interface AdaptiveSessionItem {
+  problemId: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  track: Track;
+  primarySkill: SkillId;
+  primarySkillName: string;
+  reason: "weakness_drill" | "spaced_review" | "roadmap_frontier" | "topic_focus";
+  reasonDetail: string;
+  suggestedDialect: Dialect;
+}
+
+export interface AdaptiveSession {
+  sessionId: string;
+  mode: SessionMode;
+  createdAt: string;
+  items: AdaptiveSessionItem[];
+  recommendedAiGap?: {
+    skillId: SkillId;
+    skillName: string;
+    traps: TrapTag[];
+  };
+}
+
 export interface ProblemDetailResponse {
   problem: PublicProblemDetail;
   submissions: SubmissionEvaluatedEvent[];
+  srs?: {
+    isDue: boolean;
+    overdueDays: number;
+    intervalDays: number;
+    easeFactor: number;
+    suggestedDialect: Dialect;
+    nextReviewAt?: string;
+  } | null;
 }
 
 export interface SolutionResponse {
@@ -112,4 +183,15 @@ export interface SolutionResponse {
   explanationMd: string;
 }
 
-export type { Dialect, Difficulty, GradingResponse, PublicProblemDetail, SkillId, SubmissionEvaluatedEvent, Track, TrapTag, Verdict };
+export type {
+  Dialect,
+  Difficulty,
+  GradingResponse,
+  PublicProblemDetail,
+  SkillGroupId,
+  SkillId,
+  SubmissionEvaluatedEvent,
+  Track,
+  TrapTag,
+  Verdict,
+};

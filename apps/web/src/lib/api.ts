@@ -1,11 +1,18 @@
 import type {
+  AdaptiveSession,
   DashboardResponse,
   Dialect,
   GradingResponse,
   HealthResponse,
   ProblemDetailResponse,
   ProblemListItem,
+  RoadmapResponse,
+  SessionMode,
+  SkillGroupId,
+  SkillId,
   SolutionResponse,
+  Track,
+  TrapTag,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
@@ -37,6 +44,8 @@ export const api = {
 
   getDashboard: () => apiFetch<DashboardResponse>("/api/dashboard"),
 
+  getRoadmap: () => apiFetch<RoadmapResponse>("/api/roadmap"),
+
   getProblems: (params?: Record<string, string | undefined>) => {
     const qs = new URLSearchParams();
     if (params) {
@@ -65,6 +74,7 @@ export const api = {
     sql: string;
     hintsUsedMaxTier?: 0 | 1 | 2 | 3;
     durationSec?: number;
+    sessionId?: string;
   }) =>
     apiFetch<GradingResponse>("/api/grade/submit", {
       method: "POST",
@@ -73,6 +83,25 @@ export const api = {
 
   recordHint: (payload: { problemId: string; dialect: Dialect; tier: 1 | 2 | 3 }) =>
     apiFetch<{ ok: boolean }>("/api/events/hint", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  recordSkip: (payload: { problemId: string; sessionId?: string; reason?: string }) =>
+    apiFetch<{ ok: boolean }>("/api/events/skip", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  createAdaptiveSession: (payload: {
+    mode: SessionMode;
+    count?: number;
+    track?: Track;
+    skillGroup?: SkillGroupId;
+    skillId?: SkillId;
+    trapId?: TrapTag;
+  }) =>
+    apiFetch<AdaptiveSession>("/api/sessions/adaptive", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

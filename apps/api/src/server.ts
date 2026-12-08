@@ -4,8 +4,11 @@ import { ulid } from "ulid";
 import {
   DialectSchema,
   GradeRequestSchema,
+  SkillIdSchema,
   SKILLS,
+  TrackSchema,
   TRAPS,
+  TrapTagSchema,
   type HistoryEvent,
   type ProblemDefinition,
   type PublicProblemDetail,
@@ -17,7 +20,9 @@ import { MysqlSandboxRunner } from "./grading/mysql-runner.js";
 import { PostgresSandboxRunner } from "./grading/pg-runner.js";
 import { GradingService } from "./grading/service.js";
 import { DataDirStore } from "./storage/data-dir.js";
+import { startDataDirWatcher } from "./storage/watcher.js";
 import { recomputeUserState, type RecomputedUserState } from "./adaptive/recompute.js";
+import { buildAdaptiveSession } from "./adaptive/session-builder.js";
 
 const DraftBodySchema = z.object({
   sql: z.string(),
@@ -27,6 +32,34 @@ const HintEventBodySchema = z.object({
   problemId: z.string().min(1),
   dialect: DialectSchema,
   tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+
+const SkipEventBodySchema = z.object({
+  problemId: z.string().min(1),
+  sessionId: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+const AdaptiveSessionBodySchema = z.object({
+  mode: z.enum(["balanced", "weakness_drill", "spaced_review", "topic_focus"]).default("balanced"),
+  count: z.number().int().min(1).max(10).default(4),
+  track: TrackSchema.optional(),
+  skillGroup: z
+    .enum([
+      "filtering_null",
+      "joins_sets",
+      "aggregation",
+      "subqueries_cte",
+      "core_window",
+      "advanced_window",
+      "classic_hard",
+      "recursive_cte",
+      "reshaping_json",
+      "optimization",
+    ])
+    .optional(),
+  skillId: SkillIdSchema.optional(),
+  trapId: TrapTagSchema.optional(),
 });
 
 export interface ServerContext {
@@ -48,18 +81,26 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   let problemsBySlug = new Map<string, ProblemDefinition>();
   let events: HistoryEvent[] = [];
   let userState: RecomputedUserState = recomputeUserState([], []);
+  let lastReloadedAt = new Date().toISOString();
 
-  async function reloadState(): Promise<{ problemCount: number; eventCount: number }> {
+  async function reloadState(): Promise<{ problemCount: number; eventCount: number; lastReloadedAt: string }> {
     await store.ensureDirs();
     problems = await store.loadAllProblems();
     problemsById = new Map(problems.map((p) => [p.id, p]));
     problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
     events = await store.loadAllHistoryEvents();
     userState = recomputeUserState(problems, events);
-    return { problemCount: problems.length, eventCount: events.length };
+    lastReloadedAt = new Date().toISOString();
+    return { problemCount: problems.length, eventCount: events.length, lastReloadedAt };
   }
 
   await reloadState();
+
+  const watcher = startDataDirWatcher(config.dataDir, async () => {
+    app.log.info("Detected external DATA_DIR sync update — reloading state...");
+    gradingService.clearCache();
+    await reloadState();
+  });
 
   // Best-effort sweep orphaned ephemeral DBs/schemas on startup
   void Promise.all([mysqlRunner.sweepOrphans(), pgRunner.sweepOrphans()]).catch(() => undefined);
@@ -76,6 +117,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       dataDir: config.dataDir,
       problemCount: problems.length,
       eventCount: events.length,
+      lastReloadedAt,
       engines: {
         mysql: mysqlHealth,
         postgres: pgHealth,
@@ -90,6 +132,12 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     traps: TRAPS,
   }));
 
+  // GET /api/roadmap
+  app.get("/api/roadmap", async () => ({
+    roadmap: userState.roadmap,
+    kpis: userState.kpis,
+  }));
+
   // GET /api/problems
   app.get("/api/problems", async (req) => {
     const query = req.query as Record<string, string | undefined>;
@@ -97,12 +145,14 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     const difficultyFilter = query.difficulty;
     const skillFilter = query.skill;
     const trapFilter = query.trap;
-    const statusFilter = query.status; // solved | unsolved | partial
+    const statusFilter = query.status; // solved | solved_both | unsolved | due | single_dialect
+    const sourceFilter = query.source; // curated | ai_generated
     const search = query.q?.trim().toLowerCase();
 
     const items = problems
       .map((p) => {
         const prog = userState.problemProgress[p.id];
+        const srs = userState.srsCards[p.id];
         return {
           id: p.id,
           slug: p.slug,
@@ -122,11 +172,18 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
             attempts: prog?.attempts ?? 0,
             lastAttemptAt: prog?.lastAttemptAt,
           },
+          srs: {
+            isDue: srs?.isDue ?? false,
+            overdueDays: srs?.overdueDays ?? 0,
+            nextReviewAt: srs?.nextReviewAt,
+            suggestedDialect: srs?.suggestedDialect ?? "mysql",
+          },
         };
       })
       .filter((item) => {
         if (trackFilter && item.track !== trackFilter) return false;
         if (difficultyFilter && item.difficulty !== difficultyFilter) return false;
+        if (sourceFilter && item.source !== sourceFilter) return false;
         if (
           skillFilter &&
           item.primarySkill !== skillFilter &&
@@ -142,6 +199,12 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           return false;
         }
         if (statusFilter === "unsolved" && (item.status.mysqlSolved || item.status.postgresSolved)) {
+          return false;
+        }
+        if (statusFilter === "due" && !item.srs.isDue) {
+          return false;
+        }
+        if (statusFilter === "single_dialect" && item.status.mysqlSolved === item.status.postgresSolved) {
           return false;
         }
         if (search) {
@@ -203,6 +266,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     return {
       problem: detail,
       submissions: prog?.submissions ?? [],
+      srs: userState.srsCards[problem.id] ?? null,
     };
   });
 
@@ -232,13 +296,12 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
     }
 
-    const result = await gradingService.grade({
+    return gradingService.grade({
       problem,
       dialect: parsed.data.dialect,
       sql: parsed.data.sql,
       mode: "run",
     });
-    return result;
   });
 
   // POST /api/grade/submit
@@ -282,6 +345,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       durationSec: parsed.data.durationSec ?? 0,
     };
 
+    watcher.markLocalWrite();
     await store.appendEvent(submissionEvent);
     events.push(submissionEvent);
     userState = recomputeUserState(problems, events);
@@ -307,14 +371,45 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       dialect: parsed.data.dialect,
       tier: parsed.data.tier,
     };
+    watcher.markLocalWrite();
     await store.appendEvent(event);
     events.push(event);
     return { ok: true, eventId: event.eventId };
   });
 
+  // POST /api/events/skip
+  app.post("/api/events/skip", async (req, reply) => {
+    const parsed = SkipEventBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid skip event", issues: parsed.error.issues });
+    }
+    const event: HistoryEvent = {
+      eventId: ulid(),
+      type: "problem_skipped",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      sessionId: parsed.data.sessionId,
+      problemId: parsed.data.problemId,
+      reason: parsed.data.reason,
+    };
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    events.push(event);
+    userState = recomputeUserState(problems, events);
+    return { ok: true, eventId: event.eventId };
+  });
+
+  // POST /api/sessions/adaptive
+  app.post("/api/sessions/adaptive", async (req, reply) => {
+    const parsed = AdaptiveSessionBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid session options", issues: parsed.error.issues });
+    }
+    return buildAdaptiveSession(problems, userState, parsed.data);
+  });
+
   // GET /api/dashboard
   app.get("/api/dashboard", async () => {
-    // Pick a recommended next problem (unsolved first, else weakest skill)
     const nextProblem =
       problems.find((p) => {
         const prog = userState.problemProgress[p.id];
@@ -330,7 +425,9 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       kpis: userState.kpis,
       skillMastery: userState.skillMastery,
       trapStats: userState.trapStats,
+      dueReviews: userState.dueReviews,
       recentSubmissions: userState.recentSubmissions,
+      lastReloadedAt,
       recommendedProblem: nextProblem
         ? {
             id: nextProblem.id,
@@ -377,6 +474,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   return {
     app,
     close: async () => {
+      await watcher.close();
       await app.close();
       await Promise.all([mysqlRunner.close(), pgRunner.close()]);
     },

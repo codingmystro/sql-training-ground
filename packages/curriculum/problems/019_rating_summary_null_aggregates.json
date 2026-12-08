@@ -1,0 +1,98 @@
+{
+  "id": "cur_019_rating_summary_null_aggregates",
+  "slug": "product-rating-summary-null-aggregates",
+  "version": 1,
+  "source": "curated",
+  "title": "Product Rating Summary (NULLs in Aggregates)",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "primarySkill": "null_in_aggregates",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["null_comparison", "zero_count_missing", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "For each `product_id` in `reviews`, compute:\n- `total_reviews`: total number of review rows (including text-only reviews where `rating IS NULL`)\n- `rated_reviews`: number of reviews that have a **non-NULL** `rating`\n- `avg_rating`: average of non-NULL ratings rounded to **2 decimal places** (`0.00` if every review for that product has `rating IS NULL` — do **NOT** treat missing ratings as `0` when averaging rated reviews!)\n\nOrder by `product_id ASC`.",
+  "constraintsMd": "- Using `AVG(COALESCE(rating, 0))` is **WRONG** because it drags down the average by counting `NULL` reviews as `0`!\n- Correct formula: `ROUND(COALESCE(AVG(rating), 0), 2)`.",
+  "dialectNotes": {
+    "mysql": "`AVG(rating)` ignores `NULL`s automatically and returns `NULL` only if all rows are `NULL`, so `ROUND(COALESCE(AVG(rating), 0), 2)` handles both cases cleanly.",
+    "postgres": "Identical SQL behavior (`ROUND(COALESCE(AVG(rating), 0)::numeric, 2)`).",
+    "keyDifferences": ["In PostgreSQL, `ROUND(x, 2)` requires `NUMERIC` (which `AVG(INT)` already returns)."]
+  },
+  "hints": [
+    "What is the difference between `COALESCE(AVG(rating), 0)` and `AVG(COALESCE(rating, 0))` when a product has ratings `[5, NULL]`?",
+    "`AVG(rating)` averages only non-NULL values (`5.00`), then `COALESCE(..., 0)` handles products with zero rated reviews. Use `COUNT(*)` for `total_reviews` and `COUNT(rating)` for `rated_reviews`.",
+    "SELECT product_id, COUNT(*) AS total_reviews, COUNT(rating) AS rated_reviews, ROUND(COALESCE(AVG(rating), 0), 2) AS avg_rating\nFROM reviews\nGROUP BY product_id\nORDER BY product_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "reviews",
+        "columns": [
+          { "name": "review_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "product_id", "type": "INT", "nullable": false },
+          { "name": "rating", "type": "INT", "nullable": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE reviews (review_id INT PRIMARY KEY, product_id INT NOT NULL, rating INT NULL);",
+    "postgres": "CREATE TABLE reviews (review_id INT PRIMARY KEY, product_id INT NOT NULL, rating INT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Rated and Text-Only Reviews",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO reviews VALUES (1, 10, 5), (2, 10, 4), (3, 10, NULL), (4, 20, 3);",
+      "seedPostgres": "INSERT INTO reviews VALUES (1, 10, 5), (2, 10, 4), (3, 10, NULL), (4, 20, 3);"
+    },
+    {
+      "id": "tc_public_all_null",
+      "name": "Product With Only NULL Ratings",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO reviews VALUES (1, 30, NULL), (2, 30, NULL);",
+      "seedPostgres": "INSERT INTO reviews VALUES (1, 30, NULL), (2, 30, NULL);"
+    },
+    {
+      "id": "tc_hidden_coalesce_inside_avg",
+      "name": "Hidden: AVG(COALESCE) vs COALESCE(AVG) Trap",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "description": "Product 1 has one 5-star and three NULL ratings; true avg is 5.00, whereas AVG(COALESCE) gives 1.25.",
+      "seedMysql": "INSERT INTO reviews VALUES (1, 1, 5), (2, 1, NULL), (3, 1, NULL), (4, 1, NULL), (5, 2, NULL);",
+      "seedPostgres": "INSERT INTO reviews VALUES (1, 1, 5), (2, 1, NULL), (3, 1, NULL), (4, 1, NULL), (5, 2, NULL);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Reviews",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT\n  product_id,\n  COUNT(*) AS total_reviews,\n  COUNT(rating) AS rated_reviews,\n  ROUND(COALESCE(AVG(rating), 0), 2) AS avg_rating\nFROM reviews\nGROUP BY product_id\nORDER BY product_id ASC",
+    "postgresSql": "SELECT\n  product_id,\n  COUNT(*) AS total_reviews,\n  COUNT(rating) AS rated_reviews,\n  ROUND(COALESCE(AVG(rating), 0), 2) AS avg_rating\nFROM reviews\nGROUP BY product_id\nORDER BY product_id ASC",
+    "explanationMd": "`COUNT(*)` counts all rows while `COUNT(rating)` and `AVG(rating)` skip `NULL` values. Wrapping `COALESCE` **outside** `AVG` replaces only all-NULL groups with `0.00` without distorting valid averages.",
+    "buggyQueries": [
+      {
+        "label": "Puts COALESCE inside AVG() distorting average downward",
+        "dialect": "both",
+        "sql": "SELECT product_id, COUNT(*) AS total_reviews, COUNT(rating) AS rated_reviews, ROUND(AVG(COALESCE(rating, 0)), 2) AS avg_rating FROM reviews GROUP BY product_id ORDER BY product_id",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_coalesce_inside_avg", "tc_public_basic"]
+      },
+      {
+        "label": "Omits outer COALESCE returning NULL avg_rating when all ratings are NULL",
+        "dialect": "both",
+        "sql": "SELECT product_id, COUNT(*) AS total_reviews, COUNT(rating) AS rated_reviews, ROUND(AVG(rating), 2) AS avg_rating FROM reviews GROUP BY product_id ORDER BY product_id",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_all_null", "tc_hidden_coalesce_inside_avg"]
+      }
+    ]
+  }
+}

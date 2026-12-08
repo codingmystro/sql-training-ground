@@ -1,12 +1,17 @@
 import {
   SKILLS,
   TRAPS,
+  type Dialect,
+  type Difficulty,
   type HistoryEvent,
   type ProblemDefinition,
+  type SkillGroupId,
   type SkillId,
   type SubmissionEvaluatedEvent,
+  type Track,
   type TrapTag,
 } from "@stg/shared";
+import { computeSrsCards, type ProblemSrsCard } from "./srs.js";
 
 export interface ProblemProgress {
   problemId: string;
@@ -20,14 +25,34 @@ export interface ProblemProgress {
 export interface SkillMasterySummary {
   skillId: SkillId;
   name: string;
-  group: string;
+  group: SkillGroupId;
   groupLabel: string;
-  track: "sql50_core" | "advanced";
+  track: Track;
+  order: number;
+  summary: string;
+  prerequisites: SkillId[];
   masteryScore: number; // 0..100
   solvedProblems: number;
   totalProblems: number;
   attempts: number;
   lastPracticedAt?: string;
+}
+
+export interface RoadmapSkillNode extends SkillMasterySummary {
+  status: "locked" | "available" | "in_progress" | "mastered";
+}
+
+export interface DueReviewItem {
+  problemId: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  primarySkill: SkillId;
+  overdueDays: number;
+  easeFactor: number;
+  intervalDays: number;
+  suggestedDialect: Dialect;
+  lastReviewedAt?: string;
 }
 
 export interface TrapStat {
@@ -42,7 +67,10 @@ export interface TrapStat {
 
 export interface RecomputedUserState {
   problemProgress: Record<string, ProblemProgress>;
+  srsCards: Record<string, ProblemSrsCard>;
+  dueReviews: DueReviewItem[];
   skillMastery: SkillMasterySummary[];
+  roadmap: RoadmapSkillNode[];
   trapStats: TrapStat[];
   kpis: {
     totalProblems: number;
@@ -54,6 +82,7 @@ export interface RecomputedUserState {
     acceptedSubmissions: number;
     streakDays: number;
     overallMastery: number;
+    dueReviewsCount: number;
   };
   recentSubmissions: Array<
     SubmissionEvaluatedEvent & {
@@ -65,7 +94,8 @@ export interface RecomputedUserState {
 
 /**
  * Pure deterministic state reconstruction from event-sourced JSONL logs.
- * Safe to recompute on every startup or Synology/Google Drive sync update.
+ * Rebuilds Mastery Scores, Modified SM-2 Spaced Repetition, Roadmap prerequisite states,
+ * Trap Profiler, and KPIs safely on every startup or Synology/Google Drive sync update.
  */
 export function recomputeUserState(
   problems: ProblemDefinition[],
@@ -186,18 +216,15 @@ export function recomputeUserState(
 
     let mastery = 0;
     if (scores.length > 0) {
-      // Exponentially weighted moving average (alpha = 0.45)
       let ewma = scores[0]!;
       for (let i = 1; i < scores.length; i++) {
         ewma = 0.45 * scores[i]! + 0.55 * ewma;
       }
 
-      // Breadth factor: reward solving multiple problems or reaching available problems
       const targetBreadth = Math.min(Math.max(totalProblems, 1), 3);
       const breadthFactor = Math.min(1, 0.55 + 0.45 * (solvedSet.size / targetBreadth));
       mastery = ewma * breadthFactor * 100;
 
-      // Mild forgetting decay after 14 inactive days
       if (lastTs) {
         const daysSince = (now.getTime() - new Date(lastTs).getTime()) / (1000 * 60 * 60 * 24);
         if (daysSince > 14) {
@@ -213,6 +240,9 @@ export function recomputeUserState(
       group: skill.group,
       groupLabel: skill.groupLabel,
       track: skill.track,
+      order: skill.order,
+      summary: skill.summary,
+      prerequisites: [...skill.prerequisites],
       masteryScore: Math.round(mastery),
       solvedProblems: solvedSet.size,
       totalProblems,
@@ -220,6 +250,49 @@ export function recomputeUserState(
       lastPracticedAt: lastTs,
     };
   });
+
+  // Build Roadmap prerequisite status graph
+  const masteryBySkill = new Map(skillMastery.map((s) => [s.skillId, s]));
+  const roadmap: RoadmapSkillNode[] = skillMastery.map((skill) => {
+    const prereqsMet = skill.prerequisites.every((pid) => {
+      const pre = masteryBySkill.get(pid);
+      return Boolean(pre && (pre.masteryScore >= 60 || pre.solvedProblems >= 1));
+    });
+
+    let status: RoadmapSkillNode["status"];
+    if (skill.masteryScore >= 80 && skill.solvedProblems >= 1) {
+      status = "mastered";
+    } else if (skill.attempts > 0 || skill.solvedProblems > 0) {
+      status = "in_progress";
+    } else if (prereqsMet) {
+      status = "available";
+    } else {
+      status = "locked";
+    }
+
+    return { ...skill, status };
+  });
+
+  // Spaced Repetition (Modified SM-2)
+  const srsCards = computeSrsCards(problems, events, now);
+  const dueReviews: DueReviewItem[] = problems
+    .filter((p) => srsCards[p.id]?.isDue)
+    .map((p) => {
+      const card = srsCards[p.id]!;
+      return {
+        problemId: p.id,
+        slug: p.slug,
+        title: p.title,
+        difficulty: p.difficulty,
+        primarySkill: p.primarySkill,
+        overdueDays: card.overdueDays,
+        easeFactor: card.easeFactor,
+        intervalDays: card.intervalDays,
+        suggestedDialect: card.suggestedDialect,
+        lastReviewedAt: card.lastReviewedAt,
+      };
+    })
+    .sort((a, b) => b.overdueDays - a.overdueDays || a.easeFactor - b.easeFactor);
 
   // Build Trap Stats sorted by hits & fail rate
   const trapStats: TrapStat[] = TRAPS.map((trap) => {
@@ -254,14 +327,12 @@ export function recomputeUserState(
   const acceptedSubmissions = submissions.filter((s) => s.verdict === "AC").length;
   const streakDays = computeStreakDays(submissions, now);
 
-  // Overall mastery across skills that have problems available
   const activeSkills = skillMastery.filter((s) => s.totalProblems > 0);
   const overallMastery =
     activeSkills.length > 0
       ? Math.round(activeSkills.reduce((acc, s) => acc + s.masteryScore, 0) / activeSkills.length)
       : 0;
 
-  // Sort submissions newest-first for UI display
   for (const prog of Object.values(problemProgress)) {
     prog.submissions.sort((a, b) => b.ts.localeCompare(a.ts));
   }
@@ -280,7 +351,10 @@ export function recomputeUserState(
 
   return {
     problemProgress,
+    srsCards,
+    dueReviews,
     skillMastery,
+    roadmap,
     trapStats,
     kpis: {
       totalProblems: problems.length,
@@ -292,6 +366,7 @@ export function recomputeUserState(
       acceptedSubmissions,
       streakDays,
       overallMastery,
+      dueReviewsCount: dueReviews.length,
     },
     recentSubmissions,
   };
@@ -304,7 +379,6 @@ function computeStreakDays(submissions: SubmissionEvaluatedEvent[], now: Date): 
   const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const todayStr = cursor.toISOString().slice(0, 10);
   if (!activeDates.has(todayStr)) {
-    // Allow streak to continue if user solved yesterday
     cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
 
