@@ -13,6 +13,7 @@ export function TopNav() {
   const { theme, toggleTheme } = useTheme();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [reloading, setReloading] = useState(false);
+  const [syncedFlash, setSyncedFlash] = useState(false);
 
   const loadHealth = async () => {
     try {
@@ -34,6 +35,10 @@ export function TopNav() {
     try {
       await api.reloadSync();
       await loadHealth();
+      setSyncedFlash(true);
+      setTimeout(() => setSyncedFlash(false), 1800);
+    } catch (err) {
+      console.warn("[TopNav] Sync reload failed:", (err as Error).message);
     } finally {
       setReloading(false);
     }
@@ -90,10 +95,14 @@ export function TopNav() {
                 ? `Reload synced DATA_DIR (${health.dataDir}) — Machine: ${health.machineId}`
                 : "Reload DATA_DIR sync"
             }
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+              syncedFlash
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reloading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Sync</span>
+            <span className="hidden sm:inline">{syncedFlash ? "Synced ✓" : "Sync"}</span>
           </button>
 
           <button
