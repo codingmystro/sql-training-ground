@@ -1,0 +1,114 @@
+{
+  "id": "cur_011_user_sessionization_lag",
+  "slug": "clickstream-sessionization-inactivity-gap",
+  "version": 1,
+  "source": "curated",
+  "title": "Clickstream Sessionization (30-Min Inactivity Gap)",
+  "difficulty": "hard",
+  "estimatedMinutes": 25,
+  "primarySkill": "lead_lag_sessionization",
+  "secondarySkills": ["running_totals_basic", "cte_multi_step"],
+  "traps": ["date_boundary", "single_row_or_all_same", "tie_breaking", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Group user clickstream events into **sessions**.\n\nA **new session** starts for a user whenever:\n1. It is the user's very first event, OR\n2. The time gap since the user's previous event is **strictly greater than 30 minutes** (`> 1800` seconds). *(A gap of **exactly** 30 minutes and 0 seconds stays in the **same** session!)*\n\nFor each session, assign a sequential `session_num` starting at `1` per user, and return:\n- `user_id`\n- `session_num`\n- `session_start` (earliest `event_ts` in the session)\n- `session_end` (latest `event_ts` in the session)\n- `event_count` (number of events in the session)\n\nOrder by `user_id ASC, session_num ASC`.",
+  "constraintsMd": "- Use `event_id ASC` as tie-breaker if two events for the same user share an identical `event_ts`.\n- Watch the exact `30:00` boundary: `10:00:00` → `10:30:00` is the **same** session; `10:00:00` → `10:30:01` starts a **new** session!",
+  "dialectNotes": {
+    "mysql": "Use `TIMESTAMPDIFF(SECOND, prev_ts, event_ts) > 1800` (avoid `TIMESTAMPDIFF(MINUTE, ...)` because it truncates `30m 45s` down to `30`!).",
+    "postgres": "Use `event_ts - prev_ts > INTERVAL '30 minutes'` (or `EXTRACT(EPOCH FROM (event_ts - prev_ts)) > 1800`).",
+    "keyDifferences": [
+      "MySQL `TIMESTAMPDIFF(MINUTE, t1, t2)` truncates fractional minutes (`30m 59s` -> `30`), so always compare in seconds (`> 1800`).",
+      "PostgreSQL natively compares `INTERVAL` differences directly: `(event_ts - prev_ts) > INTERVAL '30 minutes'`."
+    ]
+  },
+  "hints": [
+    "Beware of `TIMESTAMPDIFF(MINUTE, prev_ts, event_ts) > 30` in MySQL: `10:30:30 - 10:00:00` is 30 minutes and 30 seconds, which MUST start a new session!",
+    "Use 3 steps: (1) `LAG(event_ts)` per user, (2) flag `is_new_session = 1` when `prev_ts IS NULL` or gap `> 1800` seconds, (3) cumulative `SUM(is_new_session) OVER (PARTITION BY user_id ORDER BY event_ts, event_id)` to assign `session_num`.",
+    "WITH lagged AS (\n  SELECT user_id, event_id, event_ts,\n    LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS prev_ts\n  FROM click_events\n),\nflagged AS (\n  SELECT user_id, event_id, event_ts,\n    CASE WHEN prev_ts IS NULL OR TIMESTAMPDIFF(SECOND, prev_ts, event_ts) > 1800 THEN 1 ELSE 0 END AS is_new\n  FROM lagged\n),\nsessionized AS (\n  SELECT user_id, event_ts,\n    SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS session_num\n  FROM flagged\n)\nSELECT user_id, session_num, MIN(event_ts) AS session_start, MAX(event_ts) AS session_end, COUNT(*) AS event_count\nFROM sessionized\nGROUP BY user_id, session_num\nORDER BY user_id, session_num;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "click_events",
+        "columns": [
+          { "name": "event_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "event_ts", "type": "TIMESTAMP", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE click_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, event_ts DATETIME NOT NULL);",
+    "postgres": "CREATE TABLE click_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, event_ts TIMESTAMP NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Clear Sessions",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 10:00:00'), (2, 1, '2025-01-01 10:15:00'), (3, 1, '2025-01-01 11:00:00');",
+      "seedPostgres": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 10:00:00'), (2, 1, '2025-01-01 10:15:00'), (3, 1, '2025-01-01 11:00:00');"
+    },
+    {
+      "id": "tc_public_two_users",
+      "name": "Interleaved Users",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 09:00:00'), (2, 2, '2025-01-01 09:05:00'), (3, 1, '2025-01-01 09:20:00'), (4, 2, '2025-01-01 10:00:00');",
+      "seedPostgres": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 09:00:00'), (2, 2, '2025-01-01 09:05:00'), (3, 1, '2025-01-01 09:20:00'), (4, 2, '2025-01-01 10:00:00');"
+    },
+    {
+      "id": "tc_hidden_exact_30min_and_30m01s",
+      "name": "Hidden: Exact 30:00 vs 30:01 Second Boundary",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "10:00:00 -> 10:30:00 (same session) -> 11:00:01 (30m 1s gap -> NEW session!).",
+      "seedMysql": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 10:00:00'), (2, 1, '2025-01-01 10:30:00'), (3, 1, '2025-01-01 11:00:01');",
+      "seedPostgres": "INSERT INTO click_events VALUES (1, 1, '2025-01-01 10:00:00'), (2, 1, '2025-01-01 10:30:00'), (3, 1, '2025-01-01 11:00:01');"
+    },
+    {
+      "id": "tc_hidden_single_event_and_ties",
+      "name": "Hidden: Single Event User & Same-Second Events",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same", "tie_breaking"],
+      "seedMysql": "INSERT INTO click_events VALUES (1, 10, '2025-01-01 08:00:00'), (2, 20, '2025-01-01 08:00:00'), (3, 20, '2025-01-01 08:00:00');",
+      "seedPostgres": "INSERT INTO click_events VALUES (1, 10, '2025-01-01 08:00:00'), (2, 20, '2025-01-01 08:00:00'), (3, 20, '2025-01-01 08:00:00');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Click Stream",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH lagged AS (\n  SELECT\n    user_id,\n    event_id,\n    event_ts,\n    LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) AS prev_ts\n  FROM click_events\n),\nflagged AS (\n  SELECT\n    user_id,\n    event_id,\n    event_ts,\n    CASE\n      WHEN prev_ts IS NULL OR TIMESTAMPDIFF(SECOND, prev_ts, event_ts) > 1800 THEN 1\n      ELSE 0\n    END AS is_new_session\n  FROM lagged\n),\nsessionized AS (\n  SELECT\n    user_id,\n    event_ts,\n    SUM(is_new_session) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) AS session_num\n  FROM flagged\n)\nSELECT\n  user_id,\n  session_num,\n  MIN(event_ts) AS session_start,\n  MAX(event_ts) AS session_end,\n  COUNT(*) AS event_count\nFROM sessionized\nGROUP BY user_id, session_num\nORDER BY user_id ASC, session_num ASC",
+    "postgresSql": "WITH lagged AS (\n  SELECT\n    user_id,\n    event_id,\n    event_ts,\n    LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) AS prev_ts\n  FROM click_events\n),\nflagged AS (\n  SELECT\n    user_id,\n    event_id,\n    event_ts,\n    CASE\n      WHEN prev_ts IS NULL OR (event_ts - prev_ts) > INTERVAL '30 minutes' THEN 1\n      ELSE 0\n    END AS is_new_session\n  FROM lagged\n),\nsessionized AS (\n  SELECT\n    user_id,\n    event_ts,\n    SUM(is_new_session) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) AS session_num\n  FROM flagged\n)\nSELECT\n  user_id,\n  session_num,\n  MIN(event_ts) AS session_start,\n  MAX(event_ts) AS session_end,\n  COUNT(*) AS event_count\nFROM sessionized\nGROUP BY user_id, session_num\nORDER BY user_id ASC, session_num ASC",
+    "explanationMd": "The `LAG()` → session-start flag → cumulative `SUM()` pattern cleanly splits any event stream into sessions, and comparing seconds (`> 1800` / `> INTERVAL '30 minutes'`) avoids the classic `TIMESTAMPDIFF(MINUTE)` truncation bug.",
+    "buggyQueries": [
+      {
+        "label": "MySQL TIMESTAMPDIFF(MINUTE) truncates 30m 01s to 30",
+        "dialect": "mysql",
+        "sql": "WITH l AS (SELECT user_id, event_id, event_ts, LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS prev_ts FROM click_events), f AS (SELECT user_id, event_id, event_ts, CASE WHEN prev_ts IS NULL OR TIMESTAMPDIFF(MINUTE, prev_ts, event_ts) > 30 THEN 1 ELSE 0 END AS is_new FROM l), s AS (SELECT user_id, event_ts, SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS session_num FROM f) SELECT user_id, session_num, MIN(event_ts) AS session_start, MAX(event_ts) AS session_end, COUNT(*) AS event_count FROM s GROUP BY user_id, session_num ORDER BY user_id, session_num",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_exact_30min_and_30m01s"]
+      },
+      {
+        "label": "Uses >= 30 minutes instead of strictly > 30 minutes",
+        "dialect": "postgres",
+        "sql": "WITH l AS (SELECT user_id, event_id, event_ts, LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS prev_ts FROM click_events), f AS (SELECT user_id, event_id, event_ts, CASE WHEN prev_ts IS NULL OR (event_ts - prev_ts) >= INTERVAL '30 minutes' THEN 1 ELSE 0 END AS is_new FROM l), s AS (SELECT user_id, event_ts, SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS session_num FROM f) SELECT user_id, session_num, MIN(event_ts) AS session_start, MAX(event_ts) AS session_end, COUNT(*) AS event_count FROM s GROUP BY user_id, session_num ORDER BY user_id, session_num",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_exact_30min_and_30m01s"]
+      }
+    ]
+  }
+}

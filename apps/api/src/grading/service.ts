@@ -1,0 +1,264 @@
+import {
+  compareTables,
+  type Dialect,
+  type GradingResponse,
+  type ProblemDefinition,
+  type QueryTableResult,
+  type TestCase,
+  type TestCaseGradingResult,
+  type TrapTag,
+  type Verdict,
+} from "@stg/shared";
+import { validateUserSql } from "./guardrail.js";
+import type { SandboxRunner } from "./types.js";
+
+const MAX_REF_CACHE_ENTRIES = 500;
+
+export class GradingService {
+  private refCache = new Map<string, QueryTableResult>();
+
+  constructor(
+    private readonly mysqlRunner: SandboxRunner,
+    private readonly pgRunner: SandboxRunner
+  ) {}
+
+  getRunner(dialect: Dialect): SandboxRunner {
+    return dialect === "mysql" ? this.mysqlRunner : this.pgRunner;
+  }
+
+  clearCache(): void {
+    this.refCache.clear();
+  }
+
+  async grade(params: {
+    problem: ProblemDefinition;
+    dialect: Dialect;
+    sql: string;
+    mode: "run" | "submit";
+  }): Promise<GradingResponse> {
+    const { problem, dialect, sql, mode } = params;
+
+    const testCases =
+      mode === "run"
+        ? problem.testCases.filter((tc) => tc.visibility === "public")
+        : problem.testCases;
+
+    const guard = validateUserSql(sql, { allowDml: problem.gradingRules.allowDml });
+    if (!guard.ok || !guard.cleanedSql) {
+      return {
+        mode,
+        problemId: problem.id,
+        dialect,
+        verdict: "SE",
+        passedTests: 0,
+        totalTests: testCases.length,
+        totalExecTimeMs: 0,
+        triggeredTraps: [],
+        testResults: testCases.map((tc) => ({
+          testCaseId: tc.id,
+          testCaseName: tc.name,
+          visibility: tc.visibility,
+          verdict: "SE",
+          execTimeMs: 0,
+          trapsTested: tc.trapsTested,
+          description: tc.description,
+          errorMessage: guard.error || "Invalid SQL query.",
+        })),
+      };
+    }
+
+    const userSql = guard.cleanedSql;
+    const testResults = await this.evaluateWithConcurrency(
+      testCases,
+      3,
+      (tc) => this.evaluateSingleTestCase(problem, tc, dialect, userSql)
+    );
+
+    let passedTests = 0;
+    let totalExecTimeMs = 0;
+    const triggeredTrapSet = new Set<TrapTag>();
+    let overallVerdict: Verdict = "AC";
+
+    const priority: Record<Verdict, number> = {
+      AC: 0,
+      WA: 1,
+      TLE: 2,
+      RE: 3,
+      SE: 4,
+    };
+
+    for (const r of testResults) {
+      totalExecTimeMs += r.execTimeMs;
+      if (r.verdict === "AC") {
+        passedTests++;
+      } else {
+        if (priority[r.verdict] > priority[overallVerdict]) {
+          overallVerdict = r.verdict;
+        }
+        for (const trap of r.trapsTested) {
+          triggeredTrapSet.add(trap);
+        }
+      }
+    }
+
+    return {
+      mode,
+      problemId: problem.id,
+      dialect,
+      verdict: overallVerdict,
+      passedTests,
+      totalTests: testResults.length,
+      totalExecTimeMs,
+      triggeredTraps: Array.from(triggeredTrapSet),
+      testResults,
+    };
+  }
+
+  private async evaluateSingleTestCase(
+    problem: ProblemDefinition,
+    tc: TestCase,
+    dialect: Dialect,
+    userSql: string
+  ): Promise<TestCaseGradingResult> {
+    const runner = this.getRunner(dialect);
+    const ddl = dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres;
+    const seed = dialect === "mysql" ? tc.seedMysql : tc.seedPostgres;
+    const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+    const cacheKey = `${problem.id}:${problem.version}:${dialect}:${tc.id}`;
+
+    const cachedRef = this.refCache.get(cacheKey);
+    const queries = cachedRef
+      ? [{ id: "user", sql: userSql }]
+      : [
+          { id: "ref", sql: refSql },
+          { id: "user", sql: userSql },
+        ];
+
+    const previewTables = problem.schemaMetadata.tables.map((t) => t.name);
+    const sandboxRes = await runner.runInSandbox({
+      ddl,
+      seed,
+      queries,
+      previewTables,
+    });
+
+    if (!sandboxRes.setupOk) {
+      return {
+        testCaseId: tc.id,
+        testCaseName: tc.name,
+        visibility: tc.visibility,
+        verdict: "RE",
+        execTimeMs: 0,
+        trapsTested: tc.trapsTested,
+        description: tc.description,
+        errorMessage: `Sandbox setup error: ${sandboxRes.setupError ?? "unknown error"}`,
+      };
+    }
+
+    let expectedTable = cachedRef;
+    if (!expectedTable) {
+      const refOutcome = sandboxRes.outcomes.ref;
+      if (!refOutcome || !refOutcome.ok || !refOutcome.table) {
+        return {
+          testCaseId: tc.id,
+          testCaseName: tc.name,
+          visibility: tc.visibility,
+          verdict: "RE",
+          execTimeMs: 0,
+          trapsTested: tc.trapsTested,
+          description: tc.description,
+          errorMessage: `Reference solution failed on this test case: ${refOutcome?.errorMessage ?? "unknown"}`,
+        };
+      }
+      expectedTable = refOutcome.table;
+      this.setRefCache(cacheKey, expectedTable);
+    }
+
+    const userOutcome = sandboxRes.outcomes.user;
+    if (!userOutcome) {
+      return {
+        testCaseId: tc.id,
+        testCaseName: tc.name,
+        visibility: tc.visibility,
+        verdict: "RE",
+        execTimeMs: 0,
+        trapsTested: tc.trapsTested,
+        description: tc.description,
+        errorMessage: "No execution result returned for query.",
+      };
+    }
+
+    // Decide whether to attach inputPreview (always for public; for failed small hidden tests <= 20 rows total)
+    const shouldIncludePreview = (passed: boolean): boolean => {
+      if (tc.visibility === "public") return true;
+      if (passed || !sandboxRes.inputPreview) return false;
+      const totalPreviewRows = Object.values(sandboxRes.inputPreview).reduce(
+        (acc, t) => acc + t.rows.length,
+        0
+      );
+      return totalPreviewRows <= 25;
+    };
+
+    if (!userOutcome.ok || !userOutcome.table) {
+      return {
+        testCaseId: tc.id,
+        testCaseName: tc.name,
+        visibility: tc.visibility,
+        verdict: userOutcome.verdict ?? "RE",
+        execTimeMs: userOutcome.execTimeMs,
+        trapsTested: tc.trapsTested,
+        description: tc.description,
+        errorMessage: userOutcome.errorMessage,
+        inputPreview: shouldIncludePreview(false) ? sandboxRes.inputPreview : undefined,
+      };
+    }
+
+    const diff = compareTables({
+      expectedColumns: expectedTable.columns,
+      expectedRows: expectedTable.rows,
+      actualColumns: userOutcome.table.columns,
+      actualRows: userOutcome.table.rows,
+      rules: problem.gradingRules,
+    });
+
+    return {
+      testCaseId: tc.id,
+      testCaseName: tc.name,
+      visibility: tc.visibility,
+      verdict: diff.passed ? "AC" : "WA",
+      execTimeMs: userOutcome.execTimeMs,
+      trapsTested: tc.trapsTested,
+      description: tc.description,
+      diff,
+      inputPreview: shouldIncludePreview(diff.passed) ? sandboxRes.inputPreview : undefined,
+    };
+  }
+
+  private setRefCache(key: string, table: QueryTableResult): void {
+    if (this.refCache.size >= MAX_REF_CACHE_ENTRIES) {
+      const oldestKey = this.refCache.keys().next().value;
+      if (oldestKey) this.refCache.delete(oldestKey);
+    }
+    this.refCache.set(key, table);
+  }
+
+  private async evaluateWithConcurrency<T, R>(
+    items: T[],
+    limit: number,
+    fn: (item: T) => Promise<R>
+  ): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let nextIdx = 0;
+
+    async function worker(): Promise<void> {
+      while (nextIdx < items.length) {
+        const idx = nextIdx++;
+        results[idx] = await fn(items[idx]!);
+      }
+    }
+
+    const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+    await Promise.all(workers);
+    return results;
+  }
+}

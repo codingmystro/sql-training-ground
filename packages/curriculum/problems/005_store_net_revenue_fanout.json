@@ -1,0 +1,128 @@
+{
+  "id": "cur_005_store_net_revenue_fanout",
+  "slug": "store-net-revenue-without-fanout",
+  "version": 1,
+  "source": "curated",
+  "title": "Store Net Revenue Without Join Fan-Out",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "join_fanout_dedup",
+  "secondarySkills": ["cte_multi_step", "null_in_aggregates"],
+  "traps": ["join_fanout", "zero_count_missing", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "For every store, compute:\n- `gross_sales`: total `amount` from `sales`\n- `total_refunds`: total `refund_amount` from `refunds`\n- `net_revenue`: `gross_sales - total_refunds`\n\nStores with no sales or no refunds must still appear with `0.00` for the missing side.\n\nReturn `store_id`, `store_name`, `gross_sales`, `total_refunds`, `net_revenue` (rounded to 2 decimal places), ordered by `store_id ASC`.",
+  "constraintsMd": "- A single store can have **many sales** AND **many refunds** independently (joining `stores -> sales -> refunds` directly causes a Cartesian fan-out!).\n- `sales` or `refunds` may be empty.",
+  "dialectNotes": {
+    "mysql": "Pre-aggregate `sales` and `refunds` by `store_id` in separate CTEs before `LEFT JOIN`ing onto `stores`.",
+    "postgres": "Identical CTE pre-aggregation pattern works cleanly and avoids `SUM()` inflation.",
+    "keyDifferences": [
+      "Both MySQL 8 and PostgreSQL 16 share identical ANSI SQL CTE semantics here."
+    ]
+  },
+  "hints": [
+    "If Store 1 has 3 sales and 2 refunds, how many rows does `stores LEFT JOIN sales LEFT JOIN refunds` produce? Each sale gets counted twice and each refund three times!",
+    "Create two CTEs: `sales_agg` (GROUP BY `store_id`) and `refunds_agg` (GROUP BY `store_id`), then `LEFT JOIN` both onto `stores`.",
+    "WITH s AS (SELECT store_id, SUM(amount) AS gross FROM sales GROUP BY store_id),\n     r AS (SELECT store_id, SUM(refund_amount) AS ref FROM refunds GROUP BY store_id)\nSELECT st.store_id, st.store_name,\n  COALESCE(s.gross, 0) AS gross_sales,\n  COALESCE(r.ref, 0) AS total_refunds,\n  COALESCE(s.gross, 0) - COALESCE(r.ref, 0) AS net_revenue\nFROM stores st\nLEFT JOIN s ON s.store_id = st.store_id\nLEFT JOIN r ON r.store_id = st.store_id\nORDER BY st.store_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "stores",
+        "columns": [
+          { "name": "store_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "store_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "sales",
+        "columns": [
+          { "name": "sale_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "store_id", "type": "INT", "nullable": false },
+          { "name": "amount", "type": "DECIMAL(10,2)", "nullable": false }
+        ]
+      },
+      {
+        "name": "refunds",
+        "columns": [
+          { "name": "refund_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "store_id", "type": "INT", "nullable": false },
+          { "name": "refund_amount", "type": "DECIMAL(10,2)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE stores (store_id INT PRIMARY KEY, store_name VARCHAR(50) NOT NULL);\nCREATE TABLE sales (sale_id INT PRIMARY KEY, store_id INT NOT NULL, amount DECIMAL(10,2) NOT NULL);\nCREATE TABLE refunds (refund_id INT PRIMARY KEY, store_id INT NOT NULL, refund_amount DECIMAL(10,2) NOT NULL);",
+    "postgres": "CREATE TABLE stores (store_id INT PRIMARY KEY, store_name VARCHAR(50) NOT NULL);\nCREATE TABLE sales (sale_id INT PRIMARY KEY, store_id INT NOT NULL, amount NUMERIC(10,2) NOT NULL);\nCREATE TABLE refunds (refund_id INT PRIMARY KEY, store_id INT NOT NULL, refund_amount NUMERIC(10,2) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_single_per_store",
+      "name": "Simple 1-to-1 Sales and Refunds",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO stores VALUES (1, 'North'), (2, 'South');\nINSERT INTO sales VALUES (1, 1, 100.00), (2, 2, 200.00);\nINSERT INTO refunds VALUES (1, 1, 20.00);",
+      "seedPostgres": "INSERT INTO stores VALUES (1, 'North'), (2, 'South');\nINSERT INTO sales VALUES (1, 1, 100.00), (2, 2, 200.00);\nINSERT INTO refunds VALUES (1, 1, 20.00);"
+    },
+    {
+      "id": "tc_public_no_activity",
+      "name": "Store With Zero Activity",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO stores VALUES (1, 'North'), (3, 'Empty Branch');\nINSERT INTO sales VALUES (1, 1, 50.00);",
+      "seedPostgres": "INSERT INTO stores VALUES (1, 'North'), (3, 'Empty Branch');\nINSERT INTO sales VALUES (1, 1, 50.00);"
+    },
+    {
+      "id": "tc_hidden_fanout_many_to_many",
+      "name": "Hidden: Classic Many-to-Many Join Fan-Out",
+      "visibility": "hidden",
+      "trapsTested": ["join_fanout"],
+      "description": "Store 1 has 3 sales AND 2 refunds; naive double LEFT JOIN multiplies sums by 2x and 3x.",
+      "seedMysql": "INSERT INTO stores VALUES (1, 'Flagship'), (2, 'Outlet');\nINSERT INTO sales VALUES (1, 1, 100.00), (2, 1, 150.00), (3, 1, 50.00), (4, 2, 80.00), (5, 2, 20.00);\nINSERT INTO refunds VALUES (1, 1, 30.00), (2, 1, 20.00), (3, 2, 10.00), (4, 2, 15.00), (5, 2, 5.00);",
+      "seedPostgres": "INSERT INTO stores VALUES (1, 'Flagship'), (2, 'Outlet');\nINSERT INTO sales VALUES (1, 1, 100.00), (2, 1, 150.00), (3, 1, 50.00), (4, 2, 80.00), (5, 2, 20.00);\nINSERT INTO refunds VALUES (1, 1, 30.00), (2, 1, 20.00), (3, 2, 10.00), (4, 2, 15.00), (5, 2, 5.00);"
+    },
+    {
+      "id": "tc_hidden_refund_only",
+      "name": "Hidden: Refunds With Zero Sales (Negative Net)",
+      "visibility": "hidden",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO stores VALUES (1, 'Returns Hub');\nINSERT INTO refunds VALUES (1, 1, 45.50), (2, 1, 14.50);",
+      "seedPostgres": "INSERT INTO stores VALUES (1, 'Returns Hub');\nINSERT INTO refunds VALUES (1, 1, 45.50), (2, 1, 14.50);"
+    },
+    {
+      "id": "tc_hidden_empty_stores",
+      "name": "Hidden: Empty Stores Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH sales_agg AS (\n  SELECT store_id, SUM(amount) AS gross_sales\n  FROM sales\n  GROUP BY store_id\n),\nrefunds_agg AS (\n  SELECT store_id, SUM(refund_amount) AS total_refunds\n  FROM refunds\n  GROUP BY store_id\n)\nSELECT\n  st.store_id,\n  st.store_name,\n  ROUND(COALESCE(s.gross_sales, 0), 2) AS gross_sales,\n  ROUND(COALESCE(r.total_refunds, 0), 2) AS total_refunds,\n  ROUND(COALESCE(s.gross_sales, 0) - COALESCE(r.total_refunds, 0), 2) AS net_revenue\nFROM stores st\nLEFT JOIN sales_agg s ON s.store_id = st.store_id\nLEFT JOIN refunds_agg r ON r.store_id = st.store_id\nORDER BY st.store_id ASC",
+    "postgresSql": "WITH sales_agg AS (\n  SELECT store_id, SUM(amount) AS gross_sales\n  FROM sales\n  GROUP BY store_id\n),\nrefunds_agg AS (\n  SELECT store_id, SUM(refund_amount) AS total_refunds\n  FROM refunds\n  GROUP BY store_id\n)\nSELECT\n  st.store_id,\n  st.store_name,\n  ROUND(COALESCE(s.gross_sales, 0), 2) AS gross_sales,\n  ROUND(COALESCE(r.total_refunds, 0), 2) AS total_refunds,\n  ROUND(COALESCE(s.gross_sales, 0) - COALESCE(r.total_refunds, 0), 2) AS net_revenue\nFROM stores st\nLEFT JOIN sales_agg s ON s.store_id = st.store_id\nLEFT JOIN refunds_agg r ON r.store_id = st.store_id\nORDER BY st.store_id ASC",
+    "explanationMd": "Pre-aggregating `sales` and `refunds` to the `store_id` grain in separate CTEs reduces both joins to 1-to-1, completely eliminating join fan-out.",
+    "buggyQueries": [
+      {
+        "label": "Naive double LEFT JOIN causes Cartesian fan-out",
+        "dialect": "both",
+        "sql": "SELECT st.store_id, st.store_name, ROUND(COALESCE(SUM(s.amount), 0), 2) AS gross_sales, ROUND(COALESCE(SUM(r.refund_amount), 0), 2) AS total_refunds, ROUND(COALESCE(SUM(s.amount), 0) - COALESCE(SUM(r.refund_amount), 0), 2) AS net_revenue FROM stores st LEFT JOIN sales s ON s.store_id = st.store_id LEFT JOIN refunds r ON r.store_id = st.store_id GROUP BY st.store_id, st.store_name ORDER BY st.store_id",
+        "trapTag": "join_fanout",
+        "mustFailTestIds": ["tc_hidden_fanout_many_to_many"]
+      },
+      {
+        "label": "Forgets COALESCE producing NULL when refunds missing",
+        "dialect": "both",
+        "sql": "WITH s AS (SELECT store_id, SUM(amount) AS g FROM sales GROUP BY store_id), r AS (SELECT store_id, SUM(refund_amount) AS rf FROM refunds GROUP BY store_id) SELECT st.store_id, st.store_name, s.g AS gross_sales, r.rf AS total_refunds, s.g - r.rf AS net_revenue FROM stores st LEFT JOIN s ON s.store_id = st.store_id LEFT JOIN r ON r.store_id = st.store_id ORDER BY st.store_id",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_no_activity", "tc_hidden_refund_only"]
+      }
+    ]
+  }
+}

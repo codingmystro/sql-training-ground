@@ -1,0 +1,126 @@
+{
+  "id": "cur_003_student_exam_matrix",
+  "slug": "student-exam-attendance-matrix",
+  "version": 1,
+  "source": "curated",
+  "title": "Student Exam Attendance Matrix",
+  "difficulty": "easy",
+  "estimatedMinutes": 12,
+  "primarySkill": "cross_join_matrix",
+  "secondarySkills": ["null_in_aggregates", "inner_left_join_basics"],
+  "traps": ["zero_count_missing", "duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find the number of times each student attended each subject's exam.\n\nReturn **every combination** of `(student_id, student_name, subject_name)` along with `attended_exams` (even if the student attended that exam `0` times).\n\nNote that `examinations` may contain **duplicate rows** (a student can take the same subject exam multiple times — count every attendance).\n\nOrder the result by `student_id ASC, subject_name ASC`.",
+  "constraintsMd": "- `students` and `subjects` have unique keys; `examinations` has no primary key and may contain duplicates.\n- Either `examinations`, `students`, or `subjects` may be empty.",
+  "dialectNotes": {
+    "mysql": "Use `COUNT(e.subject_name)` (not `COUNT(*)`) after `LEFT JOIN`, because `COUNT(*)` counts the NULL-padded row as `1` instead of `0`.",
+    "postgres": "Same strict `GROUP BY` rule as MySQL 8 `ONLY_FULL_GROUP_BY`: include `s.student_id, s.student_name, sub.subject_name` in `GROUP BY`.",
+    "keyDifferences": [
+      "Both engines support standard `CROSS JOIN` + `LEFT JOIN` + `COUNT(e.student_id)` identically."
+    ]
+  },
+  "hints": [
+    "Why does `LEFT JOIN` from `students` directly to `examinations` miss subjects a student never took?",
+    "Build the full grid with `students CROSS JOIN subjects`, then `LEFT JOIN examinations` on both `student_id` and `subject_name`.",
+    "SELECT s.student_id, s.student_name, sub.subject_name, COUNT(e.student_id) AS attended_exams\nFROM students s\nCROSS JOIN subjects sub\nLEFT JOIN examinations e\n  ON e.student_id = s.student_id AND e.subject_name = sub.subject_name\nGROUP BY s.student_id, s.student_name, sub.subject_name\nORDER BY s.student_id, sub.subject_name;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "students",
+        "columns": [
+          { "name": "student_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "student_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "subjects",
+        "columns": [
+          { "name": "subject_name", "type": "VARCHAR(50)", "nullable": false, "isPrimaryKey": true }
+        ]
+      },
+      {
+        "name": "examinations",
+        "description": "Exam attendance log (duplicates allowed)",
+        "columns": [
+          { "name": "student_id", "type": "INT", "nullable": false },
+          { "name": "subject_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE students (student_id INT PRIMARY KEY, student_name VARCHAR(50) NOT NULL);\nCREATE TABLE subjects (subject_name VARCHAR(50) PRIMARY KEY);\nCREATE TABLE examinations (student_id INT NOT NULL, subject_name VARCHAR(50) NOT NULL);",
+    "postgres": "CREATE TABLE students (student_id INT PRIMARY KEY, student_name VARCHAR(50) NOT NULL);\nCREATE TABLE subjects (subject_name VARCHAR(50) PRIMARY KEY);\nCREATE TABLE examinations (student_id INT NOT NULL, subject_name VARCHAR(50) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Standard Grid with Repeats",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO students VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO subjects VALUES ('Math'), ('Physics');\nINSERT INTO examinations VALUES (1, 'Math'), (1, 'Math'), (2, 'Physics');",
+      "seedPostgres": "INSERT INTO students VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO subjects VALUES ('Math'), ('Physics');\nINSERT INTO examinations VALUES (1, 'Math'), (1, 'Math'), (2, 'Physics');"
+    },
+    {
+      "id": "tc_public_zero_student",
+      "name": "Student With Zero Exams",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "seedMysql": "INSERT INTO students VALUES (1, 'Alice'), (6, 'Alex');\nINSERT INTO subjects VALUES ('Math'), ('Programming');\nINSERT INTO examinations VALUES (1, 'Math');",
+      "seedPostgres": "INSERT INTO students VALUES (1, 'Alice'), (6, 'Alex');\nINSERT INTO subjects VALUES ('Math'), ('Programming');\nINSERT INTO examinations VALUES (1, 'Math');"
+    },
+    {
+      "id": "tc_hidden_count_star_trap",
+      "name": "Hidden: Zero Examinations Taken",
+      "visibility": "hidden",
+      "trapsTested": ["zero_count_missing", "empty_table"],
+      "description": "Examinations table is completely empty; all counts must be 0, never 1.",
+      "seedMysql": "INSERT INTO students VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO subjects VALUES ('Math'), ('Chemistry');",
+      "seedPostgres": "INSERT INTO students VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO subjects VALUES ('Math'), ('Chemistry');"
+    },
+    {
+      "id": "tc_hidden_duplicates_heavy",
+      "name": "Hidden: Repeated Same-Subject Retakes",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO students VALUES (1, 'Alice');\nINSERT INTO subjects VALUES ('SQL');\nINSERT INTO examinations VALUES (1, 'SQL'), (1, 'SQL'), (1, 'SQL');",
+      "seedPostgres": "INSERT INTO students VALUES (1, 'Alice');\nINSERT INTO subjects VALUES ('SQL');\nINSERT INTO examinations VALUES (1, 'SQL'), (1, 'SQL'), (1, 'SQL');"
+    },
+    {
+      "id": "tc_hidden_empty_students",
+      "name": "Hidden: Empty Students Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "INSERT INTO subjects VALUES ('Math');",
+      "seedPostgres": "INSERT INTO subjects VALUES ('Math');"
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT s.student_id, s.student_name, sub.subject_name, COUNT(e.student_id) AS attended_exams\nFROM students s\nCROSS JOIN subjects sub\nLEFT JOIN examinations e\n  ON e.student_id = s.student_id AND e.subject_name = sub.subject_name\nGROUP BY s.student_id, s.student_name, sub.subject_name\nORDER BY s.student_id ASC, sub.subject_name ASC",
+    "postgresSql": "SELECT s.student_id, s.student_name, sub.subject_name, COUNT(e.student_id) AS attended_exams\nFROM students s\nCROSS JOIN subjects sub\nLEFT JOIN examinations e\n  ON e.student_id = s.student_id AND e.subject_name = sub.subject_name\nGROUP BY s.student_id, s.student_name, sub.subject_name\nORDER BY s.student_id ASC, sub.subject_name ASC",
+    "explanationMd": "`CROSS JOIN` creates the complete student × subject matrix, `LEFT JOIN` matches every exam attendance row (preserving duplicates), and `COUNT(e.student_id)` returns `0` for unmatched rows.",
+    "buggyQueries": [
+      {
+        "label": "Uses COUNT(*) instead of COUNT(e.student_id)",
+        "dialect": "both",
+        "sql": "SELECT s.student_id, s.student_name, sub.subject_name, COUNT(*) AS attended_exams FROM students s CROSS JOIN subjects sub LEFT JOIN examinations e ON e.student_id = s.student_id AND e.subject_name = sub.subject_name GROUP BY s.student_id, s.student_name, sub.subject_name ORDER BY s.student_id, sub.subject_name",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_hidden_count_star_trap"]
+      },
+      {
+        "label": "Uses INNER JOIN dropping zero-exam pairs",
+        "dialect": "both",
+        "sql": "SELECT s.student_id, s.student_name, e.subject_name, COUNT(*) AS attended_exams FROM students s JOIN examinations e ON e.student_id = s.student_id GROUP BY s.student_id, s.student_name, e.subject_name ORDER BY s.student_id, e.subject_name",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_hidden_count_star_trap", "tc_public_zero_student"]
+      }
+    ]
+  }
+}

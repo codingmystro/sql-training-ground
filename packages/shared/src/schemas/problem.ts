@@ -1,0 +1,151 @@
+import { z } from "zod";
+import { SKILL_IDS } from "../taxonomy/skills.js";
+import { TRAP_TAGS } from "../taxonomy/traps.js";
+
+export const DialectSchema = z.enum(["mysql", "postgres"]);
+export type Dialect = z.infer<typeof DialectSchema>;
+
+export const DifficultySchema = z.enum(["easy", "medium", "hard"]);
+export type Difficulty = z.infer<typeof DifficultySchema>;
+
+export const TrackSchema = z.enum(["sql50_core", "advanced"]);
+export type Track = z.infer<typeof TrackSchema>;
+
+export const SkillIdSchema = z.enum(SKILL_IDS);
+export const TrapTagSchema = z.enum(TRAP_TAGS);
+
+export const ColumnMetadataSchema = z.object({
+  name: z.string().min(1),
+  type: z.string().min(1),
+  nullable: z.boolean().default(true),
+  isPrimaryKey: z.boolean().optional(),
+  description: z.string().optional(),
+});
+
+export const TableMetadataSchema = z.object({
+  name: z.string().min(1),
+  description: z.string().optional(),
+  columns: z.array(ColumnMetadataSchema).min(1),
+});
+
+export const TestCaseSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  visibility: z.enum(["public", "hidden"]),
+  trapsTested: z.array(TrapTagSchema).default([]),
+  description: z.string().optional(),
+  seedMysql: z.string(),
+  seedPostgres: z.string(),
+});
+export type TestCase = z.infer<typeof TestCaseSchema>;
+
+export const BuggyQuerySchema = z.object({
+  label: z.string().min(1),
+  dialect: z.enum(["mysql", "postgres", "both"]),
+  sql: z.string().min(1),
+  trapTag: TrapTagSchema,
+  mustFailTestIds: z.array(z.string().min(1)).min(1),
+});
+export type BuggyQuery = z.infer<typeof BuggyQuerySchema>;
+
+export const GradingRulesSchema = z.object({
+  orderSensitive: z.boolean().default(false),
+  columnNameSensitive: z.boolean().default(true),
+  floatTolerance: z.number().nonnegative().default(1e-5),
+  allowDml: z.boolean().default(false),
+});
+export type GradingRules = z.infer<typeof GradingRulesSchema>;
+
+export const ProblemDefinitionSchema = z.object({
+  id: z.string().min(1),
+  slug: z.string().min(1),
+  version: z.number().int().positive().default(1),
+  source: z.enum(["curated", "ai_generated"]).default("curated"),
+  title: z.string().min(1),
+  difficulty: DifficultySchema,
+  estimatedMinutes: z.number().int().positive().default(15),
+
+  primarySkill: SkillIdSchema,
+  secondarySkills: z.array(SkillIdSchema).default([]),
+  traps: z.array(TrapTagSchema).default([]),
+  track: TrackSchema,
+
+  statementMd: z.string().min(1),
+  constraintsMd: z.string().optional(),
+  dialectNotes: z.object({
+    mysql: z.string(),
+    postgres: z.string(),
+    keyDifferences: z.array(z.string()).default([]),
+  }),
+  hints: z.tuple([z.string(), z.string(), z.string()]),
+
+  schemaMetadata: z.object({
+    tables: z.array(TableMetadataSchema).min(1),
+  }),
+
+  ddl: z.object({
+    mysql: z.string().min(1),
+    postgres: z.string().min(1),
+  }),
+
+  testCases: z.array(TestCaseSchema).min(2),
+  gradingRules: GradingRulesSchema,
+
+  reference: z.object({
+    mysqlSql: z.string().min(1),
+    postgresSql: z.string().min(1),
+    explanationMd: z.string().min(1),
+    buggyQueries: z.array(BuggyQuerySchema).default([]),
+  }),
+
+  verificationMeta: z
+    .object({
+      verifiedAt: z.string(),
+      mysqlVersion: z.string(),
+      postgresVersion: z.string(),
+      checksum: z.string(),
+    })
+    .optional(),
+});
+
+export type ProblemDefinition = z.infer<typeof ProblemDefinitionSchema>;
+
+/** Sanitized problem payload sent to Workspace UI (hides raw reference SQL until requested) */
+export interface PublicProblemDetail {
+  id: string;
+  slug: string;
+  source: "curated" | "ai_generated";
+  title: string;
+  difficulty: Difficulty;
+  estimatedMinutes: number;
+  primarySkill: (typeof SKILL_IDS)[number];
+  secondarySkills: (typeof SKILL_IDS)[number][];
+  traps: (typeof TRAP_TAGS)[number][];
+  track: Track;
+  statementMd: string;
+  constraintsMd?: string;
+  dialectNotes: {
+    mysql: string;
+    postgres: string;
+    keyDifferences: string[];
+  };
+  hints: [string, string, string];
+  schemaMetadata: ProblemDefinition["schemaMetadata"];
+  ddl: ProblemDefinition["ddl"];
+  gradingRules: GradingRules;
+  publicTestCases: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    trapsTested: (typeof TRAP_TAGS)[number][];
+    seedMysql: string;
+    seedPostgres: string;
+  }>;
+  hiddenTestCount: number;
+  status: {
+    mysqlSolved: boolean;
+    postgresSolved: boolean;
+    attempts: number;
+    lastAttemptAt?: string;
+  };
+}

@@ -1,0 +1,113 @@
+{
+  "id": "cur_009_consecutive_login_streaks",
+  "slug": "consecutive-login-streaks-gaps-and-islands",
+  "version": 1,
+  "source": "curated",
+  "title": "Consecutive Login Streaks (Gaps & Islands)",
+  "difficulty": "hard",
+  "estimatedMinutes": 20,
+  "primarySkill": "gaps_and_islands",
+  "secondarySkills": ["cte_multi_step", "date_range_boundaries"],
+  "traps": ["duplicate_rows", "single_row_or_all_same", "empty_table"],
+  "track": "advanced",
+  "statementMd": "Identify every user's **consecutive daily login streaks** of length **at least 3 days**.\n\nA user may log in **multiple times on the same calendar date** — duplicate logins on the same date count as **1 day** and must not break or inflate the streak.\n\nReturn `user_id`, `streak_start`, `streak_end`, and `streak_days`, ordered by `user_id ASC, streak_start ASC`.",
+  "constraintsMd": "- `logins` has no primary key and may contain duplicate `(user_id, login_date)` rows.\n- A user can have **multiple** separate qualifying streaks (e.g., Jan 1–3 and Jan 10–14).\n- Return 0 rows if no streak reaches 3 consecutive days.",
+  "dialectNotes": {
+    "mysql": "Deduplicate `(user_id, login_date)` first, then compute the island key via `DATE_SUB(login_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) DAY)`.",
+    "postgres": "Deduplicate `(user_id, login_date)` first, then subtract the integer row number directly from `DATE`: `login_date - (ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date))::int`.",
+    "keyDifferences": [
+      "MySQL uses `DATE_SUB(d, INTERVAL n DAY)` (or `d - INTERVAL n DAY`); PostgreSQL allows subtracting an integer directly from a `DATE` (`d - n::int`)."
+    ]
+  },
+  "hints": [
+    "If you run `ROW_NUMBER()` without deduplicating `(user_id, login_date)` first, what happens when a user logs in twice on Jan 2?",
+    "Classic Gaps & Islands trick: on deduplicated dates per user, consecutive dates increase by +1 each row while `ROW_NUMBER()` also increases by +1, so `login_date - ROW_NUMBER()` stays constant for every day in the same island!",
+    "WITH dedup AS (SELECT DISTINCT user_id, login_date FROM logins),\nislands AS (\n  SELECT user_id, login_date,\n    DATE_SUB(login_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) DAY) AS grp\n  FROM dedup\n)\nSELECT user_id, MIN(login_date) AS streak_start, MAX(login_date) AS streak_end, COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nHAVING COUNT(*) >= 3\nORDER BY user_id, streak_start;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "logins",
+        "description": "User daily login records (may contain duplicate dates per user)",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "login_date", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE logins (user_id INT NOT NULL, login_date DATE NOT NULL);",
+    "postgres": "CREATE TABLE logins (user_id INT NOT NULL, login_date DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Users With One Qualifying Streak",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-03'), (1, '2025-01-05'), (2, '2025-01-01'), (2, '2025-01-02');",
+      "seedPostgres": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-03'), (1, '2025-01-05'), (2, '2025-01-01'), (2, '2025-01-02');"
+    },
+    {
+      "id": "tc_public_multi_islands",
+      "name": "Multiple Streaks for Same User",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-03'), (1, '2025-01-10'), (1, '2025-01-11'), (1, '2025-01-12'), (1, '2025-01-13');",
+      "seedPostgres": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-03'), (1, '2025-01-10'), (1, '2025-01-11'), (1, '2025-01-12'), (1, '2025-01-13');"
+    },
+    {
+      "id": "tc_hidden_duplicate_dates",
+      "name": "Hidden: Duplicate Logins Same Day Break Naive Islands",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "User 1 logs in twice on Jan 2 (real streak = 3 days). User 2 logs in 3 times on the SAME day (real streak = 1 day, must NOT qualify!).",
+      "seedMysql": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-02'), (1, '2025-01-03'), (2, '2025-01-05'), (2, '2025-01-05'), (2, '2025-01-05');",
+      "seedPostgres": "INSERT INTO logins VALUES (1, '2025-01-01'), (1, '2025-01-02'), (1, '2025-01-02'), (1, '2025-01-03'), (2, '2025-01-05'), (2, '2025-01-05'), (2, '2025-01-05');"
+    },
+    {
+      "id": "tc_hidden_month_rollover",
+      "name": "Hidden: Month & Year Rollover Boundary",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO logins VALUES (7, '2024-12-30'), (7, '2024-12-31'), (7, '2025-01-01'), (7, '2025-01-02');",
+      "seedPostgres": "INSERT INTO logins VALUES (7, '2024-12-30'), (7, '2024-12-31'), (7, '2025-01-01'), (7, '2025-01-02');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Logins Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH dedup AS (\n  SELECT DISTINCT user_id, login_date\n  FROM logins\n),\nislands AS (\n  SELECT\n    user_id,\n    login_date,\n    DATE_SUB(login_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) DAY) AS grp\n  FROM dedup\n)\nSELECT\n  user_id,\n  MIN(login_date) AS streak_start,\n  MAX(login_date) AS streak_end,\n  COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nHAVING COUNT(*) >= 3\nORDER BY user_id ASC, streak_start ASC",
+    "postgresSql": "WITH dedup AS (\n  SELECT DISTINCT user_id, login_date\n  FROM logins\n),\nislands AS (\n  SELECT\n    user_id,\n    login_date,\n    login_date - (ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date))::int AS grp\n  FROM dedup\n)\nSELECT\n  user_id,\n  MIN(login_date) AS streak_start,\n  MAX(login_date) AS streak_end,\n  COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nHAVING COUNT(*) >= 3\nORDER BY user_id ASC, streak_start ASC",
+    "explanationMd": "First deduplicate `(user_id, login_date)` so multiple logins on one day don't shift `ROW_NUMBER()`. Subtracting `ROW_NUMBER()` days from `login_date` produces an identical anchor date (`grp`) for every consecutive day in a streak.",
+    "buggyQueries": [
+      {
+        "label": "Skips DISTINCT deduplication before ROW_NUMBER()",
+        "dialect": "mysql",
+        "sql": "WITH islands AS (SELECT user_id, login_date, DATE_SUB(login_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) DAY) AS grp FROM logins) SELECT user_id, MIN(login_date) AS streak_start, MAX(login_date) AS streak_end, COUNT(*) AS streak_days FROM islands GROUP BY user_id, grp HAVING COUNT(*) >= 3 ORDER BY user_id, streak_start",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_duplicate_dates"]
+      },
+      {
+        "label": "Uses COUNT(*) >= 3 per user without Gaps & Islands",
+        "dialect": "both",
+        "sql": "SELECT user_id, MIN(login_date) AS streak_start, MAX(login_date) AS streak_end, COUNT(*) AS streak_days FROM logins GROUP BY user_id HAVING COUNT(*) >= 3 ORDER BY user_id, streak_start",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_multi_islands", "tc_hidden_duplicate_dates"]
+      }
+    ]
+  }
+}

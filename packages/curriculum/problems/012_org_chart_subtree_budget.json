@@ -1,0 +1,115 @@
+{
+  "id": "cur_012_org_chart_subtree_budget",
+  "slug": "org-chart-subtree-salary-budget",
+  "version": 1,
+  "source": "curated",
+  "title": "Org Chart Subtree Salary Budget (Recursive CTE)",
+  "difficulty": "hard",
+  "estimatedMinutes": 25,
+  "primarySkill": "recursive_hierarchy",
+  "secondarySkills": ["cte_multi_step", "group_by_having"],
+  "traps": ["empty_table", "single_row_or_all_same", "null_comparison"],
+  "track": "advanced",
+  "statementMd": "Given an organization hierarchy in `org_employees` (where the CEO / root has `manager_id IS NULL`), compute for **every employee**:\n- `emp_id`\n- `emp_name`\n- `subordinate_count`: total number of **direct and indirect** reports under them (excluding themselves; `0` for leaf employees)\n- `total_subtree_salary`: sum of their **own salary** plus the salaries of all their direct and indirect reports\n\nOrder the result by `emp_id ASC`.",
+  "constraintsMd": "- The hierarchy can have **arbitrary depth** (not just 2 levels — a single self-join will fail!).\n- There may be multiple disconnected roots (`manager_id IS NULL`) or a single employee.\n- No cycles exist in the org tree.",
+  "dialectNotes": {
+    "mysql": "MySQL 8 supports `WITH RECURSIVE`. Build the `(ancestor_id, descendant_id)` closure table starting from `(emp_id, emp_id)` and recursively expanding children.",
+    "postgres": "PostgreSQL 16 supports identical ANSI `WITH RECURSIVE` syntax.",
+    "keyDifferences": [
+      "Both MySQL 8 and PostgreSQL 16 use `WITH RECURSIVE` with identical semantics for acyclic trees."
+    ]
+  },
+  "hints": [
+    "Instead of only traversing down from the CEO, what if your recursive CTE anchor starts from EVERY employee `(emp_id AS root_id, emp_id AS member_id)`?",
+    "In the recursive term, join `org_employees child ON child.manager_id = h.member_id`, keeping `h.root_id` fixed! Then group by `root_id` to get both `COUNT(*) - 1` and `SUM(member_salary)`.",
+    "WITH RECURSIVE subtree AS (\n  SELECT emp_id AS root_id, emp_id AS member_id, salary AS member_salary\n  FROM org_employees\n  UNION ALL\n  SELECT s.root_id, e.emp_id, e.salary\n  FROM subtree s\n  JOIN org_employees e ON e.manager_id = s.member_id\n)\nSELECT e.emp_id, e.emp_name,\n  COUNT(s.member_id) - 1 AS subordinate_count,\n  SUM(s.member_salary) AS total_subtree_salary\nFROM org_employees e\nJOIN subtree s ON s.root_id = e.emp_id\nGROUP BY e.emp_id, e.emp_name\nORDER BY e.emp_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "org_employees",
+        "description": "Employee hierarchy tree (root has manager_id IS NULL)",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "emp_name", "type": "VARCHAR(50)", "nullable": false },
+          { "name": "manager_id", "type": "INT", "nullable": true },
+          { "name": "salary", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE org_employees (emp_id INT PRIMARY KEY, emp_name VARCHAR(50) NOT NULL, manager_id INT NULL, salary INT NOT NULL);",
+    "postgres": "CREATE TABLE org_employees (emp_id INT PRIMARY KEY, emp_name VARCHAR(50) NOT NULL, manager_id INT NULL, salary INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_three_levels",
+      "name": "3-Level Org Tree",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO org_employees VALUES (1, 'CEO', NULL, 200), (2, 'VP', 1, 150), (3, 'Eng1', 2, 100), (4, 'Eng2', 2, 100);",
+      "seedPostgres": "INSERT INTO org_employees VALUES (1, 'CEO', NULL, 200), (2, 'VP', 1, 150), (3, 'Eng1', 2, 100), (4, 'Eng2', 2, 100);"
+    },
+    {
+      "id": "tc_public_two_branches",
+      "name": "Two Branches Under Root",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO org_employees VALUES (1, 'Alice', NULL, 100), (2, 'Bob', 1, 80), (3, 'Carol', 1, 70);",
+      "seedPostgres": "INSERT INTO org_employees VALUES (1, 'Alice', NULL, 100), (2, 'Bob', 1, 80), (3, 'Carol', 1, 70);"
+    },
+    {
+      "id": "tc_hidden_deep_chain",
+      "name": "Hidden: 5-Level Deep Reporting Chain",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "description": "Catches solutions that only do 1 or 2 self-joins instead of a recursive CTE.",
+      "seedMysql": "INSERT INTO org_employees VALUES (1, 'L1', NULL, 100), (2, 'L2', 1, 80), (3, 'L3', 2, 60), (4, 'L4', 3, 40), (5, 'L5', 4, 20);",
+      "seedPostgres": "INSERT INTO org_employees VALUES (1, 'L1', NULL, 100), (2, 'L2', 1, 80), (3, 'L3', 2, 60), (4, 'L4', 3, 40), (5, 'L5', 4, 20);"
+    },
+    {
+      "id": "tc_hidden_single_and_multi_root",
+      "name": "Hidden: Disconnected Forest (Two Roots)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO org_employees VALUES (1, 'FounderA', NULL, 120), (2, 'FounderB', NULL, 130), (3, 'IC', 1, 70);",
+      "seedPostgres": "INSERT INTO org_employees VALUES (1, 'FounderA', NULL, 120), (2, 'FounderB', NULL, 130), (3, 'IC', 1, 70);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Org Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH RECURSIVE subtree AS (\n  SELECT emp_id AS root_id, emp_id AS member_id, salary AS member_salary\n  FROM org_employees\n  UNION ALL\n  SELECT s.root_id, e.emp_id, e.salary\n  FROM subtree s\n  JOIN org_employees e ON e.manager_id = s.member_id\n)\nSELECT\n  e.emp_id,\n  e.emp_name,\n  COUNT(s.member_id) - 1 AS subordinate_count,\n  SUM(s.member_salary) AS total_subtree_salary\nFROM org_employees e\nJOIN subtree s ON s.root_id = e.emp_id\nGROUP BY e.emp_id, e.emp_name\nORDER BY e.emp_id ASC",
+    "postgresSql": "WITH RECURSIVE subtree AS (\n  SELECT emp_id AS root_id, emp_id AS member_id, salary AS member_salary\n  FROM org_employees\n  UNION ALL\n  SELECT s.root_id, e.emp_id, e.salary\n  FROM subtree s\n  JOIN org_employees e ON e.manager_id = s.member_id\n)\nSELECT\n  e.emp_id,\n  e.emp_name,\n  COUNT(s.member_id) - 1 AS subordinate_count,\n  SUM(s.member_salary) AS total_subtree_salary\nFROM org_employees e\nJOIN subtree s ON s.root_id = e.emp_id\nGROUP BY e.emp_id, e.emp_name\nORDER BY e.emp_id ASC",
+    "explanationMd": "Building the ancestor-descendant closure via `WITH RECURSIVE` (starting each employee as their own `root_id`) handles arbitrary tree depth and disconnected roots in a single clean aggregation.",
+    "buggyQueries": [
+      {
+        "label": "Single LEFT JOIN only counts direct reports (misses indirect levels)",
+        "dialect": "both",
+        "sql": "SELECT m.emp_id, m.emp_name, COUNT(r.emp_id) AS subordinate_count, m.salary + COALESCE(SUM(r.salary), 0) AS total_subtree_salary FROM org_employees m LEFT JOIN org_employees r ON r.manager_id = m.emp_id GROUP BY m.emp_id, m.emp_name, m.salary ORDER BY m.emp_id",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_three_levels", "tc_hidden_deep_chain"]
+      },
+      {
+        "label": "Starts recursion only at manager_id IS NULL (misses non-root managers' own subtrees)",
+        "dialect": "both",
+        "sql": "WITH RECURSIVE subtree AS (SELECT emp_id AS root_id, emp_id AS member_id, salary AS member_salary FROM org_employees WHERE manager_id IS NULL UNION ALL SELECT s.root_id, e.emp_id, e.salary FROM subtree s JOIN org_employees e ON e.manager_id = s.member_id) SELECT e.emp_id, e.emp_name, COUNT(s.member_id) - 1 AS subordinate_count, SUM(s.member_salary) AS total_subtree_salary FROM org_employees e JOIN subtree s ON s.root_id = e.emp_id GROUP BY e.emp_id, e.emp_name ORDER BY e.emp_id",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_three_levels", "tc_hidden_deep_chain"]
+      }
+    ]
+  }
+}

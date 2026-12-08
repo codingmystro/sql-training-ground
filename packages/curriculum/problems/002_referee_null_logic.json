@@ -1,0 +1,116 @@
+{
+  "id": "cur_002_referee_null_logic",
+  "slug": "active-users-excluding-blocked-referrer",
+  "version": 1,
+  "source": "curated",
+  "title": "Active Users Excluding Blocked Referrer",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "primarySkill": "null_three_valued_logic",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["null_comparison", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Return the `user_id` and `username` of all **active** users (`is_active = 1` / `TRUE`? Here stored as `status = 'active'`) who were **NOT referred by user `id = 2`**.\n\nUsers who signed up organically have `referred_by IS NULL` and **must be included**.\n\nOrder the result by `user_id ASC`.",
+  "constraintsMd": "- `referred_by` is nullable.\n- Only users with `status = 'active'` qualify (`status` can also be `NULL` for unverified accounts — those must be excluded).",
+  "dialectNotes": {
+    "mysql": "MySQL supports the NULL-safe equality operator `<=>`, so `NOT (referred_by <=> 2)` works alongside `referred_by IS NULL OR referred_by <> 2`.",
+    "postgres": "PostgreSQL supports standard SQL `referred_by IS DISTINCT FROM 2` in addition to `referred_by IS NULL OR referred_by <> 2`.",
+    "keyDifferences": [
+      "MySQL uses `<=>` (NULL-safe equal), whereas PostgreSQL uses `IS DISTINCT FROM` / `IS NOT DISTINCT FROM`.",
+      "`referred_by IS NULL OR referred_by <> 2` is 100% portable across both engines."
+    ]
+  },
+  "hints": [
+    "In SQL three-valued logic, `NULL <> 2` evaluates to `UNKNOWN`, not `TRUE` — so `WHERE referred_by <> 2` silently drops every organic user!",
+    "Include `referred_by IS NULL` explicitly, or use dialect-specific NULL-safe comparison (`IS DISTINCT FROM` in PG, `NOT (col <=> 2)` in MySQL).",
+    "SELECT user_id, username\nFROM users\nWHERE status = 'active'\n  AND (referred_by IS NULL OR referred_by <> 2)\nORDER BY user_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "users",
+        "description": "User accounts and referral links",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "username", "type": "VARCHAR(50)", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": true },
+          { "name": "referred_by", "type": "INT", "nullable": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE users (user_id INT PRIMARY KEY, username VARCHAR(50) NOT NULL, status VARCHAR(20) NULL, referred_by INT NULL);",
+    "postgres": "CREATE TABLE users (user_id INT PRIMARY KEY, username VARCHAR(50) NOT NULL, status VARCHAR(20) NULL, referred_by INT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Basic Referrals",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO users VALUES (1, 'alice', 'active', 3), (2, 'bob', 'active', 2), (3, 'carol', 'inactive', 1);",
+      "seedPostgres": "INSERT INTO users VALUES (1, 'alice', 'active', 3), (2, 'bob', 'active', 2), (3, 'carol', 'inactive', 1);"
+    },
+    {
+      "id": "tc_public_organic",
+      "name": "Organic NULL Referrer",
+      "visibility": "public",
+      "trapsTested": ["null_comparison"],
+      "seedMysql": "INSERT INTO users VALUES (1, 'alice', 'active', NULL), (2, 'bob', 'active', 2), (3, 'dave', 'active', 1);",
+      "seedPostgres": "INSERT INTO users VALUES (1, 'alice', 'active', NULL), (2, 'bob', 'active', 2), (3, 'dave', 'active', 1);"
+    },
+    {
+      "id": "tc_hidden_all_null_ref",
+      "name": "Hidden: All Active Users Have NULL referred_by",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "seedMysql": "INSERT INTO users VALUES (10, 'org1', 'active', NULL), (11, 'org2', 'active', NULL), (12, 'unverified', NULL, NULL);",
+      "seedPostgres": "INSERT INTO users VALUES (10, 'org1', 'active', NULL), (11, 'org2', 'active', NULL), (12, 'unverified', NULL, NULL);"
+    },
+    {
+      "id": "tc_hidden_precedence",
+      "name": "Hidden: AND/OR Precedence Trap",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "description": "Missing parentheses around OR lets inactive NULL-referred users leak into output.",
+      "seedMysql": "INSERT INTO users VALUES (1, 'ok', 'active', 5), (2, 'blocked', 'active', 2), (3, 'inactive_null', 'inactive', NULL), (4, 'null_status', NULL, NULL);",
+      "seedPostgres": "INSERT INTO users VALUES (1, 'ok', 'active', 5), (2, 'blocked', 'active', 2), (3, 'inactive_null', 'inactive', NULL), (4, 'null_status', NULL, NULL);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Users Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT user_id, username\nFROM users\nWHERE status = 'active'\n  AND (referred_by IS NULL OR referred_by <> 2)\nORDER BY user_id ASC",
+    "postgresSql": "SELECT user_id, username\nFROM users\nWHERE status = 'active'\n  AND referred_by IS DISTINCT FROM 2\nORDER BY user_id ASC",
+    "explanationMd": "Always guard nullable columns when using `<>` / `!=`, and wrap `OR` conditions in parentheses so `AND` binds correctly.",
+    "buggyQueries": [
+      {
+        "label": "Direct != 2 drops NULL referred_by rows",
+        "dialect": "both",
+        "sql": "SELECT user_id, username FROM users WHERE status = 'active' AND referred_by != 2 ORDER BY user_id",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_all_null_ref"]
+      },
+      {
+        "label": "Missing parentheses around OR leaks inactive users",
+        "dialect": "both",
+        "sql": "SELECT user_id, username FROM users WHERE status = 'active' AND referred_by <> 2 OR referred_by IS NULL ORDER BY user_id",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_precedence"]
+      }
+    ]
+  }
+}

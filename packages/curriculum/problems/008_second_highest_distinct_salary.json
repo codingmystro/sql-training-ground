@@ -1,0 +1,112 @@
+{
+  "id": "cur_008_second_highest_distinct_salary",
+  "slug": "second-highest-distinct-salary",
+  "version": 1,
+  "source": "curated",
+  "title": "Second Highest Distinct Salary",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "order_limit_offset_ties",
+  "secondarySkills": ["null_in_aggregates"],
+  "traps": ["tie_breaking", "single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find the **second highest distinct salary** from the `salaries` table.\n\nIf there is **no second highest distinct salary** (e.g., the table is empty, has only 1 row, or all rows have the exact same salary), return a **single row containing `NULL`**.\n\nOutput column name must be `second_highest_salary`.",
+  "constraintsMd": "- Must always return **exact 1 row**, even when `salaries` is empty or has only 1 distinct value!",
+  "dialectNotes": {
+    "mysql": "Wrapping `SELECT (SELECT DISTINCT salary FROM salaries ORDER BY salary DESC LIMIT 1 OFFSET 1) AS second_highest_salary` guarantees 1 row with `NULL` when the subquery returns 0 rows.",
+    "postgres": "Same scalar subquery works in PostgreSQL 16; `SELECT MAX(salary) AS second_highest_salary FROM salaries WHERE salary < (SELECT MAX(salary) FROM salaries)` is also concise and portable.",
+    "keyDifferences": [
+      "Plain `SELECT DISTINCT salary ... LIMIT 1 OFFSET 1` returns **0 rows** instead of 1 `NULL` row when no 2nd salary exists in both engines."
+    ]
+  },
+  "hints": [
+    "If you write `SELECT DISTINCT salary FROM salaries ORDER BY salary DESC LIMIT 1 OFFSET 1`, how many rows are returned when there is only 1 employee?",
+    "Either wrap the `LIMIT 1 OFFSET 1` query as a scalar subquery `SELECT (...) AS second_highest_salary`, or use `SELECT MAX(salary) ... WHERE salary < (SELECT MAX(salary) FROM salaries)`.",
+    "SELECT (\n  SELECT DISTINCT salary\n  FROM salaries\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest_salary;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "salaries",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "salary", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE salaries (emp_id INT PRIMARY KEY, salary INT NOT NULL);",
+    "postgres": "CREATE TABLE salaries (emp_id INT PRIMARY KEY, salary INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Three Distinct Salaries",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO salaries VALUES (1, 100), (2, 200), (3, 300);",
+      "seedPostgres": "INSERT INTO salaries VALUES (1, 100), (2, 200), (3, 300);"
+    },
+    {
+      "id": "tc_public_single_row",
+      "name": "Single Row Returns NULL",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO salaries VALUES (1, 100);",
+      "seedPostgres": "INSERT INTO salaries VALUES (1, 100);"
+    },
+    {
+      "id": "tc_hidden_top_tie",
+      "name": "Hidden: Duplicate Highest Salary",
+      "visibility": "hidden",
+      "trapsTested": ["tie_breaking"],
+      "description": "Two employees share 500; second highest DISTINCT salary is 300, not 500.",
+      "seedMysql": "INSERT INTO salaries VALUES (1, 500), (2, 500), (3, 300), (4, 100);",
+      "seedPostgres": "INSERT INTO salaries VALUES (1, 500), (2, 500), (3, 300), (4, 100);"
+    },
+    {
+      "id": "tc_hidden_all_equal",
+      "name": "Hidden: Multiple Rows All Equal Salary",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO salaries VALUES (1, 200), (2, 200), (3, 200);",
+      "seedPostgres": "INSERT INTO salaries VALUES (1, 200), (2, 200), (3, 200);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Table Still Returns 1 NULL Row",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT (\n  SELECT DISTINCT salary\n  FROM salaries\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest_salary",
+    "postgresSql": "SELECT (\n  SELECT DISTINCT salary\n  FROM salaries\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest_salary",
+    "explanationMd": "A scalar subquery in the `SELECT` list converts an empty result set into a single `NULL` row, and `DISTINCT` ensures ties at the highest salary do not masquerade as the second highest.",
+    "buggyQueries": [
+      {
+        "label": "Missing DISTINCT returns duplicate top salary",
+        "dialect": "both",
+        "sql": "SELECT (SELECT salary FROM salaries ORDER BY salary DESC LIMIT 1 OFFSET 1) AS second_highest_salary",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_top_tie", "tc_hidden_all_equal"]
+      },
+      {
+        "label": "Plain LIMIT OFFSET returns 0 rows instead of NULL on single/empty table",
+        "dialect": "both",
+        "sql": "SELECT DISTINCT salary AS second_highest_salary FROM salaries ORDER BY salary DESC LIMIT 1 OFFSET 1",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_public_single_row", "tc_hidden_all_equal", "tc_hidden_empty"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: stg-mysql8
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: stg_root_pass
+      TZ: UTC
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - ./mysql/my.cnf:/etc/mysql/conf.d/stg.cnf:ro
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "runner_admin", "-pstg_admin_pass"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+      start_period: 15s
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: stg-postgres16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: stg_root_pass
+      POSTGRES_DB: stg_sandbox
+      TZ: UTC
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    command:
+      - "postgres"
+      - "-c"
+      - "timezone=UTC"
+      - "-c"
+      - "work_mem=16MB"
+      - "-c"
+      - "shared_buffers=128MB"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U runner_admin -d stg_sandbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s

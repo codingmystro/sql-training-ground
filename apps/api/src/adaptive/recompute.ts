@@ -1,0 +1,317 @@
+import {
+  SKILLS,
+  TRAPS,
+  type HistoryEvent,
+  type ProblemDefinition,
+  type SkillId,
+  type SubmissionEvaluatedEvent,
+  type TrapTag,
+} from "@stg/shared";
+
+export interface ProblemProgress {
+  problemId: string;
+  mysqlSolved: boolean;
+  postgresSolved: boolean;
+  attempts: number;
+  lastAttemptAt?: string;
+  submissions: SubmissionEvaluatedEvent[];
+}
+
+export interface SkillMasterySummary {
+  skillId: SkillId;
+  name: string;
+  group: string;
+  groupLabel: string;
+  track: "sql50_core" | "advanced";
+  masteryScore: number; // 0..100
+  solvedProblems: number;
+  totalProblems: number;
+  attempts: number;
+  lastPracticedAt?: string;
+}
+
+export interface TrapStat {
+  trapId: TrapTag;
+  label: string;
+  defenseTip: string;
+  exposures: number;
+  hits: number;
+  failRate: number; // 0..1
+  lastHitAt?: string;
+}
+
+export interface RecomputedUserState {
+  problemProgress: Record<string, ProblemProgress>;
+  skillMastery: SkillMasterySummary[];
+  trapStats: TrapStat[];
+  kpis: {
+    totalProblems: number;
+    solvedAnyCount: number;
+    solvedMysqlCount: number;
+    solvedPostgresCount: number;
+    solvedBothCount: number;
+    totalSubmissions: number;
+    acceptedSubmissions: number;
+    streakDays: number;
+    overallMastery: number;
+  };
+  recentSubmissions: Array<
+    SubmissionEvaluatedEvent & {
+      problemTitle: string;
+      problemSlug: string;
+    }
+  >;
+}
+
+/**
+ * Pure deterministic state reconstruction from event-sourced JSONL logs.
+ * Safe to recompute on every startup or Synology/Google Drive sync update.
+ */
+export function recomputeUserState(
+  problems: ProblemDefinition[],
+  events: HistoryEvent[],
+  now: Date = new Date()
+): RecomputedUserState {
+  const problemById = new Map(problems.map((p) => [p.id, p]));
+  const problemProgress: Record<string, ProblemProgress> = {};
+
+  for (const p of problems) {
+    problemProgress[p.id] = {
+      problemId: p.id,
+      mysqlSolved: false,
+      postgresSolved: false,
+      attempts: 0,
+      submissions: [],
+    };
+  }
+
+  const submissions = events.filter(
+    (e): e is SubmissionEvaluatedEvent => e.type === "submission_evaluated"
+  );
+
+  // Track trap exposures & hits
+  const trapExposures = new Map<TrapTag, number>();
+  const trapHits = new Map<TrapTag, number>();
+  const trapLastHit = new Map<TrapTag, string>();
+
+  // Track per-skill performance
+  const skillScores = new Map<SkillId, number[]>();
+  const skillAttempts = new Map<SkillId, number>();
+  const skillLastPracticed = new Map<SkillId, string>();
+  const skillSolvedProblems = new Map<SkillId, Set<string>>();
+
+  // Track prior WA count per problem+dialect for attempt quality scoring
+  const priorWaByKey = new Map<string, number>();
+
+  for (const sub of submissions) {
+    const prob = problemById.get(sub.problemId);
+    const prog = problemProgress[sub.problemId] ?? {
+      problemId: sub.problemId,
+      mysqlSolved: false,
+      postgresSolved: false,
+      attempts: 0,
+      submissions: [],
+    };
+    problemProgress[sub.problemId] = prog;
+
+    prog.attempts++;
+    prog.lastAttemptAt = sub.ts;
+    prog.submissions.push(sub);
+
+    const key = `${sub.problemId}:${sub.dialect}`;
+    const priorWa = priorWaByKey.get(key) ?? 0;
+
+    if (sub.verdict === "AC") {
+      if (sub.dialect === "mysql") prog.mysqlSolved = true;
+      if (sub.dialect === "postgres") prog.postgresSolved = true;
+      priorWaByKey.set(key, 0);
+    } else {
+      priorWaByKey.set(key, priorWa + 1);
+    }
+
+    if (!prob) continue;
+
+    // Trap exposures: count problem traps on every submission
+    const uniqueProblemTraps = new Set(prob.traps);
+    for (const trap of uniqueProblemTraps) {
+      trapExposures.set(trap, (trapExposures.get(trap) ?? 0) + 1);
+    }
+    for (const hitTrap of new Set(sub.triggeredTraps)) {
+      trapHits.set(hitTrap, (trapHits.get(hitTrap) ?? 0) + 1);
+      trapLastHit.set(hitTrap, sub.ts);
+      if (!uniqueProblemTraps.has(hitTrap)) {
+        trapExposures.set(hitTrap, (trapExposures.get(hitTrap) ?? 0) + 1);
+      }
+    }
+
+    // Compute attempt quality Q in [0, 1]
+    let quality = 0;
+    if (sub.verdict === "AC") {
+      const hintPenalties: Record<number, number> = { 0: 0, 1: 0.1, 2: 0.25, 3: 0.45 };
+      const waPenalty = 0.08 * Math.min(priorWa, 4);
+      const hintPenalty = hintPenalties[sub.hintsUsedMaxTier] ?? 0;
+      quality = Math.max(0.3, 1.0 - waPenalty - hintPenalty);
+    }
+
+    const impactedSkills: SkillId[] = [prob.primarySkill, ...prob.secondarySkills];
+    for (const skillId of new Set(impactedSkills)) {
+      skillAttempts.set(skillId, (skillAttempts.get(skillId) ?? 0) + 1);
+      skillLastPracticed.set(skillId, sub.ts);
+      const list = skillScores.get(skillId) ?? [];
+      list.push(quality);
+      skillScores.set(skillId, list);
+
+      if (sub.verdict === "AC") {
+        const solvedSet = skillSolvedProblems.get(skillId) ?? new Set<string>();
+        solvedSet.add(prob.id);
+        skillSolvedProblems.set(skillId, solvedSet);
+      }
+    }
+  }
+
+  // Count total available problems per skill
+  const problemsPerSkill = new Map<SkillId, number>();
+  for (const p of problems) {
+    for (const skillId of new Set<SkillId>([p.primarySkill, ...p.secondarySkills])) {
+      problemsPerSkill.set(skillId, (problemsPerSkill.get(skillId) ?? 0) + 1);
+    }
+  }
+
+  // Build 34-skill Mastery Summary
+  const skillMastery: SkillMasterySummary[] = SKILLS.map((skill) => {
+    const scores = skillScores.get(skill.id) ?? [];
+    const solvedSet = skillSolvedProblems.get(skill.id) ?? new Set<string>();
+    const totalProblems = problemsPerSkill.get(skill.id) ?? 0;
+    const lastTs = skillLastPracticed.get(skill.id);
+
+    let mastery = 0;
+    if (scores.length > 0) {
+      // Exponentially weighted moving average (alpha = 0.45)
+      let ewma = scores[0]!;
+      for (let i = 1; i < scores.length; i++) {
+        ewma = 0.45 * scores[i]! + 0.55 * ewma;
+      }
+
+      // Breadth factor: reward solving multiple problems or reaching available problems
+      const targetBreadth = Math.min(Math.max(totalProblems, 1), 3);
+      const breadthFactor = Math.min(1, 0.55 + 0.45 * (solvedSet.size / targetBreadth));
+      mastery = ewma * breadthFactor * 100;
+
+      // Mild forgetting decay after 14 inactive days
+      if (lastTs) {
+        const daysSince = (now.getTime() - new Date(lastTs).getTime()) / (1000 * 60 * 60 * 24);
+        if (daysSince > 14) {
+          const decay = Math.min(20, (daysSince - 14) * 0.7);
+          mastery = Math.max(0, mastery - decay);
+        }
+      }
+    }
+
+    return {
+      skillId: skill.id,
+      name: skill.name,
+      group: skill.group,
+      groupLabel: skill.groupLabel,
+      track: skill.track,
+      masteryScore: Math.round(mastery),
+      solvedProblems: solvedSet.size,
+      totalProblems,
+      attempts: skillAttempts.get(skill.id) ?? 0,
+      lastPracticedAt: lastTs,
+    };
+  });
+
+  // Build Trap Stats sorted by hits & fail rate
+  const trapStats: TrapStat[] = TRAPS.map((trap) => {
+    const exposures = trapExposures.get(trap.id) ?? 0;
+    const hits = trapHits.get(trap.id) ?? 0;
+    return {
+      trapId: trap.id,
+      label: trap.label,
+      defenseTip: trap.defenseTip,
+      exposures,
+      hits,
+      failRate: exposures > 0 ? Number((hits / exposures).toFixed(3)) : 0,
+      lastHitAt: trapLastHit.get(trap.id),
+    };
+  }).sort((a, b) => b.hits - a.hits || b.failRate - a.failRate);
+
+  // KPIs
+  let solvedAnyCount = 0;
+  let solvedMysqlCount = 0;
+  let solvedPostgresCount = 0;
+  let solvedBothCount = 0;
+
+  for (const p of problems) {
+    const prog = problemProgress[p.id];
+    if (!prog) continue;
+    if (prog.mysqlSolved) solvedMysqlCount++;
+    if (prog.postgresSolved) solvedPostgresCount++;
+    if (prog.mysqlSolved || prog.postgresSolved) solvedAnyCount++;
+    if (prog.mysqlSolved && prog.postgresSolved) solvedBothCount++;
+  }
+
+  const acceptedSubmissions = submissions.filter((s) => s.verdict === "AC").length;
+  const streakDays = computeStreakDays(submissions, now);
+
+  // Overall mastery across skills that have problems available
+  const activeSkills = skillMastery.filter((s) => s.totalProblems > 0);
+  const overallMastery =
+    activeSkills.length > 0
+      ? Math.round(activeSkills.reduce((acc, s) => acc + s.masteryScore, 0) / activeSkills.length)
+      : 0;
+
+  // Sort submissions newest-first for UI display
+  for (const prog of Object.values(problemProgress)) {
+    prog.submissions.sort((a, b) => b.ts.localeCompare(a.ts));
+  }
+
+  const recentSubmissions = [...submissions]
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .slice(0, 20)
+    .map((s) => {
+      const p = problemById.get(s.problemId);
+      return {
+        ...s,
+        problemTitle: p?.title ?? s.problemId,
+        problemSlug: p?.slug ?? s.problemId,
+      };
+    });
+
+  return {
+    problemProgress,
+    skillMastery,
+    trapStats,
+    kpis: {
+      totalProblems: problems.length,
+      solvedAnyCount,
+      solvedMysqlCount,
+      solvedPostgresCount,
+      solvedBothCount,
+      totalSubmissions: submissions.length,
+      acceptedSubmissions,
+      streakDays,
+      overallMastery,
+    },
+    recentSubmissions,
+  };
+}
+
+function computeStreakDays(submissions: SubmissionEvaluatedEvent[], now: Date): number {
+  const activeDates = new Set(submissions.map((s) => s.ts.slice(0, 10)));
+  if (activeDates.size === 0) return 0;
+
+  const cursor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const todayStr = cursor.toISOString().slice(0, 10);
+  if (!activeDates.has(todayStr)) {
+    // Allow streak to continue if user solved yesterday
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  let streak = 0;
+  while (activeDates.has(cursor.toISOString().slice(0, 10))) {
+    streak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+}

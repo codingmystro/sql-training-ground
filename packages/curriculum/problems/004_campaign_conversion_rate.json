@@ -1,0 +1,121 @@
+{
+  "id": "cur_004_campaign_conversion_rate",
+  "slug": "campaign-confirmation-rate",
+  "version": 1,
+  "source": "curated",
+  "title": "Campaign Confirmation Rate",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "division_by_zero_precision",
+  "secondarySkills": ["conditional_aggregation", "inner_left_join_basics"],
+  "traps": ["division_by_zero", "integer_division", "zero_count_missing", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Calculate the **confirmation rate** for every signed-up user.\n\nThe confirmation rate of a user is the number of `'confirmed'` messages divided by the total number of requested confirmation messages (`'confirmed'` + `'timeout'`).\n\n- If a user **never requested** any confirmation message, their `confirmation_rate` must be **`0.00`**.\n- Round `confirmation_rate` to **2 decimal places**.\n\nReturn `user_id` and `confirmation_rate`, ordered by `user_id ASC`.",
+  "constraintsMd": "- `signups` has unique `user_id`.\n- `confirmations.action` is either `'confirmed'` or `'timeout'`.\n- Be careful of **PostgreSQL integer division** (`1 / 2 = 0`!).",
+  "dialectNotes": {
+    "mysql": "In MySQL, `COUNT(CASE ...) / NULLIF(COUNT(...), 0)` performs decimal division automatically (`1 / 2 = 0.5000`), and `ROUND(..., 2)` rounds cleanly.",
+    "postgres": "In PostgreSQL, `BIGINT / BIGINT` performs **integer division** (`1 / 2 = 0`)! Multiply numerator by `1.0` or cast `::numeric` before dividing, and use `ROUND(val::numeric, 2)`.",
+    "keyDifferences": [
+      "PostgreSQL `COUNT(...) / COUNT(...)` truncates to `0` or `1` unless cast to `NUMERIC` (e.g., `1.0 * SUM(...) / NULLIF(COUNT(...), 0)`).",
+      "PostgreSQL also supports the concise `COUNT(*) FILTER (WHERE c.action = 'confirmed')` syntax."
+    ]
+  },
+  "hints": [
+    "Why does a query that passes on MySQL often return `0.00` for `1/3` or `1/2` on PostgreSQL?",
+    "Anchor on `signups LEFT JOIN confirmations`, use `NULLIF(COUNT(c.user_id), 0)` to guard division by zero, multiply numerator by `1.0`, and wrap the result in `COALESCE(..., 0)`.",
+    "SELECT s.user_id,\n  ROUND(COALESCE(1.0 * SUM(CASE WHEN c.action = 'confirmed' THEN 1 ELSE 0 END) / NULLIF(COUNT(c.user_id), 0), 0), 2) AS confirmation_rate\nFROM signups s\nLEFT JOIN confirmations c ON s.user_id = c.user_id\nGROUP BY s.user_id\nORDER BY s.user_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "signups",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "signup_at", "type": "TIMESTAMP", "nullable": false }
+        ]
+      },
+      {
+        "name": "confirmations",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "requested_at", "type": "TIMESTAMP", "nullable": false },
+          { "name": "action", "type": "VARCHAR(20)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE signups (user_id INT PRIMARY KEY, signup_at DATETIME NOT NULL);\nCREATE TABLE confirmations (user_id INT NOT NULL, requested_at DATETIME NOT NULL, action VARCHAR(20) NOT NULL);",
+    "postgres": "CREATE TABLE signups (user_id INT PRIMARY KEY, signup_at TIMESTAMP NOT NULL);\nCREATE TABLE confirmations (user_id INT NOT NULL, requested_at TIMESTAMP NOT NULL, action VARCHAR(20) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Standard Rates",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "seedMysql": "INSERT INTO signups VALUES (1, '2025-01-01 10:00:00'), (2, '2025-01-02 10:00:00'), (3, '2025-01-03 10:00:00');\nINSERT INTO confirmations VALUES (1, '2025-01-01 10:01:00', 'confirmed'), (1, '2025-01-01 10:02:00', 'timeout'), (2, '2025-01-02 10:01:00', 'confirmed'), (2, '2025-01-02 10:02:00', 'confirmed');",
+      "seedPostgres": "INSERT INTO signups VALUES (1, '2025-01-01 10:00:00'), (2, '2025-01-02 10:00:00'), (3, '2025-01-03 10:00:00');\nINSERT INTO confirmations VALUES (1, '2025-01-01 10:01:00', 'confirmed'), (1, '2025-01-01 10:02:00', 'timeout'), (2, '2025-01-02 10:01:00', 'confirmed'), (2, '2025-01-02 10:02:00', 'confirmed');"
+    },
+    {
+      "id": "tc_public_rounding",
+      "name": "Repeating Decimal Rounding (1/3 and 2/3)",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "seedMysql": "INSERT INTO signups VALUES (7, '2025-01-01 00:00:00');\nINSERT INTO confirmations VALUES (7, '2025-01-01 00:01:00', 'confirmed'), (7, '2025-01-01 00:02:00', 'timeout'), (7, '2025-01-01 00:03:00', 'timeout');",
+      "seedPostgres": "INSERT INTO signups VALUES (7, '2025-01-01 00:00:00');\nINSERT INTO confirmations VALUES (7, '2025-01-01 00:01:00', 'confirmed'), (7, '2025-01-01 00:02:00', 'timeout'), (7, '2025-01-01 00:03:00', 'timeout');"
+    },
+    {
+      "id": "tc_hidden_zero_requests",
+      "name": "Hidden: Zero Confirmation Requests (Div by Zero)",
+      "visibility": "hidden",
+      "trapsTested": ["division_by_zero", "zero_count_missing"],
+      "description": "No confirmation requests exist; denominator is 0 for every user.",
+      "seedMysql": "INSERT INTO signups VALUES (10, '2025-02-01 09:00:00'), (20, '2025-02-02 09:00:00');",
+      "seedPostgres": "INSERT INTO signups VALUES (10, '2025-02-01 09:00:00'), (20, '2025-02-02 09:00:00');"
+    },
+    {
+      "id": "tc_hidden_all_timeout",
+      "name": "Hidden: All Timeouts vs Fractional PG Truncation",
+      "visibility": "hidden",
+      "trapsTested": ["integer_division"],
+      "seedMysql": "INSERT INTO signups VALUES (1, '2025-01-01 00:00:00'), (2, '2025-01-01 00:00:00');\nINSERT INTO confirmations VALUES (1, '2025-01-01 01:00:00', 'timeout'), (2, '2025-01-01 01:00:00', 'confirmed'), (2, '2025-01-01 02:00:00', 'confirmed'), (2, '2025-01-01 03:00:00', 'timeout');",
+      "seedPostgres": "INSERT INTO signups VALUES (1, '2025-01-01 00:00:00'), (2, '2025-01-01 00:00:00');\nINSERT INTO confirmations VALUES (1, '2025-01-01 01:00:00', 'timeout'), (2, '2025-01-01 01:00:00', 'confirmed'), (2, '2025-01-01 02:00:00', 'confirmed'), (2, '2025-01-01 03:00:00', 'timeout');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Signups Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT s.user_id,\n  ROUND(COALESCE(1.0 * SUM(CASE WHEN c.action = 'confirmed' THEN 1 ELSE 0 END) / NULLIF(COUNT(c.user_id), 0), 0), 2) AS confirmation_rate\nFROM signups s\nLEFT JOIN confirmations c ON s.user_id = c.user_id\nGROUP BY s.user_id\nORDER BY s.user_id ASC",
+    "postgresSql": "SELECT s.user_id,\n  ROUND(COALESCE(1.0 * COUNT(*) FILTER (WHERE c.action = 'confirmed') / NULLIF(COUNT(c.user_id), 0), 0), 2) AS confirmation_rate\nFROM signups s\nLEFT JOIN confirmations c ON s.user_id = c.user_id\nGROUP BY s.user_id\nORDER BY s.user_id ASC",
+    "explanationMd": "Multiplying by `1.0` prevents PostgreSQL integer division truncation, `NULLIF(COUNT(c.user_id), 0)` prevents division-by-zero errors on users with no confirmations, and `COALESCE(..., 0)` converts `NULL` to `0.00`.",
+    "buggyQueries": [
+      {
+        "label": "PG Integer division without 1.0 cast",
+        "dialect": "postgres",
+        "sql": "SELECT s.user_id, ROUND(COALESCE(SUM(CASE WHEN c.action = 'confirmed' THEN 1 ELSE 0 END) / NULLIF(COUNT(c.user_id), 0), 0)::numeric, 2) AS confirmation_rate FROM signups s LEFT JOIN confirmations c ON s.user_id = c.user_id GROUP BY s.user_id ORDER BY s.user_id",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_hidden_all_timeout", "tc_public_basic"]
+      },
+      {
+        "label": "No NULLIF guard causes division by zero or NULL output",
+        "dialect": "both",
+        "sql": "SELECT s.user_id, ROUND(1.0 * SUM(CASE WHEN c.action = 'confirmed' THEN 1 ELSE 0 END) / COUNT(c.user_id), 2) AS confirmation_rate FROM signups s LEFT JOIN confirmations c ON s.user_id = c.user_id GROUP BY s.user_id ORDER BY s.user_id",
+        "trapTag": "division_by_zero",
+        "mustFailTestIds": ["tc_hidden_zero_requests"]
+      }
+    ]
+  }
+}

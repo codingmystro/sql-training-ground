@@ -1,0 +1,384 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import cors from "@fastify/cors";
+import { ulid } from "ulid";
+import {
+  DialectSchema,
+  GradeRequestSchema,
+  SKILLS,
+  TRAPS,
+  type HistoryEvent,
+  type ProblemDefinition,
+  type PublicProblemDetail,
+  type SubmissionEvaluatedEvent,
+} from "@stg/shared";
+import { z } from "zod";
+import type { AppConfig } from "./config.js";
+import { MysqlSandboxRunner } from "./grading/mysql-runner.js";
+import { PostgresSandboxRunner } from "./grading/pg-runner.js";
+import { GradingService } from "./grading/service.js";
+import { DataDirStore } from "./storage/data-dir.js";
+import { recomputeUserState, type RecomputedUserState } from "./adaptive/recompute.js";
+
+const DraftBodySchema = z.object({
+  sql: z.string(),
+});
+
+const HintEventBodySchema = z.object({
+  problemId: z.string().min(1),
+  dialect: DialectSchema,
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+});
+
+export interface ServerContext {
+  app: FastifyInstance;
+  close: () => Promise<void>;
+}
+
+export async function buildServer(config: AppConfig): Promise<ServerContext> {
+  const app = Fastify({ logger: { level: "info" } });
+  await app.register(cors, { origin: true });
+
+  const store = new DataDirStore(config);
+  const mysqlRunner = new MysqlSandboxRunner(config);
+  const pgRunner = new PostgresSandboxRunner(config);
+  const gradingService = new GradingService(mysqlRunner, pgRunner);
+
+  let problems: ProblemDefinition[] = [];
+  let problemsById = new Map<string, ProblemDefinition>();
+  let problemsBySlug = new Map<string, ProblemDefinition>();
+  let events: HistoryEvent[] = [];
+  let userState: RecomputedUserState = recomputeUserState([], []);
+
+  async function reloadState(): Promise<{ problemCount: number; eventCount: number }> {
+    await store.ensureDirs();
+    problems = await store.loadAllProblems();
+    problemsById = new Map(problems.map((p) => [p.id, p]));
+    problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
+    events = await store.loadAllHistoryEvents();
+    userState = recomputeUserState(problems, events);
+    return { problemCount: problems.length, eventCount: events.length };
+  }
+
+  await reloadState();
+
+  // Best-effort sweep orphaned ephemeral DBs/schemas on startup
+  void Promise.all([mysqlRunner.sweepOrphans(), pgRunner.sweepOrphans()]).catch(() => undefined);
+
+  // GET /api/health
+  app.get("/api/health", async () => {
+    const [mysqlHealth, pgHealth] = await Promise.all([
+      mysqlRunner.checkHealth(),
+      pgRunner.checkHealth(),
+    ]);
+    return {
+      ok: mysqlHealth.ok && pgHealth.ok,
+      machineId: config.machineId,
+      dataDir: config.dataDir,
+      problemCount: problems.length,
+      eventCount: events.length,
+      engines: {
+        mysql: mysqlHealth,
+        postgres: pgHealth,
+      },
+      ai: config.ai,
+    };
+  });
+
+  // GET /api/taxonomy
+  app.get("/api/taxonomy", async () => ({
+    skills: SKILLS,
+    traps: TRAPS,
+  }));
+
+  // GET /api/problems
+  app.get("/api/problems", async (req) => {
+    const query = req.query as Record<string, string | undefined>;
+    const trackFilter = query.track;
+    const difficultyFilter = query.difficulty;
+    const skillFilter = query.skill;
+    const trapFilter = query.trap;
+    const statusFilter = query.status; // solved | unsolved | partial
+    const search = query.q?.trim().toLowerCase();
+
+    const items = problems
+      .map((p) => {
+        const prog = userState.problemProgress[p.id];
+        return {
+          id: p.id,
+          slug: p.slug,
+          source: p.source,
+          title: p.title,
+          difficulty: p.difficulty,
+          estimatedMinutes: p.estimatedMinutes,
+          track: p.track,
+          primarySkill: p.primarySkill,
+          secondarySkills: p.secondarySkills,
+          traps: p.traps,
+          publicTestCount: p.testCases.filter((tc) => tc.visibility === "public").length,
+          hiddenTestCount: p.testCases.filter((tc) => tc.visibility === "hidden").length,
+          status: {
+            mysqlSolved: prog?.mysqlSolved ?? false,
+            postgresSolved: prog?.postgresSolved ?? false,
+            attempts: prog?.attempts ?? 0,
+            lastAttemptAt: prog?.lastAttemptAt,
+          },
+        };
+      })
+      .filter((item) => {
+        if (trackFilter && item.track !== trackFilter) return false;
+        if (difficultyFilter && item.difficulty !== difficultyFilter) return false;
+        if (
+          skillFilter &&
+          item.primarySkill !== skillFilter &&
+          !item.secondarySkills.includes(skillFilter as never)
+        ) {
+          return false;
+        }
+        if (trapFilter && !item.traps.includes(trapFilter as never)) return false;
+        if (statusFilter === "solved" && !(item.status.mysqlSolved || item.status.postgresSolved)) {
+          return false;
+        }
+        if (statusFilter === "solved_both" && !(item.status.mysqlSolved && item.status.postgresSolved)) {
+          return false;
+        }
+        if (statusFilter === "unsolved" && (item.status.mysqlSolved || item.status.postgresSolved)) {
+          return false;
+        }
+        if (search) {
+          const hay = `${item.title} ${item.slug} ${item.primarySkill} ${item.traps.join(" ")}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+    return { items, total: items.length };
+  });
+
+  // GET /api/problems/:slug
+  app.get("/api/problems/:slug", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const problem = problemsBySlug.get(slug) ?? problemsById.get(slug);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${slug}" not found.` });
+    }
+
+    const prog = userState.problemProgress[problem.id];
+    const detail: PublicProblemDetail = {
+      id: problem.id,
+      slug: problem.slug,
+      source: problem.source,
+      title: problem.title,
+      difficulty: problem.difficulty,
+      estimatedMinutes: problem.estimatedMinutes,
+      primarySkill: problem.primarySkill,
+      secondarySkills: problem.secondarySkills,
+      traps: problem.traps,
+      track: problem.track,
+      statementMd: problem.statementMd,
+      constraintsMd: problem.constraintsMd,
+      dialectNotes: problem.dialectNotes,
+      hints: problem.hints,
+      schemaMetadata: problem.schemaMetadata,
+      ddl: problem.ddl,
+      gradingRules: problem.gradingRules,
+      publicTestCases: problem.testCases
+        .filter((tc) => tc.visibility === "public")
+        .map((tc) => ({
+          id: tc.id,
+          name: tc.name,
+          description: tc.description,
+          trapsTested: tc.trapsTested,
+          seedMysql: tc.seedMysql,
+          seedPostgres: tc.seedPostgres,
+        })),
+      hiddenTestCount: problem.testCases.filter((tc) => tc.visibility === "hidden").length,
+      status: {
+        mysqlSolved: prog?.mysqlSolved ?? false,
+        postgresSolved: prog?.postgresSolved ?? false,
+        attempts: prog?.attempts ?? 0,
+        lastAttemptAt: prog?.lastAttemptAt,
+      },
+    };
+
+    return {
+      problem: detail,
+      submissions: prog?.submissions ?? [],
+    };
+  });
+
+  // GET /api/problems/:slug/solution
+  app.get("/api/problems/:slug/solution", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const problem = problemsBySlug.get(slug) ?? problemsById.get(slug);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${slug}" not found.` });
+    }
+    return {
+      mysqlSql: problem.reference.mysqlSql,
+      postgresSql: problem.reference.postgresSql,
+      explanationMd: problem.reference.explanationMd,
+    };
+  });
+
+  // POST /api/grade/run
+  app.post("/api/grade/run", async (req, reply) => {
+    const parsed = GradeRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+
+    const result = await gradingService.grade({
+      problem,
+      dialect: parsed.data.dialect,
+      sql: parsed.data.sql,
+      mode: "run",
+    });
+    return result;
+  });
+
+  // POST /api/grade/submit
+  app.post("/api/grade/submit", async (req, reply) => {
+    const parsed = GradeRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+
+    const result = await gradingService.grade({
+      problem,
+      dialect: parsed.data.dialect,
+      sql: parsed.data.sql,
+      mode: "submit",
+    });
+
+    const eventId = ulid();
+    const submissionEvent: SubmissionEvaluatedEvent = {
+      eventId,
+      type: "submission_evaluated",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      sessionId: parsed.data.sessionId,
+      problemId: problem.id,
+      dialect: parsed.data.dialect,
+      sql: parsed.data.sql,
+      verdict: result.verdict,
+      passedTests: result.passedTests,
+      totalTests: result.totalTests,
+      failedTestIds: result.testResults
+        .filter((t) => t.verdict !== "AC")
+        .map((t) => t.testCaseId),
+      triggeredTraps: result.triggeredTraps,
+      execTimeMs: result.totalExecTimeMs,
+      hintsUsedMaxTier: parsed.data.hintsUsedMaxTier ?? 0,
+      durationSec: parsed.data.durationSec ?? 0,
+    };
+
+    await store.appendEvent(submissionEvent);
+    events.push(submissionEvent);
+    userState = recomputeUserState(problems, events);
+
+    return {
+      ...result,
+      eventId,
+    };
+  });
+
+  // POST /api/events/hint
+  app.post("/api/events/hint", async (req, reply) => {
+    const parsed = HintEventBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid hint event", issues: parsed.error.issues });
+    }
+    const event: HistoryEvent = {
+      eventId: ulid(),
+      type: "hint_used",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      problemId: parsed.data.problemId,
+      dialect: parsed.data.dialect,
+      tier: parsed.data.tier,
+    };
+    await store.appendEvent(event);
+    events.push(event);
+    return { ok: true, eventId: event.eventId };
+  });
+
+  // GET /api/dashboard
+  app.get("/api/dashboard", async () => {
+    // Pick a recommended next problem (unsolved first, else weakest skill)
+    const nextProblem =
+      problems.find((p) => {
+        const prog = userState.problemProgress[p.id];
+        return !(prog?.mysqlSolved || prog?.postgresSolved);
+      }) ??
+      problems.find((p) => {
+        const prog = userState.problemProgress[p.id];
+        return !(prog?.mysqlSolved && prog?.postgresSolved);
+      }) ??
+      problems[0];
+
+    return {
+      kpis: userState.kpis,
+      skillMastery: userState.skillMastery,
+      trapStats: userState.trapStats,
+      recentSubmissions: userState.recentSubmissions,
+      recommendedProblem: nextProblem
+        ? {
+            id: nextProblem.id,
+            slug: nextProblem.slug,
+            title: nextProblem.title,
+            difficulty: nextProblem.difficulty,
+            primarySkill: nextProblem.primarySkill,
+            track: nextProblem.track,
+          }
+        : null,
+    };
+  });
+
+  // GET /api/drafts/:problemId/:dialect
+  app.get("/api/drafts/:problemId/:dialect", async (req, reply) => {
+    const { problemId, dialect } = req.params as { problemId: string; dialect: string };
+    const parsedDialect = DialectSchema.safeParse(dialect);
+    if (!parsedDialect.success) {
+      return reply.code(400).send({ error: "Invalid dialect" });
+    }
+    const sql = await store.readDraft(problemId, parsedDialect.data);
+    return { sql };
+  });
+
+  // PUT /api/drafts/:problemId/:dialect
+  app.put("/api/drafts/:problemId/:dialect", async (req, reply) => {
+    const { problemId, dialect } = req.params as { problemId: string; dialect: string };
+    const parsedDialect = DialectSchema.safeParse(dialect);
+    const parsedBody = DraftBodySchema.safeParse(req.body);
+    if (!parsedDialect.success || !parsedBody.success) {
+      return reply.code(400).send({ error: "Invalid draft payload" });
+    }
+    await store.saveDraft(problemId, parsedDialect.data, parsedBody.data.sql);
+    return { ok: true };
+  });
+
+  // POST /api/sync/reload
+  app.post("/api/sync/reload", async () => {
+    gradingService.clearCache();
+    const summary = await reloadState();
+    return { ok: true, ...summary };
+  });
+
+  return {
+    app,
+    close: async () => {
+      await app.close();
+      await Promise.all([mysqlRunner.close(), pgRunner.close()]);
+    },
+  };
+}

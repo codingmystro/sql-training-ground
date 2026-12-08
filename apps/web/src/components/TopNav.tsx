@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Database, LayoutDashboard, ListChecks, Moon, RefreshCw, Sun } from "lucide-react";
+import { api } from "@/lib/api";
+import type { HealthResponse } from "@/lib/types";
+import { useTheme } from "./ThemeProvider";
+
+export function TopNav() {
+  const pathname = usePathname();
+  const { theme, toggleTheme } = useTheme();
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [reloading, setReloading] = useState(false);
+
+  const loadHealth = async () => {
+    try {
+      const h = await api.getHealth();
+      setHealth(h);
+    } catch {
+      setHealth(null);
+    }
+  };
+
+  useEffect(() => {
+    void loadHealth();
+    const id = setInterval(() => void loadHealth(), 20000);
+    return () => clearInterval(id);
+  }, []);
+
+  const handleSyncReload = async () => {
+    setReloading(true);
+    try {
+      await api.reloadSync();
+      await loadHealth();
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const navLinkClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+      active
+        ? "bg-slate-200/80 text-slate-900 dark:bg-slate-800 dark:text-white"
+        : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
+    }`;
+
+  return (
+    <header className="sticky top-0 z-30 h-13 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4">
+      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-4">
+        {/* Left: Brand & Navigation */}
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-[var(--text-primary)]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Database className="h-4 w-4" />
+            </span>
+            <span className="text-sm sm:text-base">SQL Training Ground</span>
+          </Link>
+
+          <nav className="flex items-center gap-1">
+            <Link href="/" className={navLinkClass(pathname === "/")}>
+              <LayoutDashboard className="h-4 w-4" />
+              <span>Dashboard</span>
+            </Link>
+            <Link href="/problems" className={navLinkClass(pathname.startsWith("/problems"))}>
+              <ListChecks className="h-4 w-4" />
+              <span>Problems</span>
+            </Link>
+          </nav>
+        </div>
+
+        {/* Right: Live DB Engine Status + Sync Reload + Dark/Light Toggle */}
+        <div className="flex items-center gap-2.5">
+          <div className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs md:flex">
+            <EngineDot label="MySQL 8" ok={health?.engines.mysql.ok} detail={health?.engines.mysql.version} />
+            <span className="h-3 w-px bg-[var(--border-subtle)]" />
+            <EngineDot label="PG 16" ok={health?.engines.postgres.ok} detail={health?.engines.postgres.version} />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSyncReload}
+            title={
+              health
+                ? `Reload synced DATA_DIR (${health.dataDir}) — Machine: ${health.machineId}`
+                : "Reload DATA_DIR sync"
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reloading ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Sync</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+          >
+            {theme === "dark" ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-indigo-500" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function EngineDot({ label, ok, detail }: { label: string; ok?: boolean; detail?: string }) {
+  const color =
+    ok === undefined
+      ? "bg-slate-400"
+      : ok
+        ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]"
+        : "bg-rose-500";
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]" title={detail || label}>
+      <span className={`h-2 w-2 rounded-full ${color}`} />
+      <span className="font-medium">{label}</span>
+    </span>
+  );
+}

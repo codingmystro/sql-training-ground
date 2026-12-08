@@ -1,0 +1,121 @@
+{
+  "id": "cur_007_top_three_salaries_per_dept",
+  "slug": "department-top-three-unique-salaries",
+  "version": 1,
+  "source": "curated",
+  "title": "Department Top Three Unique Salaries",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "top_n_per_group",
+  "secondarySkills": ["cte_multi_step"],
+  "traps": ["tie_breaking", "single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A **high earner** in a department is an employee whose salary is in the **top three unique salaries** for that department.\n\nReturn `department_name`, `employee_name`, and `salary` for all high earners.\n\nOrder the result by `department_name ASC, salary DESC, employee_name ASC`.",
+  "constraintsMd": "- If two employees tie for the 1st highest salary, both are rank 1, and the next lower salary is rank **2** (not 3!).\n- A department may have fewer than 3 unique salaries — include all of its employees.\n- Departments with no employees should not appear.",
+  "dialectNotes": {
+    "mysql": "MySQL 8 supports `DENSE_RANK() OVER (PARTITION BY department_id ORDER BY salary DESC)`. Filter `rnk <= 3` in an outer query/CTE.",
+    "postgres": "Identical window function syntax in PostgreSQL 16.",
+    "keyDifferences": [
+      "Neither MySQL 8 nor PostgreSQL 16 supports `QUALIFY` (unlike BigQuery/Snowflake/DuckDB), so wrap the window function in a CTE or subquery."
+    ]
+  },
+  "hints": [
+    "Compare `ROW_NUMBER()`, `RANK()`, and `DENSE_RANK()` on `[90000, 90000, 85000, 70000]`: which one assigns `70000` rank 3?",
+    "Compute `DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dr` in a CTE, join `departments`, and filter `WHERE dr <= 3`.",
+    "WITH ranked AS (\n  SELECT d.department_name, e.employee_name, e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dr\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE dr <= 3\nORDER BY department_name, salary DESC, employee_name;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "departments",
+        "columns": [
+          { "name": "department_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "department_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "employees",
+        "columns": [
+          { "name": "employee_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "employee_name", "type": "VARCHAR(50)", "nullable": false },
+          { "name": "salary", "type": "INT", "nullable": false },
+          { "name": "department_id", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE departments (department_id INT PRIMARY KEY, department_name VARCHAR(50) NOT NULL);\nCREATE TABLE employees (employee_id INT PRIMARY KEY, employee_name VARCHAR(50) NOT NULL, salary INT NOT NULL, department_id INT NOT NULL);",
+    "postgres": "CREATE TABLE departments (department_id INT PRIMARY KEY, department_name VARCHAR(50) NOT NULL);\nCREATE TABLE employees (employee_id INT PRIMARY KEY, employee_name VARCHAR(50) NOT NULL, salary INT NOT NULL, department_id INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Distinct Salaries Across Two Departments",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO departments VALUES (1, 'IT'), (2, 'Sales');\nINSERT INTO employees VALUES (1, 'Joe', 85000, 1), (2, 'Henry', 80000, 2), (3, 'Sam', 60000, 2), (4, 'Max', 90000, 1), (5, 'Janet', 69000, 1), (6, 'Will', 70000, 1);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'IT'), (2, 'Sales');\nINSERT INTO employees VALUES (1, 'Joe', 85000, 1), (2, 'Henry', 80000, 2), (3, 'Sam', 60000, 2), (4, 'Max', 90000, 1), (5, 'Janet', 69000, 1), (6, 'Will', 70000, 1);"
+    },
+    {
+      "id": "tc_public_ties",
+      "name": "Ties at 1st and 2nd Salary",
+      "visibility": "public",
+      "trapsTested": ["tie_breaking"],
+      "seedMysql": "INSERT INTO departments VALUES (1, 'IT');\nINSERT INTO employees VALUES (1, 'Joe', 85000, 1), (2, 'Randy', 85000, 1), (3, 'Max', 90000, 1), (4, 'Will', 70000, 1), (5, 'Janet', 69000, 1);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'IT');\nINSERT INTO employees VALUES (1, 'Joe', 85000, 1), (2, 'Randy', 85000, 1), (3, 'Max', 90000, 1), (4, 'Will', 70000, 1), (5, 'Janet', 69000, 1);"
+    },
+    {
+      "id": "tc_hidden_heavy_ties",
+      "name": "Hidden: Triple Tie at 1st Place (RANK vs DENSE_RANK)",
+      "visibility": "hidden",
+      "trapsTested": ["tie_breaking"],
+      "description": "3 employees tie at 100k, next is 90k (DENSE_RANK=2, RANK=4!).",
+      "seedMysql": "INSERT INTO departments VALUES (1, 'Eng');\nINSERT INTO employees VALUES (1, 'A', 100, 1), (2, 'B', 100, 1), (3, 'C', 100, 1), (4, 'D', 90, 1), (5, 'E', 80, 1), (6, 'F', 70, 1);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'Eng');\nINSERT INTO employees VALUES (1, 'A', 100, 1), (2, 'B', 100, 1), (3, 'C', 100, 1), (4, 'D', 90, 1), (5, 'E', 80, 1), (6, 'F', 70, 1);"
+    },
+    {
+      "id": "tc_hidden_all_same",
+      "name": "Hidden: All Employees Have Identical Salary",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "seedMysql": "INSERT INTO departments VALUES (1, 'Ops'), (2, 'EmptyDept');\nINSERT INTO employees VALUES (1, 'Zoe', 50, 1), (2, 'Amy', 50, 1), (3, 'Ben', 50, 1), (4, 'Cal', 50, 1);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'Ops'), (2, 'EmptyDept');\nINSERT INTO employees VALUES (1, 'Zoe', 50, 1), (2, 'Amy', 50, 1), (3, 'Ben', 50, 1), (4, 'Cal', 50, 1);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Employees Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "INSERT INTO departments VALUES (1, 'IT');",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'IT');"
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH ranked AS (\n  SELECT\n    d.department_name,\n    e.employee_name,\n    e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS rnk\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE rnk <= 3\nORDER BY department_name ASC, salary DESC, employee_name ASC",
+    "postgresSql": "WITH ranked AS (\n  SELECT\n    d.department_name,\n    e.employee_name,\n    e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS rnk\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE rnk <= 3\nORDER BY department_name ASC, salary DESC, employee_name ASC",
+    "explanationMd": "`DENSE_RANK()` assigns consecutive ranks without gaps across ties, matching the exact definition of \"top three unique salaries\".",
+    "buggyQueries": [
+      {
+        "label": "Uses RANK() instead of DENSE_RANK()",
+        "dialect": "both",
+        "sql": "WITH ranked AS (SELECT d.department_name, e.employee_name, e.salary, RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS rnk FROM employees e JOIN departments d ON d.department_id = e.department_id) SELECT department_name, employee_name, salary FROM ranked WHERE rnk <= 3 ORDER BY department_name, salary DESC, employee_name",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_heavy_ties"]
+      },
+      {
+        "label": "Uses ROW_NUMBER() instead of DENSE_RANK()",
+        "dialect": "both",
+        "sql": "WITH ranked AS (SELECT d.department_name, e.employee_name, e.salary, ROW_NUMBER() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC, e.employee_name ASC) AS rnk FROM employees e JOIN departments d ON d.department_id = e.department_id) SELECT department_name, employee_name, salary FROM ranked WHERE rnk <= 3 ORDER BY department_name, salary DESC, employee_name",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_heavy_ties", "tc_hidden_all_same"]
+      }
+    ]
+  }
+}

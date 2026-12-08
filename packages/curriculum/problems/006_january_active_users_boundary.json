@@ -1,0 +1,114 @@
+{
+  "id": "cur_006_january_active_users_boundary",
+  "slug": "january-daily-active-users-boundaries",
+  "version": 1,
+  "source": "curated",
+  "title": "January Daily Active Users (Timestamp Boundaries)",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "primarySkill": "date_range_boundaries",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["date_boundary", "duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Compute the number of **distinct active users** per calendar date during **January 2025** (from `2025-01-01 00:00:00` through `2025-01-31 23:59:59`, inclusive).\n\nOnly include days that had at least 1 event.\n\nReturn `activity_date` (as `YYYY-MM-DD`) and `active_users`, ordered by `activity_date ASC`.",
+  "constraintsMd": "- `event_time` is a full timestamp (`DATETIME` in MySQL / `TIMESTAMP` in PostgreSQL).\n- A user can emit multiple events on the same day — count each user only **once per day**.\n- Watch out for `BETWEEN '2025-01-01' AND '2025-01-31'` — `'2025-01-31'` is coerced to `'2025-01-31 00:00:00'`, silently dropping almost all events on Jan 31!",
+  "dialectNotes": {
+    "mysql": "Use `DATE(event_time)` to extract the date and `event_time >= '2025-01-01' AND event_time < '2025-02-01'` (sargable and immune to timestamp truncation).",
+    "postgres": "Use `CAST(event_time AS DATE)` (or `event_time::date`) with `event_time >= TIMESTAMP '2025-01-01 00:00:00' AND event_time < TIMESTAMP '2025-02-01 00:00:00'`.",
+    "keyDifferences": [
+      "MySQL uses `DATE(col)`, whereas PostgreSQL uses `col::date` or standard SQL `CAST(col AS DATE)` (which works in BOTH engines!).",
+      "Both engines coerce date-only strings like `'2025-01-31'` to midnight `00:00:00`, breaking `BETWEEN '2025-01-01' AND '2025-01-31'` for timestamps."
+    ]
+  },
+  "hints": [
+    "Why does `WHERE event_time BETWEEN '2025-01-01' AND '2025-01-31'` drop an event at `'2025-01-31 14:22:00'`?",
+    "Use a half-open range: `event_time >= '2025-01-01' AND event_time < '2025-02-01'`, group by `CAST(event_time AS DATE)`, and use `COUNT(DISTINCT user_id)`.",
+    "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(DISTINCT user_id) AS active_users\nFROM user_events\nWHERE event_time >= '2025-01-01' AND event_time < '2025-02-01'\nGROUP BY CAST(event_time AS DATE)\nORDER BY activity_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "user_events",
+        "columns": [
+          { "name": "event_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "user_id", "type": "INT", "nullable": false },
+          { "name": "event_time", "type": "TIMESTAMP", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE user_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, event_time DATETIME NOT NULL);",
+    "postgres": "CREATE TABLE user_events (event_id INT PRIMARY KEY, user_id INT NOT NULL, event_time TIMESTAMP NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Mid-January Events",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO user_events VALUES (1, 10, '2025-01-05 08:00:00'), (2, 10, '2025-01-05 09:30:00'), (3, 20, '2025-01-05 12:00:00'), (4, 10, '2025-01-06 18:15:00');",
+      "seedPostgres": "INSERT INTO user_events VALUES (1, 10, '2025-01-05 08:00:00'), (2, 10, '2025-01-05 09:30:00'), (3, 20, '2025-01-05 12:00:00'), (4, 10, '2025-01-06 18:15:00');"
+    },
+    {
+      "id": "tc_public_out_of_month",
+      "name": "Excludes Dec 2024 and Feb 2025",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "seedMysql": "INSERT INTO user_events VALUES (1, 1, '2024-12-31 23:59:59'), (2, 2, '2025-01-01 00:00:00'), (3, 3, '2025-02-01 00:00:00');",
+      "seedPostgres": "INSERT INTO user_events VALUES (1, 1, '2024-12-31 23:59:59'), (2, 2, '2025-01-01 00:00:00'), (3, 3, '2025-02-01 00:00:00');"
+    },
+    {
+      "id": "tc_hidden_jan31_afternoon",
+      "name": "Hidden: Jan 31 Afternoon & 23:59:59 Boundary",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "Tests BETWEEN '2025-01-01' AND '2025-01-31' bug which drops events after midnight on Jan 31.",
+      "seedMysql": "INSERT INTO user_events VALUES (1, 1, '2025-01-31 00:00:00'), (2, 2, '2025-01-31 15:45:00'), (3, 3, '2025-01-31 23:59:59'), (4, 4, '2025-02-01 00:00:00');",
+      "seedPostgres": "INSERT INTO user_events VALUES (1, 1, '2025-01-31 00:00:00'), (2, 2, '2025-01-31 15:45:00'), (3, 3, '2025-01-31 23:59:59'), (4, 4, '2025-02-01 00:00:00');"
+    },
+    {
+      "id": "tc_hidden_heavy_duplicates",
+      "name": "Hidden: Same User Multiple Events Same Day",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO user_events VALUES (1, 99, '2025-01-15 01:00:00'), (2, 99, '2025-01-15 02:00:00'), (3, 99, '2025-01-15 23:00:00');",
+      "seedPostgres": "INSERT INTO user_events VALUES (1, 99, '2025-01-15 01:00:00'), (2, 99, '2025-01-15 02:00:00'), (3, 99, '2025-01-15 23:00:00');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: No January Events",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "INSERT INTO user_events VALUES (1, 1, '2024-12-31 23:59:59');",
+      "seedPostgres": "INSERT INTO user_events VALUES (1, 1, '2024-12-31 23:59:59');"
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(DISTINCT user_id) AS active_users\nFROM user_events\nWHERE event_time >= '2025-01-01 00:00:00'\n  AND event_time < '2025-02-01 00:00:00'\nGROUP BY CAST(event_time AS DATE)\nORDER BY activity_date ASC",
+    "postgresSql": "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(DISTINCT user_id) AS active_users\nFROM user_events\nWHERE event_time >= TIMESTAMP '2025-01-01 00:00:00'\n  AND event_time < TIMESTAMP '2025-02-01 00:00:00'\nGROUP BY CAST(event_time AS DATE)\nORDER BY activity_date ASC",
+    "explanationMd": "Always use half-open intervals (`>= '2025-01-01' AND < '2025-02-01'`) for timestamp columns so late-day events on Jan 31 are included while staying index-friendly (sargable).",
+    "buggyQueries": [
+      {
+        "label": "Uses BETWEEN '2025-01-01' AND '2025-01-31' dropping Jan 31 after midnight",
+        "dialect": "both",
+        "sql": "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(DISTINCT user_id) AS active_users FROM user_events WHERE event_time BETWEEN '2025-01-01' AND '2025-01-31' GROUP BY CAST(event_time AS DATE) ORDER BY activity_date",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_jan31_afternoon"]
+      },
+      {
+        "label": "Uses COUNT(user_id) instead of COUNT(DISTINCT user_id)",
+        "dialect": "both",
+        "sql": "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(user_id) AS active_users FROM user_events WHERE event_time >= '2025-01-01' AND event_time < '2025-02-01' GROUP BY CAST(event_time AS DATE) ORDER BY activity_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_heavy_duplicates"]
+      }
+    ]
+  }
+}

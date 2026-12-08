@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { HistoryEvent, ProblemDefinition } from "@stg/shared";
+import { recomputeUserState } from "./recompute.js";
+
+const mockProblem: ProblemDefinition = {
+  id: "cur_001",
+  slug: "test-problem",
+  version: 1,
+  source: "curated",
+  title: "Test Problem",
+  difficulty: "easy",
+  estimatedMinutes: 10,
+  primarySkill: "anti_join_missing_records",
+  secondarySkills: ["null_three_valued_logic"],
+  traps: ["null_not_in", "empty_table"],
+  track: "sql50_core",
+  statementMd: "Find customers without orders.",
+  dialectNotes: { mysql: "MySQL note", postgres: "PG note", keyDifferences: [] },
+  hints: ["h1", "h2", "h3"],
+  schemaMetadata: {
+    tables: [{ name: "users", columns: [{ name: "id", type: "INT", nullable: false }] }],
+  },
+  ddl: { mysql: "CREATE TABLE users (id INT);", postgres: "CREATE TABLE users (id INT);" },
+  testCases: [
+    { id: "t1", name: "Public", visibility: "public", trapsTested: [], seedMysql: "", seedPostgres: "" },
+    { id: "t2", name: "Hidden", visibility: "hidden", trapsTested: ["null_not_in"], seedMysql: "", seedPostgres: "" },
+  ],
+  gradingRules: { orderSensitive: false, columnNameSensitive: true, floatTolerance: 1e-5, allowDml: false },
+  reference: {
+    mysqlSql: "SELECT id FROM users",
+    postgresSql: "SELECT id FROM users",
+    explanationMd: "Select ids",
+    buggyQueries: [],
+  },
+};
+
+describe("recomputeUserState", () => {
+  it("tracks dual-dialect solves, trap hits, streak, and skill mastery from JSONL events", () => {
+    const events: HistoryEvent[] = [
+      {
+        eventId: "01A",
+        type: "submission_evaluated",
+        ts: "2026-12-07T10:00:00.000Z",
+        machineId: "macbook",
+        problemId: "cur_001",
+        dialect: "mysql",
+        sql: "SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM orders)",
+        verdict: "WA",
+        passedTests: 1,
+        totalTests: 2,
+        failedTestIds: ["t2"],
+        triggeredTraps: ["null_not_in"],
+        execTimeMs: 12,
+        hintsUsedMaxTier: 0,
+        durationSec: 120,
+      },
+      {
+        eventId: "01B",
+        type: "submission_evaluated",
+        ts: "2026-12-07T10:05:00.000Z",
+        machineId: "win-pc",
+        problemId: "cur_001",
+        dialect: "mysql",
+        sql: "SELECT id FROM users",
+        verdict: "AC",
+        passedTests: 2,
+        totalTests: 2,
+        failedTestIds: [],
+        triggeredTraps: [],
+        execTimeMs: 10,
+        hintsUsedMaxTier: 0,
+        durationSec: 180,
+      },
+      {
+        eventId: "01C",
+        type: "submission_evaluated",
+        ts: "2026-12-08T09:00:00.000Z",
+        machineId: "macbook",
+        problemId: "cur_001",
+        dialect: "postgres",
+        sql: "SELECT id FROM users",
+        verdict: "AC",
+        passedTests: 2,
+        totalTests: 2,
+        failedTestIds: [],
+        triggeredTraps: [],
+        execTimeMs: 8,
+        hintsUsedMaxTier: 0,
+        durationSec: 60,
+      },
+    ];
+
+    const state = recomputeUserState([mockProblem], events, new Date("2026-12-08T12:00:00.000Z"));
+    expect(state.kpis.solvedMysqlCount).toBe(1);
+    expect(state.kpis.solvedPostgresCount).toBe(1);
+    expect(state.kpis.solvedBothCount).toBe(1);
+    expect(state.kpis.streakDays).toBe(2);
+
+    const nullTrap = state.trapStats.find((t) => t.trapId === "null_not_in");
+    expect(nullTrap?.hits).toBe(1);
+    expect(nullTrap?.exposures).toBe(3);
+
+    const skill = state.skillMastery.find((s) => s.skillId === "anti_join_missing_records");
+    expect(skill?.masteryScore).toBeGreaterThan(50);
+  });
+});

@@ -1,0 +1,113 @@
+{
+  "id": "cur_010_rolling_seven_day_revenue",
+  "slug": "rolling-7-day-revenue-window-frames",
+  "version": 1,
+  "source": "curated",
+  "title": "Rolling 7-Day Revenue (ROWS vs RANGE Frame)",
+  "difficulty": "hard",
+  "estimatedMinutes": 20,
+  "primarySkill": "window_frames_rows_range",
+  "secondarySkills": ["running_totals_basic", "cte_multi_step"],
+  "traps": ["window_frame_default", "date_boundary", "duplicate_rows", "empty_table"],
+  "track": "advanced",
+  "statementMd": "For every calendar date present in `daily_orders`, compute the **rolling 7-calendar-day total revenue** (the current date plus the preceding **6 calendar days**, i.e., `[order_date - 6 days, order_date]`).\n\n**Important:**\n- Multiple orders can occur on the **same `order_date`** — aggregate daily revenue first.\n- There may be **gaps in calendar dates** (days with zero orders). You must sum over the **7 calendar days**, NOT the previous 7 rows!\n\nReturn `order_date`, `daily_revenue`, and `rolling_7d_revenue` (both rounded to 2 decimal places), ordered by `order_date ASC`.",
+  "constraintsMd": "- Using `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` will **fail** whenever dates have gaps!\n- Use `RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW` on aggregated daily dates.",
+  "dialectNotes": {
+    "mysql": "MySQL 8 supports `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW)` directly on `DATE` columns.",
+    "postgres": "PostgreSQL 16 supports `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW)` directly on `DATE` columns.",
+    "keyDifferences": [
+      "Interval syntax differs slightly: MySQL uses `INTERVAL 6 DAY` (unquoted), whereas PostgreSQL uses `INTERVAL '6 days'` (quoted)."
+    ]
+  },
+  "hints": [
+    "Why does `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` give the wrong answer when orders exist on Jan 1 and Jan 20 (with nothing in between)?",
+    "First aggregate `daily_orders` by `order_date` in a CTE, then apply `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW)`.",
+    "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT order_date, ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "daily_orders",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "order_date", "type": "DATE", "nullable": false },
+          { "name": "amount", "type": "DECIMAL(10,2)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE daily_orders (order_id INT PRIMARY KEY, order_date DATE NOT NULL, amount DECIMAL(10,2) NOT NULL);",
+    "postgres": "CREATE TABLE daily_orders (order_id INT PRIMARY KEY, order_date DATE NOT NULL, amount NUMERIC(10,2) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_consecutive",
+      "name": "Consecutive Days",
+      "visibility": "public",
+      "trapsTested": [],
+      "seedMysql": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 100.00), (2, '2025-01-02', 50.00), (3, '2025-01-03', 75.00);",
+      "seedPostgres": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 100.00), (2, '2025-01-02', 50.00), (3, '2025-01-03', 75.00);"
+    },
+    {
+      "id": "tc_public_same_day",
+      "name": "Multiple Orders Same Day",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "seedMysql": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 40.00), (2, '2025-01-01', 60.00), (3, '2025-01-02', 25.00);",
+      "seedPostgres": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 40.00), (2, '2025-01-01', 60.00), (3, '2025-01-02', 25.00);"
+    },
+    {
+      "id": "tc_hidden_date_gaps",
+      "name": "Hidden: Large Calendar Gaps (ROWS vs RANGE Trap)",
+      "visibility": "hidden",
+      "trapsTested": ["window_frame_default", "date_boundary"],
+      "description": "Orders on Jan 1, Jan 7 (inclusive 6 days back -> includes Jan 1), Jan 8 (7 days after Jan 1 -> excludes Jan 1!), and Jan 25 (excludes all prior).",
+      "seedMysql": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 100.00), (2, '2025-01-07', 200.00), (3, '2025-01-08', 50.00), (4, '2025-01-25', 300.00);",
+      "seedPostgres": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 100.00), (2, '2025-01-07', 200.00), (3, '2025-01-08', 50.00), (4, '2025-01-25', 300.00);"
+    },
+    {
+      "id": "tc_hidden_default_unbounded",
+      "name": "Hidden: Running Total Instead of 7-Day Window",
+      "visibility": "hidden",
+      "trapsTested": ["window_frame_default"],
+      "seedMysql": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 10.00), (2, '2025-01-02', 20.00), (3, '2025-01-03', 30.00), (4, '2025-01-04', 40.00), (5, '2025-01-05', 50.00), (6, '2025-01-06', 60.00), (7, '2025-01-07', 70.00), (8, '2025-01-08', 80.00);",
+      "seedPostgres": "INSERT INTO daily_orders VALUES (1, '2025-01-01', 10.00), (2, '2025-01-02', 20.00), (3, '2025-01-03', 30.00), (4, '2025-01-04', 40.00), (5, '2025-01-05', 50.00), (6, '2025-01-06', 60.00), (7, '2025-01-07', 70.00), (8, '2025-01-08', 80.00);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Orders Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT\n  order_date,\n  ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date ASC",
+    "postgresSql": "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT\n  order_date,\n  ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date ASC",
+    "explanationMd": "`RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW` evaluates the true 7-calendar-day logical window even when intermediate calendar dates are absent from the table, unlike `ROWS BETWEEN 6 PRECEDING` which counts physical rows.",
+    "buggyQueries": [
+      {
+        "label": "Uses ROWS BETWEEN 6 PRECEDING (breaks on calendar gaps)",
+        "dialect": "both",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT order_date, ROUND(daily_revenue, 2) AS daily_revenue, ROUND(SUM(daily_revenue) OVER (ORDER BY order_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS rolling_7d_revenue FROM daily ORDER BY order_date",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_hidden_date_gaps"]
+      },
+      {
+        "label": "Omits frame clause (computes cumulative running total instead of 7-day window)",
+        "dialect": "both",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT order_date, ROUND(daily_revenue, 2) AS daily_revenue, ROUND(SUM(daily_revenue) OVER (ORDER BY order_date), 2) AS rolling_7d_revenue FROM daily ORDER BY order_date",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_hidden_date_gaps", "tc_hidden_default_unbounded"]
+      }
+    ]
+  }
+}

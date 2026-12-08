@@ -1,0 +1,135 @@
+{
+  "id": "cur_001_customers_without_orders",
+  "slug": "customers-without-completed-orders",
+  "version": 1,
+  "source": "curated",
+  "title": "Customers Without Completed Orders",
+  "difficulty": "easy",
+  "estimatedMinutes": 10,
+  "primarySkill": "anti_join_missing_records",
+  "secondarySkills": ["inner_left_join_basics", "exists_vs_in_traps"],
+  "traps": ["null_not_in", "left_join_where_trap", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "Find all customers who have **never placed a `completed` order**.\n\nA customer who only has `cancelled` or `pending` orders (or no orders at all) **must be included** in the output.\n\nReturn `customer_id` and `customer_name`, ordered by `customer_id ASC`.\n\n### Example\n- `customers`: `(1, 'Alice')`, `(2, 'Bob')`, `(3, 'Carol')`\n- `orders`: `(10, 1, 'completed')`, `(11, 2, 'cancelled')`, `(12, NULL, 'completed')`\n- **Output:** `(2, 'Bob')`, `(3, 'Carol')`",
+  "constraintsMd": "- `orders.customer_id` is **nullable** (guest checkouts store `NULL`).\n- `customers` or `orders` may be completely empty.\n- Result must be sorted by `customer_id ASC`.",
+  "dialectNotes": {
+    "mysql": "Both `NOT EXISTS` and `LEFT JOIN ... ON o.customer_id = c.customer_id AND o.status = 'completed' WHERE o.order_id IS NULL` are optimized into an anti-join in MySQL 8.",
+    "postgres": "PostgreSQL executes `NOT EXISTS` and `LEFT JOIN ... IS NULL` as a Hash/Merge Anti Join. Avoid `NOT IN` whenever the subquery column is nullable.",
+    "keyDifferences": [
+      "Both MySQL 8 and PostgreSQL 16 follow standard SQL three-valued logic: `c.customer_id NOT IN (1, NULL)` evaluates to `UNKNOWN` and returns 0 rows."
+    ]
+  },
+  "hints": [
+    "What happens to `customer_id NOT IN (SELECT customer_id FROM orders WHERE status = 'completed')` when a guest order has `customer_id IS NULL`?",
+    "Use `NOT EXISTS` with a correlated condition, or put `o.status = 'completed'` inside the `LEFT JOIN ... ON` clause (NOT in `WHERE`) and filter `o.order_id IS NULL`.",
+    "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.customer_id AND o.status = 'completed'\n)\nORDER BY c.customer_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "customers",
+        "description": "Registered customer accounts",
+        "columns": [
+          { "name": "customer_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_name", "type": "VARCHAR(100)", "nullable": false }
+        ]
+      },
+      {
+        "name": "orders",
+        "description": "Customer orders (guest checkouts have NULL customer_id)",
+        "columns": [
+          { "name": "order_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_id", "type": "INT", "nullable": true },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE customers (customer_id INT PRIMARY KEY, customer_name VARCHAR(100) NOT NULL);\nCREATE TABLE orders (order_id INT PRIMARY KEY, customer_id INT NULL, status VARCHAR(20) NOT NULL);",
+    "postgres": "CREATE TABLE customers (customer_id INT PRIMARY KEY, customer_name VARCHAR(100) NOT NULL);\nCREATE TABLE orders (order_id INT PRIMARY KEY, customer_id INT NULL, status VARCHAR(20) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Basic Mixed Orders",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Mix of completed, cancelled, and zero orders.",
+      "seedMysql": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, 2, 'cancelled');",
+      "seedPostgres": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, 2, 'cancelled');"
+    },
+    {
+      "id": "tc_public_multiple_orders",
+      "name": "Customer With Cancelled and Completed",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "A customer with both cancelled and completed orders must be excluded.",
+      "seedMysql": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO orders VALUES (10, 1, 'cancelled'), (11, 1, 'completed'), (12, 2, 'pending');",
+      "seedPostgres": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO orders VALUES (10, 1, 'cancelled'), (11, 1, 'completed'), (12, 2, 'pending');"
+    },
+    {
+      "id": "tc_hidden_null_not_in",
+      "name": "Hidden: Guest Order NULL customer_id",
+      "visibility": "hidden",
+      "trapsTested": ["null_not_in"],
+      "description": "Orders table contains a completed guest order with customer_id = NULL.",
+      "seedMysql": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, NULL, 'completed'), (12, 2, 'cancelled');",
+      "seedPostgres": "INSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, NULL, 'completed'), (12, 2, 'cancelled');"
+    },
+    {
+      "id": "tc_hidden_left_join_where",
+      "name": "Hidden: Cancelled Only vs Zero Orders",
+      "visibility": "hidden",
+      "trapsTested": ["left_join_where_trap"],
+      "description": "Customers with only non-completed orders must still be returned.",
+      "seedMysql": "INSERT INTO customers VALUES (10, 'Dana'), (20, 'Evan'), (30, 'Fay');\nINSERT INTO orders VALUES (1, 10, 'cancelled'), (2, 10, 'pending'), (3, 20, 'completed');",
+      "seedPostgres": "INSERT INTO customers VALUES (10, 'Dana'), (20, 'Evan'), (30, 'Fay');\nINSERT INTO orders VALUES (1, 10, 'cancelled'), (2, 10, 'pending'), (3, 20, 'completed');"
+    },
+    {
+      "id": "tc_hidden_empty_orders",
+      "name": "Hidden: Empty Orders Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No orders exist at all; every customer should be returned.",
+      "seedMysql": "INSERT INTO customers VALUES (5, 'Zoe'), (2, 'Amy');",
+      "seedPostgres": "INSERT INTO customers VALUES (5, 'Zoe'), (2, 'Amy');"
+    },
+    {
+      "id": "tc_hidden_empty_both",
+      "name": "Hidden: Both Tables Empty",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Both customers and orders tables are empty.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-5,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.customer_id\n    AND o.status = 'completed'\n)\nORDER BY c.customer_id ASC",
+    "postgresSql": "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.customer_id\n    AND o.status = 'completed'\n)\nORDER BY c.customer_id ASC",
+    "explanationMd": "Using `NOT EXISTS` safely ignores `NULL` rows in `orders.customer_id` and cleanly excludes any customer who has at least one `completed` order while keeping customers with only `cancelled`/`pending` orders or no orders.",
+    "buggyQueries": [
+      {
+        "label": "NOT IN without NULL guard",
+        "dialect": "both",
+        "sql": "SELECT customer_id, customer_name FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders WHERE status = 'completed') ORDER BY customer_id",
+        "trapTag": "null_not_in",
+        "mustFailTestIds": ["tc_hidden_null_not_in"]
+      },
+      {
+        "label": "LEFT JOIN with status filter placed in WHERE",
+        "dialect": "both",
+        "sql": "SELECT c.customer_id, c.customer_name FROM customers c LEFT JOIN orders o ON c.customer_id = o.customer_id WHERE o.order_id IS NULL OR o.status <> 'completed' ORDER BY c.customer_id",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_public_multiple_orders", "tc_hidden_left_join_where"]
+      }
+    ]
+  }
+}
