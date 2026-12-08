@@ -68,6 +68,14 @@ pnpm dev
 - Web UI: `http://localhost:3000`
 - Fastify API: `http://localhost:4000` (automatically proxied at `/api/*` by Next.js)
 
+## Daily 1-Click Launch (No Terminal Needed)
+
+After your first launch, you never need Terminal again:
+1. Click **Desktop Icon** (or the version pill `v1.0.1`) in the top navigation bar → **Create Desktop Icon**.
+2. On **Mac**, a native **`SQL Training Ground.app`** appears on your Desktop (you can also drag it to your Dock). On **Windows**, a **`SQL Training Ground`** shortcut appears on your Desktop.
+3. **Next time you want to study:** double-click the icon — it automatically starts Docker Desktop (if closed), boots MySQL 8 & PostgreSQL 16, starts the app in the background, and opens your browser.
+4. **When done:** click the **Power (`⏻`)** button in the top-right corner of the app to shut down cleanly (or double-click `Stop-Mac.command` / `Stop-Windows.bat`).
+
 ## Updating to the Latest Version
 
 The app uses semantic versioning (`package.json` + [`CHANGELOG.md`](./CHANGELOG.md)) and includes a built-in updater:

@@ -283,6 +283,28 @@ export interface ExplainResponse {
   errorMessage?: string;
 }
 
+export interface LauncherStatus {
+  platform: "macos" | "windows" | "linux";
+  desktopAppInstalled: boolean;
+  desktopAppPath: string;
+  logFilePath: string;
+  runningViaLauncher: boolean;
+}
+
+export interface InstallDesktopAppResult {
+  ok: boolean;
+  platform: "macos" | "windows" | "linux";
+  desktopAppPath: string;
+  iconCreated: boolean;
+  message: string;
+}
+
+export interface ShutdownResult {
+  ok: boolean;
+  stopContainers: boolean;
+  message: string;
+}
+
 export type {
   Dialect,
   Difficulty,

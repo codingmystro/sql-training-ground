@@ -9,13 +9,16 @@ import {
   LayoutDashboard,
   ListChecks,
   Map as MapIcon,
+  Monitor,
   Moon,
+  Power,
   RefreshCw,
   Sun,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { HealthResponse, UpdateCheckResult } from "@/lib/types";
+import type { HealthResponse, LauncherStatus, UpdateCheckResult } from "@/lib/types";
 import { useTheme } from "./ThemeProvider";
+import { QuitAppModal } from "./QuitAppModal";
 import { UpdateModal } from "./UpdateModal";
 
 export function TopNav() {
@@ -29,12 +32,24 @@ export function TopNav() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
+  const [launcherStatus, setLauncherStatus] = useState<LauncherStatus | null>(null);
+  const [quitModalOpen, setQuitModalOpen] = useState(false);
+
   const loadHealth = useCallback(async () => {
     try {
       const h = await api.getHealth();
       setHealth(h);
     } catch {
       setHealth(null);
+    }
+  }, []);
+
+  const loadLauncherStatus = useCallback(async () => {
+    try {
+      const st = await api.getLauncherStatus();
+      setLauncherStatus(st);
+    } catch {
+      // ignore if older API version
     }
   }, []);
 
@@ -52,10 +67,11 @@ export function TopNav() {
 
   useEffect(() => {
     void loadHealth();
+    void loadLauncherStatus();
     void runUpdateCheck();
     const id = setInterval(() => void loadHealth(), 20000);
     return () => clearInterval(id);
-  }, [loadHealth, runUpdateCheck]);
+  }, [loadHealth, loadLauncherStatus, runUpdateCheck]);
 
   const handleSyncReload = async () => {
     setReloading(true);
@@ -118,17 +134,34 @@ export function TopNav() {
               <EngineDot label="PG 16" ok={health?.engines.postgres.ok} detail={health?.engines.postgres.version} />
             </div>
 
+            {/* One-Click Desktop App Prompt (hidden automatically once created) */}
+            {launcherStatus && !launcherStatus.desktopAppInstalled && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdateModalOpen(true);
+                  void loadLauncherStatus();
+                }}
+                title="Create a 1-click Desktop App icon so you never need Terminal again"
+                className="hidden h-8 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 lg:inline-flex dark:text-sky-300"
+              >
+                <Monitor className="h-3.5 w-3.5" />
+                <span>Desktop Icon</span>
+              </button>
+            )}
+
             {/* Version & Check Update Button */}
             <button
               type="button"
               onClick={() => {
                 setUpdateModalOpen(true);
                 void runUpdateCheck();
+                void loadLauncherStatus();
               }}
               title={
                 hasUpdate
                   ? `Update available: v${updateInfo?.latestVersion} (${updateInfo?.commitsBehind} commits behind)`
-                  : `Version v${currentVersion} — Click to check for updates`
+                  : `Version v${currentVersion} — Click for updates & Desktop App`
               }
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 font-mono text-xs font-semibold transition ${
                 hasUpdate
@@ -186,6 +219,16 @@ export function TopNav() {
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setQuitModalOpen(true)}
+              aria-label="Quit SQL Training Ground"
+              title="Stop SQL Training Ground cleanly (no Terminal needed)"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </header>
@@ -199,8 +242,13 @@ export function TopNav() {
         onUpdated={async () => {
           await loadHealth();
           await runUpdateCheck();
+          await loadLauncherStatus();
         }}
+        launcherStatus={launcherStatus}
+        onLauncherChanged={loadLauncherStatus}
       />
+
+      <QuitAppModal open={quitModalOpen} onClose={() => setQuitModalOpen(false)} />
     </>
   );
 }

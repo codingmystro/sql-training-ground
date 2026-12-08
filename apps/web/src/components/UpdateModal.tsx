@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   Loader2,
+  Monitor,
   RefreshCw,
   Terminal,
   WifiOff,
@@ -16,7 +17,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import type { UpdateApplyResult, UpdateCheckResult } from "@/lib/types";
+import type {
+  InstallDesktopAppResult,
+  LauncherStatus,
+  UpdateApplyResult,
+  UpdateCheckResult,
+} from "@/lib/types";
 
 interface UpdateModalProps {
   open: boolean;
@@ -25,6 +31,8 @@ interface UpdateModalProps {
   checking: boolean;
   onCheckAgain: () => Promise<void>;
   onUpdated: () => Promise<void>;
+  launcherStatus: LauncherStatus | null;
+  onLauncherChanged: () => Promise<void>;
 }
 
 export function UpdateModal({
@@ -34,12 +42,32 @@ export function UpdateModal({
   checking,
   onCheckAgain,
   onUpdated,
+  launcherStatus,
+  onLauncherChanged,
 }: UpdateModalProps) {
   const [applying, setApplying] = useState(false);
   const [applyResult, setApplyResult] = useState<UpdateApplyResult | null>(null);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [installingIcon, setInstallingIcon] = useState(false);
+  const [installIconResult, setInstallIconResult] = useState<InstallDesktopAppResult | null>(null);
+  const [installIconError, setInstallIconError] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const handleInstallDesktopApp = async () => {
+    setInstallingIcon(true);
+    setInstallIconResult(null);
+    setInstallIconError(null);
+    try {
+      const res = await api.installDesktopApp();
+      setInstallIconResult(res);
+      await onLauncherChanged();
+    } catch (err) {
+      setInstallIconError((err as Error).message);
+    } finally {
+      setInstallingIcon(false);
+    }
+  };
 
   const handleApply = async () => {
     setApplying(true);
@@ -302,6 +330,77 @@ export function UpdateModal({
               )}
             </div>
           )}
+
+          {/* 1-Click Desktop App Icon Installer */}
+          <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                  <Monitor className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    1-Click Desktop App (No Terminal Needed)
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    Creates a{" "}
+                    <code className="rounded bg-[var(--bg-panel)] px-1 py-0.5 font-mono text-[var(--text-primary)]">
+                      {launcherStatus?.platform === "windows"
+                        ? "SQL Training Ground.lnk"
+                        : launcherStatus?.platform === "linux"
+                          ? "SQL Training Ground.desktop"
+                          : "SQL Training Ground.app"}
+                    </code>{" "}
+                    icon on your Desktop. Double-click it next time to auto-start Docker, boot the app, and open your browser.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={installingIcon}
+                onClick={() => void handleInstallDesktopApp()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+              >
+                {installingIcon ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Creating...</span>
+                  </>
+                ) : (
+                  <>
+                    <Monitor className="h-3.5 w-3.5" />
+                    <span>
+                      {launcherStatus?.desktopAppInstalled ? "Refresh Icon" : "Create Desktop Icon"}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {launcherStatus?.desktopAppInstalled && !installIconResult && (
+              <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Installed at <code className="font-mono">{launcherStatus.desktopAppPath}</code>
+                </span>
+              </div>
+            )}
+
+            {installIconResult && (
+              <div className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{installIconResult.message}</span>
+              </div>
+            )}
+
+            {installIconError && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300">
+                <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{installIconError}</span>
+              </div>
+            )}
+          </div>
 
           {/* CLI Fallback Box */}
           <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[11px] text-[var(--text-muted)]">

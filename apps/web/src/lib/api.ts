@@ -8,10 +8,13 @@ import type {
   GenerationStreamEvent,
   GradingResponse,
   HealthResponse,
+  InstallDesktopAppResult,
+  LauncherStatus,
   ProblemDetailResponse,
   ProblemListItem,
   RoadmapResponse,
   SessionMode,
+  ShutdownResult,
   SkillGroupId,
   SkillId,
   SolutionResponse,
@@ -148,6 +151,19 @@ export const api = {
   applyUpdate: () =>
     apiFetch<UpdateApplyResult>("/api/system/update-apply", {
       method: "POST",
+    }),
+
+  getLauncherStatus: () => apiFetch<LauncherStatus>("/api/system/launcher"),
+
+  installDesktopApp: () =>
+    apiFetch<InstallDesktopAppResult>("/api/system/install-desktop-app", {
+      method: "POST",
+    }),
+
+  shutdownApp: (stopContainers = false) =>
+    apiFetch<ShutdownResult>("/api/system/shutdown", {
+      method: "POST",
+      body: JSON.stringify({ stopContainers }),
     }),
 
   askCoachHint: (payload: {

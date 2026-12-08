@@ -3,6 +3,12 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.0.1] - 2026-12-08
+### Added
+- **1-Click Desktop App Icon (No Terminal Needed):** Click **Desktop Icon** (or open the version modal) to create `SQL Training Ground.app` on macOS Desktop (with custom app icon & baked-in PATH) or `SQL Training Ground.lnk` on Windows Desktop. Double-clicking automatically launches Docker Desktop if stopped, brings up MySQL 8 & PostgreSQL 16, starts the app silently in background, and opens your browser.
+- **1-Click Clean Shutdown (`Power` button):** Stop the local Web & API servers cleanly from the top navigation bar (with optional checkbox to stop Docker DB containers) — no Terminal or `Control + C` hangs.
+- **Double-Click Repo Launchers:** Added `Start-Mac.command`, `Stop-Mac.command`, `Start-Windows.bat`, and `Stop-Windows.bat` backed by cross-platform `scripts/launch-app.mjs` & `scripts/stop-app.mjs`.
+
 ## [1.0.0] - 2026-12-08
 ### Added
 - **In-App Version & Updater:** Version badge (`v1.0.0`) in header, automatic background update check against `origin/main`, Changelog modal, one-click **Update Now** button, and cross-platform `pnpm update:app` CLI script.

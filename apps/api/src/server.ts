@@ -30,6 +30,7 @@ import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
 import { applyUpdate, checkForUpdates, getLocalAppVersion } from "./system/updater.js";
+import { getLauncherStatus, installDesktopApp, scheduleAppShutdown } from "./system/launcher.js";
 
 const DraftBodySchema = z.object({
   sql: z.string(),
@@ -176,6 +177,44 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       await reloadState();
     }
     return result;
+  });
+
+  // GET /api/system/launcher
+  app.get("/api/system/launcher", async () => {
+    return getLauncherStatus();
+  });
+
+  // POST /api/system/install-desktop-app
+  app.post("/api/system/install-desktop-app", async (_req, reply) => {
+    try {
+      const appVersion = await getLocalAppVersion();
+      return await installDesktopApp(appVersion);
+    } catch (err) {
+      return reply.code(500).send({
+        ok: false,
+        error: (err as Error).message,
+      });
+    }
+  });
+
+  // POST /api/system/shutdown
+  app.post("/api/system/shutdown", async (req) => {
+    const body = (req.body as { stopContainers?: boolean } | null | undefined) ?? {};
+    const stopContainers = Boolean(body.stopContainers);
+    scheduleAppShutdown({
+      stopContainers,
+      onBeforeExit: async () => {
+        await watcher.close();
+        await Promise.all([mysqlRunner.close(), pgRunner.close()]);
+      },
+    });
+    return {
+      ok: true,
+      stopContainers,
+      message: stopContainers
+        ? "Stopping SQL Training Ground and Docker database containers..."
+        : "Stopping SQL Training Ground...",
+    };
   });
 
   // GET /api/taxonomy
