@@ -23,11 +23,15 @@ export interface ExplainInsight {
   detail: string;
 }
 
+export type ExplainVerdict = "good" | "watch" | "slow";
+
 export interface ExplainResponse {
   ok: boolean;
   dialect: Dialect;
   analyze: boolean;
   execTimeMs: number;
+  verdict?: ExplainVerdict;
+  summary?: string;
   nodes: ExplainPlanNode[];
   insights: ExplainInsight[];
   rawJson?: unknown;
@@ -113,11 +117,19 @@ export async function runExplainPlan(params: {
     }
 
     const { nodes, insights } = parsePostgresPlan(rawJson);
+    const { verdict, summary } = summarizeExplainPlan({
+      dialect,
+      nodes,
+      insights,
+      sql: guard.cleanedSql,
+    });
     return {
       ok: true,
       dialect,
       analyze,
       execTimeMs: out.execTimeMs,
+      verdict,
+      summary,
       nodes,
       insights,
       rawJson,
@@ -173,15 +185,104 @@ export async function runExplainPlan(params: {
       : undefined;
 
   const { nodes, insights } = parseMysqlPlan(rawJson);
+  const { verdict, summary } = summarizeExplainPlan({
+    dialect,
+    nodes,
+    insights,
+    rawText,
+    sql: guard.cleanedSql,
+  });
   return {
     ok: true,
     dialect,
     analyze,
     execTimeMs: analyzeOut?.execTimeMs ?? jsonOut.execTimeMs,
+    verdict,
+    summary,
     nodes,
     insights,
     rawJson,
     rawText,
+  };
+}
+
+export function summarizeExplainPlan(params: {
+  dialect: Dialect;
+  nodes: ExplainPlanNode[];
+  insights: ExplainInsight[];
+  rawText?: string;
+  sql: string;
+}): { verdict: ExplainVerdict; summary: string } {
+  const { dialect, nodes, rawText = "", sql } = params;
+  const engine = dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16";
+  const lowerText = rawText.toLowerCase();
+
+  const hasHashAntiJoin =
+    lowerText.includes("hash antijoin") ||
+    nodes.some((n) => n.operation.toLowerCase().includes("anti"));
+  const hasHashJoin =
+    lowerText.includes("hash join") ||
+    nodes.some((n) => n.operation.toLowerCase().includes("hash join"));
+  const hasIndexAccess = nodes.some(
+    (n) => Boolean(n.indexName) || n.operation.toLowerCase().includes("index")
+  );
+  const hasDiskSort = nodes.some((n) =>
+    n.warnings.some((w) => w.toLowerCase().includes("disk"))
+  );
+  const hasNonSargableFunc = /\bWHERE\b[\s\S]*\b(?:YEAR|MONTH|DATE|LOWER|UPPER|SUBSTR|COALESCE)\s*\(/i.test(
+    sql
+  );
+  const maxRows = Math.max(
+    0,
+    ...nodes.map((n) => Math.max(n.actualRows ?? 0, n.estimatedRows ?? 0))
+  );
+  const isTinySample = maxRows <= 50;
+
+  if (hasDiskSort) {
+    return {
+      verdict: "slow",
+      summary: `${engine} spilled a sort to disk. Add an index matching your ORDER BY / GROUP BY columns or filter rows earlier.`,
+    };
+  }
+
+  if (hasNonSargableFunc) {
+    return {
+      verdict: "watch",
+      summary: `Watch out: wrapping a column in a function inside WHERE (like YEAR(col) or LOWER(col)) prevents ${engine} from using a B-Tree index on large tables. Prefer range comparisons (e.g. col >= '2025-01-01' AND col < '2025-02-01').`,
+    };
+  }
+
+  if (hasHashAntiJoin) {
+    return {
+      verdict: "good",
+      summary: `Great plan! ${engine} optimized your query into a Hash Anti-Join (single linear pass per table, O(N + M)).${isTinySample ? " Table scans on tiny sample tables (<50 rows) are completely normal." : ""}`,
+    };
+  }
+
+  if (hasIndexAccess) {
+    return {
+      verdict: "good",
+      summary: `Great plan! ${engine} used an index lookup instead of scanning every row — this scales cleanly to millions of rows.`,
+    };
+  }
+
+  if (hasHashJoin) {
+    return {
+      verdict: "good",
+      summary: `Good plan! ${engine} executed your join using a Hash Join (O(N + M)) instead of slow nested loops.${isTinySample ? " Direct table scans on tiny sample tables (<50 rows) are normal." : ""}`,
+    };
+  }
+
+  if (isTinySample) {
+    return {
+      verdict: "good",
+      summary: `Clean & fast plan on this small sample dataset (${maxRows || "few"} rows). Note: seeing "Table scan" / "Seq Scan" on tiny tables (<50 rows) is completely normal — ${engine} skips indexes when reading the whole table is faster.`,
+    };
+  }
+
+  return {
+    verdict: "watch",
+    summary: `${engine} scanned full tables without using an index. On production tables, ensure join keys and WHERE filters match indexed columns.`,
   };
 }
 

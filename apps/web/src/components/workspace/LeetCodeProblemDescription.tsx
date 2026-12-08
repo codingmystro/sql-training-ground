@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import type { Dialect, ProblemExamplePreview, PublicProblemDetail } from "@/lib/types";
+import { DifficultyBadge } from "../Badges";
 import { MarkdownView } from "../MarkdownView";
 
 interface LeetCodeProblemDescriptionProps {
@@ -21,6 +22,8 @@ interface LeetCodeProblemDescriptionProps {
   examples: ProblemExamplePreview[];
   revealedHintTier: 0 | 1 | 2 | 3;
   onUnlockHint: (tier: 1 | 2 | 3) => void;
+  blindMode?: boolean;
+  blindQuestionIndex?: number;
 }
 
 function formatCell(val: string | number | boolean | null | undefined) {
@@ -43,6 +46,8 @@ export function LeetCodeProblemDescription({
   examples,
   revealedHintTier,
   onUnlockHint,
+  blindMode = false,
+  blindQuestionIndex,
 }: LeetCodeProblemDescriptionProps) {
   const [showDdl, setShowDdl] = useState(false);
   const [copiedDdl, setCopiedDdl] = useState(false);
@@ -56,6 +61,14 @@ export function LeetCodeProblemDescription({
   const cleanStatementMd =
     visibleExamples.length > 0 ? stripInlineTextExample(problem.statementMd) : problem.statementMd;
 
+  const headingPrefix = blindMode
+    ? blindQuestionIndex !== undefined
+      ? `Q${blindQuestionIndex + 1}. `
+      : ""
+    : problem.displayNumber
+      ? `${problem.displayNumber}. `
+      : "";
+
   const handleCopyDdl = () => {
     void navigator.clipboard?.writeText(currentDdl);
     setCopiedDdl(true);
@@ -64,28 +77,46 @@ export function LeetCodeProblemDescription({
 
   return (
     <div className="space-y-5 text-sm">
-      {/* Compact Metadata + LeetCode-style "SQL Schema" Toggle */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]">
-          {primarySkillInfo?.name ?? problem.primarySkill}
-        </span>
+      {/* LeetCode-style Numbered Title inside Description */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            {headingPrefix}
+            {problem.title}
+          </h1>
+          {!blindMode && <DifficultyBadge difficulty={problem.difficulty} />}
+          {!blindMode && problem.status.needsIndependentRetry && (
+            <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              Viewed Solution · Needs Retry
+            </span>
+          )}
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setShowDdl((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium transition ${
-            showDdl
-              ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
-              : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          <Code2 className="h-3.5 w-3.5" />
-          <span>SQL Schema</span>
-        </button>
+        {/* Compact Metadata + LeetCode-style "SQL Schema" Toggle */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {!blindMode && (
+            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]">
+              {primarySkillInfo?.name ?? problem.primarySkill}
+            </span>
+          )}
 
-        <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-muted)]">
-          Order: {problem.gradingRules.orderSensitive ? "Strict" : "Any order"}
-        </span>
+          <button
+            type="button"
+            onClick={() => setShowDdl((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium transition ${
+              showDdl
+                ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            <span>SQL Schema</span>
+          </button>
+
+          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-muted)]">
+            Order: {problem.gradingRules.orderSensitive ? "Strict" : "Any order"}
+          </span>
+        </div>
       </div>
 
       {/* Collapsible Raw DDL (CREATE TABLE) */}
@@ -237,7 +268,8 @@ export function LeetCodeProblemDescription({
         </div>
       )}
 
-      {/* Compact Collapsible Extras (absorbs Dialect tab + Hints + Traps without clutter) */}
+      {/* Compact Collapsible Extras (hidden in Blind Mock Test mode) */}
+      {!blindMode && (
       <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4 text-xs">
         {/* Dialect Notes */}
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
@@ -338,6 +370,7 @@ export function LeetCodeProblemDescription({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

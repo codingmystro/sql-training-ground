@@ -6,18 +6,117 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
+  Eye,
   Flame,
+  GraduationCap,
+  Layers,
   Loader2,
+  Lock,
   Play,
-  Sparkles,
-  Zap,
+  Shuffle,
+  Tag,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { saveActiveSession } from "@/lib/session-storage";
-import type { DashboardResponse, ProblemListItem, Track } from "@/lib/types";
+import type { DashboardResponse, Difficulty, ProblemListItem, SkillGroupId } from "@/lib/types";
 import { DifficultyBadge, VerdictBadge } from "@/components/Badges";
+
+type DashboardMode = "courses" | "mock_test" | "topics";
+type CourseLevel = "easy" | "medium" | "hard";
+
+const COURSE_META: Array<{
+  level: CourseLevel;
+  step: string;
+  name: string;
+  tagline: string;
+  accent: string;
+  barColor: string;
+}> = [
+  {
+    level: "easy",
+    step: "Course 1",
+    name: "Beginner",
+    tagline: "Warm-up 1-table SELECT/WHERE, DISTINCT, NULL logic, GROUP BY/HAVING & Basic LEFT JOIN.",
+    accent: "border-emerald-500/40 bg-emerald-500/[0.06]",
+    barColor: "bg-emerald-500",
+  },
+  {
+    level: "medium",
+    step: "Course 2",
+    name: "Intermediate",
+    tagline: "SQL 50 interview traps: Anti-Join (NOT EXISTS), ON vs WHERE, Subqueries, Window Ranking & Dates.",
+    accent: "border-amber-500/40 bg-amber-500/[0.06]",
+    barColor: "bg-amber-500",
+  },
+  {
+    level: "hard",
+    step: "Course 3",
+    name: "Advanced",
+    tagline: "Senior SQL: Rolling Window Frames, Median, Gaps & Islands, Cohorts, Funnels, Recursive CTE & JSON.",
+    accent: "border-rose-500/40 bg-rose-500/[0.06]",
+    barColor: "bg-rose-500",
+  },
+];
+
+const TOPIC_BUCKETS: Array<{
+  id: string;
+  label: string;
+  desc: string;
+  groups: SkillGroupId[];
+}> = [
+  {
+    id: "filtering_null",
+    label: "Filtering, Dates & NULL Logic",
+    desc: "WHERE precedence, 3-valued NULL logic, LIKE/regex & timestamp boundaries",
+    groups: ["filtering_null"],
+  },
+  {
+    id: "joins_sets",
+    label: "Joins, Anti-Join & Sets",
+    desc: "LEFT JOIN ON vs WHERE, NOT EXISTS, self-joins, fan-out dedup & UNION ALL",
+    groups: ["joins_sets"],
+  },
+  {
+    id: "aggregation",
+    label: "Aggregation & Grouping",
+    desc: "GROUP BY vs HAVING, conditional CASE SUM, division by zero & NULL aggregates",
+    groups: ["aggregation"],
+  },
+  {
+    id: "subqueries_cte",
+    label: "Subqueries & Multi-Step CTEs",
+    desc: "Correlated subqueries, EXISTS vs IN traps & clean CTE pipelines",
+    groups: ["subqueries_cte"],
+  },
+  {
+    id: "windows",
+    label: "Window Functions",
+    desc: "ROW_NUMBER/DENSE_RANK ties, running totals, ROWS vs RANGE frames, LAG/LEAD & Median",
+    groups: ["core_window", "advanced_window"],
+  },
+  {
+    id: "intervals_funnels",
+    label: "Streaks, Intervals, Cohorts & Funnels",
+    desc: "Gaps & islands, overlapping intervals, date spine fill, retention & peak concurrency",
+    groups: ["classic_hard"],
+  },
+  {
+    id: "recursive_cte",
+    label: "Recursive CTEs & Graphs",
+    desc: "Org chart rollups, cycle-safe graph traversal & missing-number series generation",
+    groups: ["recursive_cte"],
+  },
+  {
+    id: "json_pivot_opt",
+    label: "Pivoting, JSON & Optimization",
+    desc: "Conditional pivoting, JSON extraction & index-friendly sargable predicates",
+    groups: ["reshaping_json", "optimization"],
+  },
+];
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -25,51 +124,58 @@ export default function DashboardPage() {
   const [problems, setProblems] = useState<ProblemListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [trackTab, setTrackTab] = useState<"all" | Track>("all");
-  const [startingSession, setStartingSession] = useState(false);
+
+  const [mode, setMode] = useState<DashboardMode>("courses");
+  const [selectedCourse, setSelectedCourse] = useState<CourseLevel>("easy");
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPIC_BUCKETS[0]!.id);
+  const [mockMix, setMockMix] = useState<"full" | "foundation" | "advanced">("full");
+  const [startingMock, setStartingMock] = useState(false);
 
   useEffect(() => {
     Promise.all([api.getDashboard(), api.getProblems()])
       .then(([dash, probRes]) => {
         setData(dash);
         setProblems(probRes.items);
+        // Auto-select the lowest course level that still has unsolved / retry problems
+        const hasEasyPending = probRes.items.some(
+          (p) =>
+            p.difficulty === "easy" &&
+            (!(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry)
+        );
+        const hasMedPending = probRes.items.some(
+          (p) =>
+            p.difficulty === "medium" &&
+            (!(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry)
+        );
+        if (hasEasyPending) setSelectedCourse("easy");
+        else if (hasMedPending) setSelectedCourse("medium");
+        else setSelectedCourse("hard");
       })
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoading(false));
   }, []);
 
-  const skillNameById = useMemo(() => {
-    const map = new Map<string, string>();
+  const skillMetaById = useMemo(() => {
+    const map = new Map<string, { name: string; group: SkillGroupId }>();
     if (data) {
       for (const s of data.skillMastery) {
-        map.set(s.skillId, s.name);
+        map.set(s.skillId, { name: s.name, group: s.group });
       }
     }
     return map;
   }, [data]);
 
-  const handleQuickSession = async (opts?: {
-    mode?: "balanced" | "weakness_drill" | "spaced_review" | "topic_focus";
-    trapId?: DashboardResponse["trapStats"][number]["trapId"];
-    skillId?: DashboardResponse["skillMastery"][number]["skillId"];
-  }) => {
-    setStartingSession(true);
+  const handleStartMockTest = async (mixOverride?: "full" | "foundation" | "advanced") => {
+    setStartingMock(true);
     try {
-      const session = await api.createAdaptiveSession({
-        mode: opts?.mode ?? "balanced",
-        count: 4,
-        trapId: opts?.trapId,
-        skillId: opts?.skillId,
-      });
+      const session = await api.createMockTest({ mix: mixOverride ?? mockMix, count: 5 });
       if (session.items.length > 0) {
         saveActiveSession(session);
         const first = session.items[0]!;
-        router.push(`/problems/${first.slug}?session=${session.sessionId}&dialect=${first.suggestedDialect}`);
-      } else {
-        router.push("/problems");
+        router.push(`/problems/${first.slug}?session=${session.sessionId}&dialect=mysql`);
       }
     } finally {
-      setStartingSession(false);
+      setStartingMock(false);
     }
   };
 
@@ -91,398 +197,480 @@ export default function DashboardPage() {
     );
   }
 
-  // Primary "Next Action" target: due review first, otherwise recommended next unsolved problem
-  const firstDue = data.dueReviews[0] ?? null;
-  const nextTarget = firstDue
-    ? {
-        eyebrow: firstDue.overdueDays > 0 ? `Due for Review · Overdue ${firstDue.overdueDays}d` : "Due for Review Today",
-        eyebrowTone: "purple" as const,
-        title: firstDue.title,
-        difficulty: firstDue.difficulty,
-        skillName: skillNameById.get(firstDue.primarySkill) ?? firstDue.primarySkill,
-        href: `/problems/${firstDue.slug}?dialect=${firstDue.suggestedDialect}`,
-        ctaLabel: `Review in ${firstDue.suggestedDialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"}`,
-      }
-    : data.recommendedProblem
-      ? {
-          eyebrow: data.kpis.solvedAnyCount === 0 ? "Start Here · First Problem" : "Recommended Next Problem",
-          eyebrowTone: "emerald" as const,
-          title: data.recommendedProblem.title,
-          difficulty: data.recommendedProblem.difficulty,
-          skillName: skillNameById.get(data.recommendedProblem.primarySkill) ?? data.recommendedProblem.primarySkill,
-          href: `/problems/${data.recommendedProblem.slug}`,
-          ctaLabel: "Solve Now",
-        }
-      : null;
+  const cleanlySolvedCount = problems.filter(
+    (p) => (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry
+  ).length;
+  const solvedPct = problems.length > 0 ? Math.round((cleanlySolvedCount / problems.length) * 100) : 0;
 
-  // Compact Progress %
-  const solvedPct =
-    data.kpis.totalProblems > 0
-      ? Math.round((data.kpis.solvedAnyCount / data.kpis.totalProblems) * 100)
-      : 0;
+  // Problems flagged as needing independent retry (viewed solution) or repeatedly failed
+  const needsRetryProblems = problems.filter(
+    (p) =>
+      p.status.needsIndependentRetry ||
+      (!(p.status.mysqlSolved || p.status.postgresSolved) && p.status.attempts >= 2)
+  );
 
-  // Weak skills: ONLY skills the user actually attempted and struggled with (<80% mastery)
-  const weakSkills = data.skillMastery
-    .filter((s) => s.attempts > 0 && s.masteryScore < 80)
-    .sort((a, b) => a.masteryScore - b.masteryScore || b.attempts - a.attempts)
-    .slice(0, 5);
+  const courseProblems = problems.filter((p) => p.difficulty === selectedCourse);
 
-  const topTraps = data.trapStats.filter((t) => t.hits > 0).slice(0, 4);
-
-  // Problems list for the main practice queue (unsolved first, then solved, filtered by track tab)
-  const difficultyRank: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
-  const queuedProblems = problems
-    .filter((p) => (trackTab === "all" ? true : p.track === trackTab))
-    .sort((a, b) => {
-      const aSolved = a.status.mysqlSolved || a.status.postgresSolved ? 1 : 0;
-      const bSolved = b.status.mysqlSolved || b.status.postgresSolved ? 1 : 0;
-      if (aSolved !== bSolved) return aSolved - bSolved;
-      // Struggling problems (attempted but unsolved) float near the top
-      const aStruggling = !aSolved && a.status.attempts > 0 ? 0 : 1;
-      const bStruggling = !bSolved && b.status.attempts > 0 ? 0 : 1;
-      if (aStruggling !== bStruggling) return aStruggling - bStruggling;
-      if (a.track !== b.track) return a.track === "sql50_core" ? -1 : 1;
-      return (difficultyRank[a.difficulty] ?? 1) - (difficultyRank[b.difficulty] ?? 1);
+  const selectedTopic = TOPIC_BUCKETS.find((t) => t.id === selectedTopicId) ?? TOPIC_BUCKETS[0]!;
+  const diffOrder: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 };
+  const topicProblems = problems
+    .filter((p) => {
+      const meta = skillMetaById.get(p.primarySkill);
+      return meta ? selectedTopic.groups.includes(meta.group) : false;
     })
-    .slice(0, 10);
+    .sort((a, b) => diffOrder[a.difficulty] - diffOrder[b.difficulty] || (a.displayNumber ?? 0) - (b.displayNumber ?? 0));
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6 px-4 py-6 sm:px-6">
-      {/* Top Row: Clear Single Next Action (left) + Compact Progress (right) */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Next Action Card */}
-        <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/30 bg-[var(--bg-panel)] p-6 lg:col-span-8">
-          {nextTarget ? (
-            <>
-              <div className="space-y-2.5">
-                <div
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    nextTarget.eyebrowTone === "purple"
-                      ? "bg-purple-500/15 text-purple-700 dark:text-purple-300"
-                      : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  {nextTarget.eyebrow}
-                </div>
-
-                <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
-                  {nextTarget.title}
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                  <DifficultyBadge difficulty={nextTarget.difficulty} />
-                  <span>·</span>
-                  <span>{nextTarget.skillName}</span>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <Link
-                  href={nextTarget.href}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>{nextTarget.ctaLabel}</span>
-                </Link>
-
-                <button
-                  type="button"
-                  disabled={startingSession}
-                  onClick={() => void handleQuickSession({ mode: "balanced" })}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-emerald-500/50 disabled:opacity-50"
-                >
-                  {startingSession ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Zap className="h-3.5 w-3.5 text-emerald-500" />
-                  )}
-                  <span>4-Problem Practice Session</span>
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="space-y-2">
-              <h1 className="text-xl font-bold text-[var(--text-primary)]">All problems completed!</h1>
-              <p className="text-sm text-[var(--text-secondary)]">
-                Browse the problem bank or generate fresh AI practice problems.
-              </p>
-              <Link
-                href="/problems"
-                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"
-              >
-                <span>Open Problems</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          )}
+      {/* Compact Header: Mode Switcher + Overall Progress */}
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-4">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-xs">
+          <ModeTab
+            active={mode === "courses"}
+            onClick={() => setMode("courses")}
+            icon={<GraduationCap className="h-3.5 w-3.5" />}
+            label="Course Path"
+          />
+          <ModeTab
+            active={mode === "mock_test"}
+            onClick={() => setMode("mock_test")}
+            icon={<Shuffle className="h-3.5 w-3.5" />}
+            label="Mock Test (5 Qs)"
+          />
+          <ModeTab
+            active={mode === "topics"}
+            onClick={() => setMode("topics")}
+            icon={<Tag className="h-3.5 w-3.5" />}
+            label="By Topic"
+          />
         </div>
 
-        {/* Compact Progress Summary */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 lg:col-span-4">
-          <div className="space-y-3">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Your Progress
-              </span>
-              <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                {solvedPct}%
-              </span>
-            </div>
-
-            <div>
-              <div className="text-2xl font-bold text-[var(--text-primary)]">
-                {data.kpis.solvedAnyCount}{" "}
-                <span className="text-sm font-medium text-[var(--text-muted)]">
-                  / {data.kpis.totalProblems} solved
-                </span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${solvedPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2">
-                <div className="font-mono font-bold text-[var(--text-primary)]">
-                  {data.kpis.solvedMysqlCount}
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)]">MySQL 8</div>
-              </div>
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2">
-                <div className="font-mono font-bold text-[var(--text-primary)]">
-                  {data.kpis.solvedPostgresCount}
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)]">PG 16</div>
-              </div>
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2">
-                <div className="inline-flex items-center justify-center gap-1 font-mono font-bold text-[var(--text-primary)]">
-                  <Flame className="h-3 w-3 text-amber-500" />
-                  {data.kpis.streakDays}d
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)]">Streak</div>
-              </div>
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="font-semibold text-[var(--text-primary)]">
+              {cleanlySolvedCount}/{problems.length} mastered
+            </span>
+            <div className="h-2 w-24 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${solvedPct}%` }} />
             </div>
           </div>
-
-          <Link
-            href="/problems"
-            className="mt-4 inline-flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-sky-500/40 hover:text-[var(--text-primary)]"
-          >
-            <span>Browse all {data.kpis.totalProblems} problems</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <span className="hidden text-[var(--text-muted)] sm:inline">
+            MySQL: <strong className="text-[var(--text-primary)]">{data.kpis.solvedMysqlCount}</strong> · PG:{" "}
+            <strong className="text-[var(--text-primary)]">{data.kpis.solvedPostgresCount}</strong>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+            <Flame className="h-3.5 w-3.5 text-amber-500" />
+            <strong className="text-[var(--text-primary)]">{data.kpis.streakDays}d</strong>
+          </span>
         </div>
       </section>
 
-      {/* Main Content: Practice Queue (left 7 cols) + Weaknesses & Recent (right 5 cols) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Clean Problem List (Next to Practice) */}
-        <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Up Next to Practice</h2>
+      {/* MODE 1: COURSE PATH (Beginner -> Intermediate -> Advanced) */}
+      {mode === "courses" && (
+        <div className="space-y-6">
+          {/* 3 Course Cards */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {COURSE_META.map((c) => {
+              const items = problems.filter((p) => p.difficulty === c.level);
+              const done = items.filter(
+                (p) => (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry
+              ).length;
+              const pct = items.length > 0 ? Math.round((done / items.length) * 100) : 0;
+              const nextLesson =
+                items.find((p) => !(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry) ??
+                items[0];
+              const isSelected = selectedCourse === c.level;
 
-            <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-[11px]">
-              {(
-                [
-                  { id: "all", label: "All" },
-                  { id: "sql50_core", label: "SQL 50 Core" },
-                  { id: "advanced", label: "Advanced" },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTrackTab(t.id)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    trackTab === t.id
-                      ? "bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              return (
+                <div
+                  key={c.level}
+                  onClick={() => setSelectedCourse(c.level)}
+                  className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-5 transition ${
+                    isSelected
+                      ? `${c.accent} ring-1 ring-inset ring-current/15`
+                      : "border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-sky-500/40"
                   }`}
                 >
-                  {t.label}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+                        {c.step}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-[var(--text-primary)]">
+                        {done}/{items.length}
+                      </span>
+                    </div>
+                    <h2 className="text-lg font-bold text-[var(--text-primary)]">{c.name}</h2>
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{c.tagline}</p>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)] pt-0">
+                      <div className={`h-full rounded-full ${c.barColor}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+
+                  {nextLesson && (
+                    <div className="mt-4 flex items-center justify-between pt-1">
+                      <Link
+                        href={`/problems/${nextLesson.slug}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>{done === 0 ? "Start Course" : done === items.length ? "Review" : "Continue"}</span>
+                      </Link>
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                        {isSelected ? "Viewing lessons ↓" : "View lessons"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Course Lessons List (left 8) + Needs Review & Recent (right 4) */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-8">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-emerald-500" />
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    {COURSE_META.find((c) => c.level === selectedCourse)?.step}:{" "}
+                    {COURSE_META.find((c) => c.level === selectedCourse)?.name} ({courseProblems.length} lessons)
+                  </h3>
+                </div>
+                <Link
+                  href="/problems"
+                  className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                >
+                  All {problems.length} problems →
+                </Link>
+              </div>
+
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {courseProblems.map((p) => (
+                  <ProblemRow
+                    key={p.id}
+                    problem={p}
+                    skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <div className="space-y-5 lg:col-span-4">
+              {/* Needs Review / Viewed Solution / Repeated Failures */}
+              <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    Needs Independent Retry ({needsRetryProblems.length})
+                  </h3>
+                </div>
+                {needsRetryProblems.length === 0 ? (
+                  <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                    Any problem where you peek at the Solution or fail multiple attempts will be tracked here so you can come back and prove you can solve it on your own.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {needsRetryProblems.slice(0, 6).map((p) => (
+                      <Link
+                        key={p.id}
+                        href={`/problems/${p.slug}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2.5 text-xs transition hover:border-amber-500/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[var(--text-primary)]">
+                            {p.displayNumber ? `${p.displayNumber}. ` : ""}
+                            {p.title}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+                            {p.status.needsIndependentRetry
+                              ? "Viewed Solution · solve again without peeking"
+                              : `${p.status.attempts} attempts · retry`}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Due Spaced Repetition (only if due) */}
+              {data.dueReviews.length > 0 && (
+                <section className="rounded-2xl border border-purple-500/30 bg-[var(--bg-panel)] p-5">
+                  <div className="mb-3 flex items-center gap-2">
+                    <CalendarClock className="h-4 w-4 text-purple-500" />
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      Due for Review ({data.dueReviews.length})
+                    </h3>
+                  </div>
+                  <div className="space-y-2">
+                    {data.dueReviews.slice(0, 4).map((item) => (
+                      <Link
+                        key={item.problemId}
+                        href={`/problems/${item.slug}?dialect=${item.suggestedDialect}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs hover:border-purple-500/40"
+                      >
+                        <span className="truncate font-semibold text-[var(--text-primary)]">{item.title}</span>
+                        <span className="shrink-0 rounded bg-purple-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">
+                          {item.suggestedDialect === "mysql" ? "MySQL 8" : "PG 16"}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Recent Submissions (only if non-empty) */}
+              {data.recentSubmissions.length > 0 && (
+                <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">Recent Submissions</h3>
+                  <div className="space-y-2">
+                    {data.recentSubmissions.slice(0, 4).map((sub) => (
+                      <Link
+                        key={sub.eventId}
+                        href={`/problems/${sub.problemSlug}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs hover:border-sky-500/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-[var(--text-primary)]">{sub.problemTitle}</div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            {sub.dialect === "mysql" ? "MySQL 8" : "PG 16"} · {sub.passedTests}/{sub.totalTests} passed
+                          </div>
+                        </div>
+                        <VerdictBadge verdict={sub.verdict} />
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODE 2: BLIND MOCK TEST (5 Mixed Questions + Grading Scorecard) */}
+      {mode === "mock_test" && (
+        <section className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-indigo-500/30 bg-[var(--bg-panel)] p-6">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-3 py-0.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+              <Award className="h-3.5 w-3.5" />
+              Interview Simulation · 5 Blind Questions
+            </div>
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">Blind SQL Mock Test</h2>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Simulates a real technical SQL assessment. Questions are randomly selected and shuffled so you must diagnose the right approach yourself.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Shuffle className="h-3.5 w-3.5 text-indigo-500" />
+                Shuffled Mix
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                5 random questions mixed across difficulty levels, prioritizing unsolved &amp; retry items.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Lock className="h-3.5 w-3.5 text-indigo-500" />
+                True Blind Mode
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                Difficulty badges, topic tags, Hints, Solutions &amp; AI Coach stay locked until you finish.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Award className="h-3.5 w-3.5 text-emerald-500" />
+                Instant Scorecard
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                Click <strong>Finish &amp; Grade Test</strong> anytime to see your X/5 score and unlock full review.
+              </p>
+            </div>
+          </div>
+
+          {/* Mix Picker */}
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-[var(--text-secondary)]">Choose Exam Mix:</div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {(
+                [
+                  { id: "full", title: "Full Mix (Recommended)", desc: "1 Beginner · 2 Intermediate · 2 Advanced" },
+                  { id: "foundation", title: "Foundation Mix", desc: "2 Beginner · 3 Intermediate (SQL 50 prep)" },
+                  { id: "advanced", title: "Senior Mix", desc: "2 Intermediate · 3 Advanced" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setMockMix(opt.id)}
+                  className={`rounded-xl border p-3.5 text-left text-xs transition ${
+                    mockMix === opt.id
+                      ? "border-indigo-500/60 bg-indigo-500/12 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-indigo-500/40"
+                  }`}
+                >
+                  <div className="font-bold text-[var(--text-primary)]">{opt.title}</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{opt.desc}</div>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {queuedProblems.map((p) => {
-              const solved = p.status.mysqlSolved || p.status.postgresSolved;
-              const struggling = !solved && p.status.attempts >= 2;
-              return (
-                <Link
-                  key={p.id}
-                  href={`/problems/${p.slug}`}
-                  className="flex items-center justify-between gap-3 px-5 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/70"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    {solved ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                    ) : struggling ? (
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-                    ) : (
-                      <span className="h-4 w-4 shrink-0 rounded-full border border-[var(--border-subtle)]" />
-                    )}
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--text-primary)]">{p.title}</div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
-                        <span className="truncate">
-                          {skillNameById.get(p.primarySkill) ?? p.primarySkill}
-                        </span>
-                        {struggling && (
-                          <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.2 font-medium text-amber-700 dark:text-amber-300">
-                            {p.status.attempts} tries · retry
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+          <button
+            type="button"
+            disabled={startingMock}
+            onClick={() => void handleStartMockTest()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+          >
+            {startingMock ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4 fill-current" />
+            )}
+            <span>Start 5-Question Blind Mock Test</span>
+          </button>
+        </section>
+      )}
 
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <DifficultyBadge difficulty={p.difficulty} />
-                    <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+      {/* MODE 3: PRACTICE BY TOPIC (8 Clear Grouped Topics) */}
+      {mode === "topics" && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: 8 Topic Cards */}
+          <div className="space-y-2.5 lg:col-span-5">
+            {TOPIC_BUCKETS.map((bucket) => {
+              const bucketProbs = problems.filter((p) => {
+                const meta = skillMetaById.get(p.primarySkill);
+                return meta ? bucket.groups.includes(meta.group) : false;
+              });
+              const done = bucketProbs.filter(
+                (p) => (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry
+              ).length;
+              const active = selectedTopicId === bucket.id;
+
+              return (
+                <button
+                  key={bucket.id}
+                  type="button"
+                  onClick={() => setSelectedTopicId(bucket.id)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left text-xs transition ${
+                    active
+                      ? "border-sky-500/60 bg-sky-500/10"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-sky-500/40"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-[var(--text-primary)]">{bucket.label}</div>
+                    <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">{bucket.desc}</div>
                   </div>
-                </Link>
+                  <span className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                    {done}/{bucketProbs.length}
+                  </span>
+                </button>
               );
             })}
           </div>
-        </section>
 
-        {/* Right: Weak Skills to Focus On + Due Reviews (only if due) + Recent Activity */}
-        <div className="space-y-5 lg:col-span-5">
-          {/* Weak Skills & Repeated Mistakes (replaces noisy 34-skill heatmap) */}
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
-            <div className="mb-3 flex items-center justify-between">
+          {/* Right: Problems in Selected Topic */}
+          <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-7">
+            <div className="border-b border-[var(--border-subtle)] px-5 py-3.5">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Needs More Practice</h2>
+                <Layers className="h-4 w-4 text-sky-500" />
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  {selectedTopic.label} ({topicProblems.length} problems)
+                </h3>
               </div>
-              {weakSkills.length > 0 && (
-                <button
-                  type="button"
-                  disabled={startingSession}
-                  onClick={() => void handleQuickSession({ mode: "weakness_drill" })}
-                  className="text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400"
-                >
-                  Drill Weaknesses →
-                </button>
-              )}
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">{selectedTopic.desc}</p>
             </div>
-
-            {weakSkills.length === 0 && topTraps.length === 0 ? (
-              <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                No weak skills detected yet. As you submit solutions, any skill or edge-case trap you miss repeatedly will appear here with a direct practice button.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {weakSkills.map((sk) => (
-                  <div
-                    key={sk.skillId}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--text-primary)]">{sk.name}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {sk.solvedProblems}/{sk.totalProblems} solved · {sk.attempts} attempt{sk.attempts === 1 ? "" : "s"}
-                      </div>
-                    </div>
-                    <Link
-                      href={`/problems?skill=${sk.skillId}`}
-                      className="shrink-0 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
-                    >
-                      Practice →
-                    </Link>
-                  </div>
-                ))}
-
-                {topTraps.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                      Common Mistakes Triggered
-                    </div>
-                    {topTraps.map((trap) => (
-                      <button
-                        key={trap.trapId}
-                        type="button"
-                        onClick={() => void handleQuickSession({ mode: "topic_focus", trapId: trap.trapId })}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-left text-xs transition hover:border-rose-500/40"
-                      >
-                        <span className="truncate font-medium text-[var(--text-primary)]">{trap.label}</span>
-                        <span className="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-                          {trap.hits}× missed
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {topicProblems.map((p) => (
+                <ProblemRow
+                  key={p.id}
+                  problem={p}
+                  skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
+                />
+              ))}
+            </div>
           </section>
+        </div>
+      )}
+    </div>
+  );
+}
 
-          {/* Due for Review — Only shown when there are actual reviews due */}
-          {data.dueReviews.length > 0 && (
-            <section className="rounded-2xl border border-purple-500/30 bg-[var(--bg-panel)] p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CalendarClock className="h-4 w-4 text-purple-500" />
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Due for Review ({data.dueReviews.length})
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleQuickSession({ mode: "spaced_review" })}
-                  className="text-xs font-semibold text-purple-600 hover:underline dark:text-purple-400"
-                >
-                  Review All →
-                </button>
-              </div>
-              <div className="space-y-2">
-                {data.dueReviews.slice(0, 4).map((item) => (
-                  <Link
-                    key={item.problemId}
-                    href={`/problems/${item.slug}?dialect=${item.suggestedDialect}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs transition hover:border-purple-500/40"
-                  >
-                    <span className="truncate font-semibold text-[var(--text-primary)]">{item.title}</span>
-                    <span className="shrink-0 rounded bg-purple-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-purple-700 dark:text-purple-300">
-                      {item.suggestedDialect === "mysql" ? "MySQL 8" : "PG 16"}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+function ModeTab({
+  active,
+  onClick,
+  icon,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-semibold transition ${
+        active
+          ? "bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-xs ring-1 ring-[var(--border-subtle)]"
+          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+      }`}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
 
-          {/* Recent Submissions */}
-          {data.recentSubmissions.length > 0 && (
-            <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
-              <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Recent Submissions</h2>
-              <div className="space-y-2">
-                {data.recentSubmissions.slice(0, 4).map((sub) => (
-                  <Link
-                    key={sub.eventId}
-                    href={`/problems/${sub.problemSlug}`}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs transition hover:border-sky-500/40"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-[var(--text-primary)]">{sub.problemTitle}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {sub.dialect === "mysql" ? "MySQL 8" : "PG 16"} · {sub.passedTests}/{sub.totalTests} passed
-                      </div>
-                    </div>
-                    <VerdictBadge verdict={sub.verdict} />
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+function ProblemRow({ problem, skillName }: { problem: ProblemListItem; skillName: string }) {
+  const solvedAny = problem.status.mysqlSolved || problem.status.postgresSolved;
+  const needsRetry = Boolean(problem.status.needsIndependentRetry);
+  const solvedCleanly = solvedAny && !needsRetry;
+
+  return (
+    <Link
+      href={`/problems/${problem.slug}`}
+      className="flex items-center justify-between gap-3 px-5 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/70"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        {solvedCleanly ? (
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+        ) : needsRetry ? (
+          <Eye className="h-4 w-4 shrink-0 text-amber-500" />
+        ) : problem.status.attempts >= 2 ? (
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+        ) : (
+          <span className="h-4 w-4 shrink-0 rounded-full border border-[var(--border-subtle)]" />
+        )}
+
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate font-semibold text-[var(--text-primary)]">
+              {problem.displayNumber ? `${problem.displayNumber}. ` : ""}
+              {problem.title}
+            </span>
+            {needsRetry && (
+              <span className="shrink-0 rounded-full border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                Viewed Solution · Retry
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{skillName}</div>
         </div>
       </div>
-    </div>
+
+      <div className="flex shrink-0 items-center gap-2.5">
+        <DifficultyBadge difficulty={problem.difficulty} />
+        <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+      </div>
+    </Link>
   );
 }

@@ -1,0 +1,110 @@
+{
+  "id": "cur_040_department_employee_summary",
+  "slug": "department-headcount-summary",
+  "version": 1,
+  "source": "curated",
+  "title": "Department Headcount & Average Salary (Basic LEFT JOIN)",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "primarySkill": "inner_left_join_basics",
+  "secondarySkills": ["group_by_having", "null_in_aggregates"],
+  "traps": ["zero_count_missing", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "For **every department**, report:\n- `dept_name`\n- `headcount`: number of employees in that department (`0` if the department has no employees)\n- `avg_salary`: average salary rounded to 2 decimal places (`0.00` if the department has no employees)\n\nOrder the result by `dept_name ASC`.",
+  "constraintsMd": "- Departments with **0 employees** MUST still appear in the output.\n- Use `COUNT(e.emp_id)` — NOT `COUNT(*)` — after `LEFT JOIN` so empty departments report `0` instead of `1`!",
+  "dialectNotes": {
+    "mysql": "`ROUND(COALESCE(AVG(e.salary), 0), 2)` returns clean 2-decimal precision.",
+    "postgres": "Cast to numeric before rounding if needed: `ROUND(COALESCE(AVG(e.salary), 0)::numeric, 2)`.",
+    "keyDifferences": ["In PostgreSQL, `ROUND(value, 2)` requires a `numeric` argument (which `AVG(INT)` already returns, and casting `::numeric` makes `COALESCE(..., 0)` safe)."]
+  },
+  "hints": [
+    "Start with `FROM departments d LEFT JOIN employees e ON e.dept_id = d.dept_id` so departments with 0 employees aren't dropped.",
+    "Why does `COUNT(*)` return `1` for an empty department after a `LEFT JOIN`? Use `COUNT(e.emp_id)` instead, and wrap `AVG(e.salary)` with `COALESCE(..., 0)`.",
+    "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.dept_id\nGROUP BY d.dept_id, d.dept_name\nORDER BY d.dept_name ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "departments",
+        "description": "Company departments.",
+        "columns": [
+          { "name": "dept_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "dept_name", "type": "VARCHAR(50)", "nullable": false }
+        ]
+      },
+      {
+        "name": "employees",
+        "description": "Employees assigned to departments.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "dept_id", "type": "INT", "nullable": false },
+          { "name": "salary", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE departments (dept_id INT PRIMARY KEY, dept_name VARCHAR(50) NOT NULL); CREATE TABLE employees (emp_id INT PRIMARY KEY, dept_id INT NOT NULL, salary INT NOT NULL);",
+    "postgres": "CREATE TABLE departments (dept_id INT PRIMARY KEY, dept_name VARCHAR(50) NOT NULL); CREATE TABLE employees (emp_id INT PRIMARY KEY, dept_id INT NOT NULL, salary INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Departments Including One Empty Team",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "description": "Engineering has 2 employees, Legal has 0 employees (must report headcount = 0, avg_salary = 0).",
+      "seedMysql": "INSERT INTO departments VALUES (1, 'Engineering'), (2, 'Legal'), (3, 'Sales'); INSERT INTO employees VALUES (10, 1, 120000), (11, 1, 140000), (12, 3, 90000);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'Engineering'), (2, 'Legal'), (3, 'Sales'); INSERT INTO employees VALUES (10, 1, 120000), (11, 1, 140000), (12, 3, 90000);"
+    },
+    {
+      "id": "tc_hidden_all_empty_depts",
+      "name": "Hidden: Zero Employees Company-Wide",
+      "visibility": "hidden",
+      "trapsTested": ["zero_count_missing"],
+      "description": "Every department has 0 employees — INNER JOIN drops everything; COUNT(*) wrongly returns 1.",
+      "seedMysql": "INSERT INTO departments VALUES (1, 'HR'), (2, 'Ops');",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'HR'), (2, 'Ops');"
+    },
+    {
+      "id": "tc_hidden_rounding",
+      "name": "Hidden: Non-Terminating Decimal Average",
+      "visibility": "hidden",
+      "trapsTested": [],
+      "description": "Checks rounding to 2 decimal places when AVG produces repeating decimals (100000 / 3).",
+      "seedMysql": "INSERT INTO departments VALUES (1, 'Data'); INSERT INTO employees VALUES (1, 1, 33333), (2, 1, 33333), (3, 1, 33334);",
+      "seedPostgres": "INSERT INTO departments VALUES (1, 'Data'); INSERT INTO employees VALUES (1, 1, 33333), (2, 1, 33333), (3, 1, 33334);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Departments Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No departments exist — returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.dept_id\nGROUP BY d.dept_id, d.dept_name\nORDER BY d.dept_name ASC",
+    "postgresSql": "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0)::numeric, 2) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.dept_id\nGROUP BY d.dept_id, d.dept_name\nORDER BY d.dept_name ASC",
+    "explanationMd": "`LEFT JOIN` preserves departments with 0 employees, `COUNT(e.emp_id)` counts only matched non-NULL employees (avoiding the `COUNT(*) = 1` trap), and `COALESCE(AVG(e.salary), 0)` converts NULL averages to 0.",
+    "buggyQueries": [
+      {
+        "label": "Uses COUNT(*) instead of COUNT(e.emp_id) after LEFT JOIN",
+        "dialect": "both",
+        "sql": "SELECT d.dept_name, COUNT(*) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary FROM departments d LEFT JOIN employees e ON e.dept_id = d.dept_id GROUP BY d.dept_id, d.dept_name ORDER BY d.dept_name ASC",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_hidden_all_empty_depts"]
+      },
+      {
+        "label": "Uses INNER JOIN which drops departments with 0 employees",
+        "dialect": "both",
+        "sql": "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary FROM departments d INNER JOIN employees e ON e.dept_id = d.dept_id GROUP BY d.dept_id, d.dept_name ORDER BY d.dept_name ASC",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_hidden_all_empty_depts"]
+      }
+    ]
+  }
+}

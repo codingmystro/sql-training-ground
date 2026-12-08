@@ -3,6 +3,19 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.1.0] - 2026-12-08
+### Added
+- **3-Mode Learning Dashboard:**
+  1. **Course Path (`Beginner` → `Intermediate` → `Advanced`):** Structured progression with per-course progress bars, numbered lessons (`#1..#40`), and direct `Start / Continue` buttons.
+  2. **Blind 5-Question Mock Test (`POST /api/sessions/mock-test`):** Randomly mixes difficulties (`Full Mix`, `Foundation Mix`, `Senior Mix`), hides difficulty/tags and locks Hints/Solution/AI Coach until you click **Finish & Grade Test**, then displays a full **Scorecard** (`X/5 Passed`) with review links.
+  3. **Practice by Topic:** 8 clean grouped SQL topics with completion counts.
+- **4 New Warm-up Beginner Problems (40/40 Verified on Real MySQL 8 & PG 16):** Added `Large Countries Overview`, `Authors Who Viewed Their Own Articles`, `High-Spending Paid Customers (WHERE vs HAVING)`, and `Department Headcount & Average Salary (Basic LEFT JOIN)` to start Course 1 smoothly; reclassified `Customers Without Completed Orders` to `Medium` (Intermediate).
+- **Blur + Confirmation Gate on `Solution` Tab & `solution_viewed` Event Tracking:** Peeking at a solution before solving independently requires explicit confirmation and flags the problem as **`Viewed Solution · Needs Retry`** across Dashboard & Workspace until you solve it cleanly later without peeking.
+- **Plain-English Execution Plan Grading (`ExplainPlanViewer`):** Automatically rates query plans (`Good Execution Plan` / `Watch Out` / `Slow Plan`) and explains Hash Anti-Join, Index Lookups, tiny-table scans, and non-sargable predicates in everyday language.
+### Changed
+- **Numbered Title Inside Description:** Displays `#N. Problem Title` and difficulty badge directly at the top of `Description` (hidden in Blind Mock Test mode).
+- **Hidden Edge-Case Inputs Collapsed by Default:** On failed hidden tests, the raw input tables stay collapsed with a click-to-reveal prompt so you practice reasoning through edge cases first.
+
 ## [1.0.6] - 2026-12-08
 ### Changed
 - **Blank SQL Editor on New Problems:** Removed pre-filled starter SQL comments and `SELECT * FROM ... LIMIT 10` template — every new problem now opens completely blank so you write from scratch.

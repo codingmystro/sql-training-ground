@@ -103,4 +103,63 @@ describe("recomputeUserState", () => {
     const skill = state.skillMastery.find((s) => s.skillId === "anti_join_missing_records");
     expect(skill?.masteryScore).toBeGreaterThan(50);
   });
+
+  it("flags needsIndependentRetry after viewing solution and clears it on later independent AC", () => {
+    const assistedEvents: HistoryEvent[] = [
+      {
+        eventId: "02A",
+        type: "solution_viewed",
+        ts: "2026-12-08T10:00:00.000Z",
+        machineId: "macbook",
+        problemId: "cur_001",
+        dialect: "mysql",
+      },
+      {
+        eventId: "02B",
+        type: "submission_evaluated",
+        ts: "2026-12-08T10:05:00.000Z",
+        machineId: "macbook",
+        problemId: "cur_001",
+        dialect: "mysql",
+        sql: "SELECT id FROM users",
+        verdict: "AC",
+        passedTests: 2,
+        totalTests: 2,
+        failedTestIds: [],
+        triggeredTraps: [],
+        execTimeMs: 9,
+        hintsUsedMaxTier: 0,
+        durationSec: 60,
+      },
+    ];
+
+    const assistedState = recomputeUserState([mockProblem], assistedEvents, new Date("2026-12-08T12:00:00.000Z"));
+    expect(assistedState.problemProgress["cur_001"]?.viewedSolution).toBe(true);
+    expect(assistedState.problemProgress["cur_001"]?.needsIndependentRetry).toBe(true);
+
+    // Solving independently next day without viewing solution clears the retry flag
+    const laterIndependentEvents: HistoryEvent[] = [
+      ...assistedEvents,
+      {
+        eventId: "02C",
+        type: "submission_evaluated",
+        ts: "2026-12-09T10:00:00.000Z",
+        machineId: "macbook",
+        problemId: "cur_001",
+        dialect: "mysql",
+        sql: "SELECT id FROM users",
+        verdict: "AC",
+        passedTests: 2,
+        totalTests: 2,
+        failedTestIds: [],
+        triggeredTraps: [],
+        execTimeMs: 8,
+        hintsUsedMaxTier: 0,
+        durationSec: 45,
+      },
+    ];
+
+    const masteredState = recomputeUserState([mockProblem], laterIndependentEvents, new Date("2026-12-09T12:00:00.000Z"));
+    expect(masteredState.problemProgress["cur_001"]?.needsIndependentRetry).toBe(false);
+  });
 });

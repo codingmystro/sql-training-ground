@@ -1,0 +1,103 @@
+{
+  "id": "cur_039_high_spending_customers",
+  "slug": "high-spending-paid-customers",
+  "version": 1,
+  "source": "curated",
+  "title": "High-Spending Paid Customers (WHERE vs HAVING)",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "primarySkill": "group_by_having",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "sql50_core",
+  "statementMd": "Find all customers whose **total `paid` spending** is **at least `500`** (`SUM(amount) >= 500`).\n\nIgnore any rows with `status` other than `'paid'` (such as `'refunded'` or `'pending'`).\n\nReturn `customer_id`, `paid_orders` (count of paid purchases), and `total_spent` (sum of paid amounts), ordered by `total_spent DESC, customer_id ASC`.",
+  "constraintsMd": "- Filter row status (`status = 'paid'`) in `WHERE` **before** grouping, and filter the aggregated sum (`SUM(amount) >= 500`) in `HAVING`.",
+  "dialectNotes": {
+    "mysql": "Both `HAVING SUM(amount) >= 500` and alias `HAVING total_spent >= 500` work in MySQL, but `HAVING SUM(amount) >= 500` is portable across both engines.",
+    "postgres": "PostgreSQL does NOT allow referencing a `SELECT` alias inside `HAVING` — always write `HAVING SUM(amount) >= 500`.",
+    "keyDifferences": ["PostgreSQL strictly requires the aggregate expression `SUM(amount)` inside `HAVING`, whereas MySQL permits the SELECT alias."]
+  },
+  "hints": [
+    "Filter `WHERE status = 'paid'` first so refunded/pending orders don't count toward spending.",
+    "Group by `customer_id`, compute `COUNT(*)` and `SUM(amount)`, and filter groups with `HAVING SUM(amount) >= 500`.",
+    "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent\nFROM purchases\nWHERE status = 'paid'\nGROUP BY customer_id\nHAVING SUM(amount) >= 500\nORDER BY total_spent DESC, customer_id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "purchases",
+        "description": "Individual customer purchase records with payment status.",
+        "columns": [
+          { "name": "purchase_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_id", "type": "INT", "nullable": false },
+          { "name": "amount", "type": "INT", "nullable": false },
+          { "name": "status", "type": "VARCHAR(20)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE purchases (purchase_id INT PRIMARY KEY, customer_id INT NOT NULL, amount INT NOT NULL, status VARCHAR(20) NOT NULL);",
+    "postgres": "CREATE TABLE purchases (purchase_id INT PRIMARY KEY, customer_id INT NOT NULL, amount INT NOT NULL, status VARCHAR(20) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Paid vs Refunded Purchases",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Customer 1 reaches 600 paid; Customer 2 has 400 paid + 300 refunded (excluded); Customer 3 hits exact 500 paid.",
+      "seedMysql": "INSERT INTO purchases VALUES (1, 1, 350, 'paid'), (2, 1, 250, 'paid'), (3, 2, 400, 'paid'), (4, 2, 300, 'refunded'), (5, 3, 500, 'paid');",
+      "seedPostgres": "INSERT INTO purchases VALUES (1, 1, 350, 'paid'), (2, 1, 250, 'paid'), (3, 2, 400, 'paid'), (4, 2, 300, 'refunded'), (5, 3, 500, 'paid');"
+    },
+    {
+      "id": "tc_hidden_small_orders_sum",
+      "name": "Hidden: Many Small Paid Orders Summing to 500",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Filtering `amount >= 500` in WHERE instead of `SUM(amount) >= 500` in HAVING wrongly drops customers with multiple small orders.",
+      "seedMysql": "INSERT INTO purchases VALUES (10, 100, 200, 'paid'), (11, 100, 150, 'paid'), (12, 100, 150, 'paid'), (13, 101, 250, 'paid'), (14, 101, 250, 'paid');",
+      "seedPostgres": "INSERT INTO purchases VALUES (10, 100, 200, 'paid'), (11, 100, 150, 'paid'), (12, 100, 150, 'paid'), (13, 101, 250, 'paid'), (14, 101, 250, 'paid');"
+    },
+    {
+      "id": "tc_hidden_all_refunded",
+      "name": "Hidden: Only Refunded & Pending Purchases",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No paid orders exist — must return 0 rows.",
+      "seedMysql": "INSERT INTO purchases VALUES (20, 5, 900, 'refunded'), (21, 5, 700, 'pending');",
+      "seedPostgres": "INSERT INTO purchases VALUES (20, 5, 900, 'refunded'), (21, 5, 700, 'pending');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Purchases Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty input table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent\nFROM purchases\nWHERE status = 'paid'\nGROUP BY customer_id\nHAVING SUM(amount) >= 500\nORDER BY total_spent DESC, customer_id ASC",
+    "postgresSql": "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent\nFROM purchases\nWHERE status = 'paid'\nGROUP BY customer_id\nHAVING SUM(amount) >= 500\nORDER BY total_spent DESC, customer_id ASC",
+    "explanationMd": "`WHERE status = 'paid'` filters individual rows before grouping; `HAVING SUM(amount) >= 500` filters grouped totals.",
+    "buggyQueries": [
+      {
+        "label": "Puts amount >= 500 in WHERE instead of HAVING SUM(amount) >= 500",
+        "dialect": "both",
+        "sql": "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent FROM purchases WHERE status = 'paid' AND amount >= 500 GROUP BY customer_id ORDER BY total_spent DESC, customer_id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_small_orders_sum"]
+      },
+      {
+        "label": "Forgets to filter status = 'paid'",
+        "dialect": "both",
+        "sql": "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent FROM purchases GROUP BY customer_id HAVING SUM(amount) >= 500 ORDER BY total_spent DESC, customer_id ASC",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_hidden_all_refunded"]
+      }
+    ]
+  }
+}

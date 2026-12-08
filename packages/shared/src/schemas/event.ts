@@ -52,13 +52,24 @@ export const ProblemBookmarkedEventSchema = z.object({
   bookmarked: z.boolean(),
 });
 
+export const SolutionViewedEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("solution_viewed"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  problemId: z.string().min(1),
+  dialect: DialectSchema,
+});
+
 export const HistoryEventSchema = z.discriminatedUnion("type", [
   SubmissionEvaluatedEventSchema,
   HintUsedEventSchema,
   ProblemSkippedEventSchema,
   ProblemBookmarkedEventSchema,
+  SolutionViewedEventSchema,
 ]);
 
 export type SubmissionEvaluatedEvent = z.infer<typeof SubmissionEvaluatedEventSchema>;
 export type HintUsedEvent = z.infer<typeof HintUsedEventSchema>;
+export type SolutionViewedEvent = z.infer<typeof SolutionViewedEventSchema>;
 export type HistoryEvent = z.infer<typeof HistoryEventSchema>;

@@ -4,7 +4,7 @@
   "version": 1,
   "source": "curated",
   "title": "Customers Without Completed Orders",
-  "difficulty": "easy",
+  "difficulty": "medium",
   "estimatedMinutes": 10,
   "primarySkill": "anti_join_missing_records",
   "secondarySkills": ["inner_left_join_basics", "exists_vs_in_traps"],

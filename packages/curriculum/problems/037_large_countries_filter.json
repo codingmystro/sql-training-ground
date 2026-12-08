@@ -1,0 +1,113 @@
+{
+  "id": "cur_037_large_countries_filter",
+  "slug": "large-countries-overview",
+  "version": 1,
+  "source": "curated",
+  "title": "Large Countries Overview",
+  "difficulty": "easy",
+  "estimatedMinutes": 5,
+  "primarySkill": "select_filter_basics",
+  "secondarySkills": [],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "sql50_core",
+  "statementMd": "A country is considered **large** if:\n- it has an `area` of **at least** `3000000` (i.e., `>= 3000000` km²), **OR**\n- it has a `population` of **at least** `25000000` (i.e., `>= 25000000`).\n\nWrite a query to report the `name`, `population`, and `area` of all large countries, ordered by `name ASC`.",
+  "constraintsMd": "- Watch inclusive boundaries: **at least** means `>=`, not `>`.\n- Return columns in exact order: `name`, `population`, `area`.",
+  "dialectNotes": {
+    "mysql": "Standard ANSI `WHERE area >= 3000000 OR population >= 25000000` works identically in MySQL 8.",
+    "postgres": "Standard ANSI `WHERE area >= 3000000 OR population >= 25000000` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — great warm-up for SELECT, WHERE, OR, and inclusive boundaries."]
+  },
+  "hints": [
+    "Check both conditions with `OR` in `WHERE`, and notice the phrase 'at least' means `>=` (inclusive).",
+    "Select only the 3 requested columns: `name, population, area` (in that order) and sort by `name ASC`.",
+    "SELECT name, population, area\nFROM world\nWHERE area >= 3000000 OR population >= 25000000\nORDER BY name ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "world",
+        "description": "Each row gives the name, continent, area, population, and GDP of a country.",
+        "columns": [
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false, "isPrimaryKey": true },
+          { "name": "continent", "type": "VARCHAR(40)", "nullable": false },
+          { "name": "area", "type": "INT", "nullable": false },
+          { "name": "population", "type": "INT", "nullable": false },
+          { "name": "gdp", "type": "BIGINT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE world (name VARCHAR(60) PRIMARY KEY, continent VARCHAR(40) NOT NULL, area INT NOT NULL, population INT NOT NULL, gdp BIGINT NOT NULL);",
+    "postgres": "CREATE TABLE world (name VARCHAR(60) PRIMARY KEY, continent VARCHAR(40) NOT NULL, area INT NOT NULL, population INT NOT NULL, gdp BIGINT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Standard Countries Mix",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Afghanistan qualifies by population (>= 25M) and Algeria qualifies by population; smaller countries are excluded.",
+      "seedMysql": "INSERT INTO world VALUES ('Afghanistan', 'Asia', 652230, 25500100, 20343000000), ('Albania', 'Europe', 28748, 2831741, 12960000000), ('Algeria', 'Africa', 2381741, 37100000, 188681000000), ('Andorra', 'Europe', 468, 78115, 3712000000), ('Angola', 'Africa', 1246700, 20609294, 100990000000);",
+      "seedPostgres": "INSERT INTO world VALUES ('Afghanistan', 'Asia', 652230, 25500100, 20343000000), ('Albania', 'Europe', 28748, 2831741, 12960000000), ('Algeria', 'Africa', 2381741, 37100000, 188681000000), ('Andorra', 'Europe', 468, 78115, 3712000000), ('Angola', 'Africa', 1246700, 20609294, 100990000000);"
+    },
+    {
+      "id": "tc_hidden_exact_boundary",
+      "name": "Hidden: Exact Threshold Boundary (3M & 25M)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Countries sitting on the exact boundary (area = 3000000 or population = 25000000) must be included.",
+      "seedMysql": "INSERT INTO world VALUES ('BorderArea', 'Asia', 3000000, 1000000, 5000000000), ('BorderPop', 'Europe', 500000, 25000000, 9000000000), ('JustBelow', 'Africa', 2999999, 24999999, 4000000000);",
+      "seedPostgres": "INSERT INTO world VALUES ('BorderArea', 'Asia', 3000000, 1000000, 5000000000), ('BorderPop', 'Europe', 500000, 25000000, 9000000000), ('JustBelow', 'Africa', 2999999, 24999999, 4000000000);"
+    },
+    {
+      "id": "tc_hidden_area_only",
+      "name": "Hidden: Qualifies by Area Only (Low Population)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Using AND instead of OR would wrongly drop large-area low-population countries.",
+      "seedMysql": "INSERT INTO world VALUES ('Australia', 'Oceania', 7692024, 24000000, 1300000000000), ('Iceland', 'Europe', 103000, 350000, 24000000000);",
+      "seedPostgres": "INSERT INTO world VALUES ('Australia', 'Oceania', 7692024, 24000000, 1300000000000), ('Iceland', 'Europe', 103000, 350000, 24000000000);"
+    },
+    {
+      "id": "tc_hidden_none_qualify",
+      "name": "Hidden: No Country Qualifies",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Returns 0 rows when all countries are below both thresholds.",
+      "seedMysql": "INSERT INTO world VALUES ('Malta', 'Europe', 316, 514000, 15000000000);",
+      "seedPostgres": "INSERT INTO world VALUES ('Malta', 'Europe', 316, 514000, 15000000000);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty World Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table must cleanly return 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT name, population, area\nFROM world\nWHERE area >= 3000000 OR population >= 25000000\nORDER BY name ASC",
+    "postgresSql": "SELECT name, population, area\nFROM world\nWHERE area >= 3000000 OR population >= 25000000\nORDER BY name ASC",
+    "explanationMd": "Filter with inclusive `>=` and `OR` so countries qualifying on either `area` or `population` are returned in alphabetical `name` order.",
+    "buggyQueries": [
+      {
+        "label": "Uses strict > instead of >= (fails exact 3M / 25M boundary)",
+        "dialect": "both",
+        "sql": "SELECT name, population, area FROM world WHERE area > 3000000 OR population > 25000000 ORDER BY name ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_exact_boundary"]
+      },
+      {
+        "label": "Uses AND instead of OR (drops countries qualifying on area alone)",
+        "dialect": "both",
+        "sql": "SELECT name, population, area FROM world WHERE area >= 3000000 AND population >= 25000000 ORDER BY name ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_area_only"]
+      }
+    ]
+  }
+}

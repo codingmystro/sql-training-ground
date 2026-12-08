@@ -6,6 +6,7 @@ import {
   DifficultySchema,
   GradeRequestSchema,
   SkillIdSchema,
+  SKILL_MAP,
   SKILLS,
   TrackSchema,
   TRAPS,
@@ -24,7 +25,11 @@ import { GradingService } from "./grading/service.js";
 import { runExplainPlan } from "./grading/explain.js";
 import { DataDirStore } from "./storage/data-dir.js";
 import { startDataDirWatcher } from "./storage/watcher.js";
-import { recomputeUserState, type RecomputedUserState } from "./adaptive/recompute.js";
+import {
+  recomputeUserState,
+  sortProblemsForCourse,
+  type RecomputedUserState,
+} from "./adaptive/recompute.js";
 import { buildAdaptiveSession } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
@@ -111,15 +116,17 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   let problems: ProblemDefinition[] = [];
   let problemsById = new Map<string, ProblemDefinition>();
   let problemsBySlug = new Map<string, ProblemDefinition>();
+  let displayNumberById = new Map<string, number>();
   let events: HistoryEvent[] = [];
   let userState: RecomputedUserState = recomputeUserState([], []);
   let lastReloadedAt = new Date().toISOString();
 
   async function reloadState(): Promise<{ problemCount: number; eventCount: number; lastReloadedAt: string }> {
     await store.ensureDirs();
-    problems = await store.loadAllProblems();
+    problems = sortProblemsForCourse(await store.loadAllProblems());
     problemsById = new Map(problems.map((p) => [p.id, p]));
     problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
+    displayNumberById = new Map(problems.map((p, idx) => [p.id, idx + 1]));
     events = await store.loadAllHistoryEvents();
     userState = recomputeUserState(problems, events);
     lastReloadedAt = new Date().toISOString();
@@ -246,6 +253,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
         const srs = userState.srsCards[p.id];
         return {
           id: p.id,
+          displayNumber: displayNumberById.get(p.id) ?? 0,
           slug: p.slug,
           source: p.source,
           title: p.title,
@@ -262,6 +270,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
             postgresSolved: prog?.postgresSolved ?? false,
             attempts: prog?.attempts ?? 0,
             lastAttemptAt: prog?.lastAttemptAt,
+            viewedSolution: prog?.viewedSolution ?? false,
+            needsIndependentRetry: prog?.needsIndependentRetry ?? false,
           },
           srs: {
             isDue: srs?.isDue ?? false,
@@ -319,6 +329,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     const prog = userState.problemProgress[problem.id];
     const detail: PublicProblemDetail = {
       id: problem.id,
+      displayNumber: displayNumberById.get(problem.id) ?? 0,
       slug: problem.slug,
       source: problem.source,
       title: problem.title,
@@ -351,6 +362,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
         postgresSolved: prog?.postgresSolved ?? false,
         attempts: prog?.attempts ?? 0,
         lastAttemptAt: prog?.lastAttemptAt,
+        viewedSolution: prog?.viewedSolution ?? false,
+        needsIndependentRetry: prog?.needsIndependentRetry ?? false,
       },
     };
 
@@ -528,6 +541,32 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     return { ok: true, eventId: event.eventId };
   });
 
+  // POST /api/events/solution-viewed
+  app.post("/api/events/solution-viewed", async (req, reply) => {
+    const parsed = z
+      .object({
+        problemId: z.string().min(1),
+        dialect: DialectSchema.default("mysql"),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid solution-viewed payload", issues: parsed.error.issues });
+    }
+    const event: HistoryEvent = {
+      eventId: ulid(),
+      type: "solution_viewed",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      problemId: parsed.data.problemId,
+      dialect: parsed.data.dialect,
+    };
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    events.push(event);
+    userState = recomputeUserState(problems, events);
+    return { ok: true, eventId: event.eventId };
+  });
+
   // POST /api/sessions/adaptive
   app.post("/api/sessions/adaptive", async (req, reply) => {
     const parsed = AdaptiveSessionBodySchema.safeParse(req.body ?? {});
@@ -535,6 +574,92 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       return reply.code(400).send({ error: "Invalid session options", issues: parsed.error.issues });
     }
     return buildAdaptiveSession(problems, userState, parsed.data);
+  });
+
+  // POST /api/sessions/mock-test (5-question blind mixed-difficulty exam)
+  app.post("/api/sessions/mock-test", async (req, reply) => {
+    const parsed = z
+      .object({
+        mix: z.enum(["full", "foundation", "advanced"]).default("full"),
+        count: z.number().int().min(3).max(10).default(5),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid mock test options", issues: parsed.error.issues });
+    }
+
+    const { mix, count } = parsed.data;
+    const shuffle = <T,>(arr: T[]): T[] => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+      }
+      return copy;
+    };
+
+    const prioritizePool = (pool: ProblemDefinition[]) => {
+      const priority = shuffle(
+        pool.filter((p) => {
+          const prog = userState.problemProgress[p.id];
+          return !prog || !(prog.mysqlSolved || prog.postgresSolved) || prog.needsIndependentRetry;
+        })
+      );
+      const rest = shuffle(pool.filter((p) => !priority.some((x) => x.id === p.id)));
+      return [...priority, ...rest];
+    };
+
+    const easyPool = prioritizePool(problems.filter((p) => p.difficulty === "easy"));
+    const medPool = prioritizePool(problems.filter((p) => p.difficulty === "medium"));
+    const hardPool = prioritizePool(problems.filter((p) => p.difficulty === "hard"));
+
+    const quotas =
+      mix === "foundation"
+        ? { easy: 2, medium: 3, hard: 0 }
+        : mix === "advanced"
+          ? { easy: 0, medium: 2, hard: 3 }
+          : { easy: 1, medium: 2, hard: 2 };
+
+    const picked: ProblemDefinition[] = [
+      ...easyPool.slice(0, quotas.easy),
+      ...medPool.slice(0, quotas.medium),
+      ...hardPool.slice(0, quotas.hard),
+    ];
+
+    // Fill up to count if any bucket had fewer items
+    if (picked.length < count) {
+      const usedIds = new Set(picked.map((p) => p.id));
+      for (const p of shuffle(problems)) {
+        if (picked.length >= count) break;
+        if (!usedIds.has(p.id)) {
+          picked.push(p);
+          usedIds.add(p.id);
+        }
+      }
+    }
+
+    // Shuffle final exam order so difficulty is truly blind
+    const finalOrder = shuffle(picked.slice(0, count));
+
+    return {
+      sessionId: `mock_${ulid()}`,
+      mode: "balanced" as const,
+      isMockTest: true,
+      mockMix: mix,
+      createdAt: new Date().toISOString(),
+      items: finalOrder.map((p) => ({
+        problemId: p.id,
+        slug: p.slug,
+        title: p.title,
+        difficulty: p.difficulty,
+        track: p.track,
+        primarySkill: p.primarySkill,
+        primarySkillName: SKILL_MAP[p.primarySkill]?.name ?? p.primarySkill,
+        reason: "topic_focus" as const,
+        reasonDetail: "Blind Mock Test Question",
+        suggestedDialect: "mysql" as const,
+      })),
+    };
   });
 
   // POST /api/problems/generate (SSE stream: AI generation + 3-Stage Auto-Verification)

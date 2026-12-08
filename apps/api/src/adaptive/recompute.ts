@@ -1,4 +1,5 @@
 import {
+  SKILL_MAP,
   SKILLS,
   TRAPS,
   type Dialect,
@@ -13,12 +14,52 @@ import {
 } from "@stg/shared";
 import { computeSrsCards, type ProblemSrsCard } from "./srs.js";
 
+const WARMUP_PRIORITY_SLUGS: Record<string, number> = {
+  "large-countries-overview": 1,
+  "authors-viewing-own-articles": 2,
+  "priority-recyclable-products-boolean-logic": 3,
+  "customer-referee-null-logic": 4,
+  "high-spending-paid-customers": 5,
+  "classes-with-five-distinct-students": 6,
+  "valid-corporate-emails": 7,
+  "department-headcount-summary": 8,
+};
+
+/**
+ * Deterministic learning order:
+ * 1) Beginner (easy) — gentle 1-table warm-ups first, then basic GROUP BY & LEFT JOIN
+ * 2) Intermediate (medium) — ordered by skill progression
+ * 3) Advanced (hard) — ordered by skill progression
+ */
+export function sortProblemsForCourse(problems: ProblemDefinition[]): ProblemDefinition[] {
+  const diffRank: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 };
+  return [...problems].sort((a, b) => {
+    const da = diffRank[a.difficulty];
+    const db = diffRank[b.difficulty];
+    if (da !== db) return da - db;
+
+    if (a.difficulty === "easy") {
+      const wa = WARMUP_PRIORITY_SLUGS[a.slug] ?? 99;
+      const wb = WARMUP_PRIORITY_SLUGS[b.slug] ?? 99;
+      if (wa !== wb) return wa - wb;
+    }
+
+    const sa = SKILL_MAP[a.primarySkill]?.order ?? 999;
+    const sb = SKILL_MAP[b.primarySkill]?.order ?? 999;
+    if (sa !== sb) return sa - sb;
+
+    return a.id.localeCompare(b.id);
+  });
+}
+
 export interface ProblemProgress {
   problemId: string;
   mysqlSolved: boolean;
   postgresSolved: boolean;
   attempts: number;
   lastAttemptAt?: string;
+  viewedSolution: boolean;
+  needsIndependentRetry: boolean;
   submissions: SubmissionEvaluatedEvent[];
 }
 
@@ -95,7 +136,7 @@ export interface RecomputedUserState {
 /**
  * Pure deterministic state reconstruction from event-sourced JSONL logs.
  * Rebuilds Mastery Scores, Modified SM-2 Spaced Repetition, Roadmap prerequisite states,
- * Trap Profiler, and KPIs safely on every startup or Synology/Google Drive sync update.
+ * Trap Profiler, Solution-Viewed flags, and KPIs safely on every startup or sync update.
  */
 export function recomputeUserState(
   problems: ProblemDefinition[],
@@ -111,11 +152,14 @@ export function recomputeUserState(
       mysqlSolved: false,
       postgresSolved: false,
       attempts: 0,
+      viewedSolution: false,
+      needsIndependentRetry: false,
       submissions: [],
     };
   }
 
-  const submissions = events.filter(
+  const orderedEvents = [...events].sort((a, b) => a.ts.localeCompare(b.ts));
+  const submissions = orderedEvents.filter(
     (e): e is SubmissionEvaluatedEvent => e.type === "submission_evaluated"
   );
 
@@ -130,16 +174,42 @@ export function recomputeUserState(
   const skillLastPracticed = new Map<SkillId, string>();
   const skillSolvedProblems = new Map<SkillId, Set<string>>();
 
-  // Track prior WA count per problem+dialect for attempt quality scoring
+  // Track prior WA count per problem+dialect and solution-view timestamps
   const priorWaByKey = new Map<string, number>();
+  const lastSolutionViewedMs = new Map<string, number>();
+  const ASSISTED_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
 
-  for (const sub of submissions) {
+  for (const ev of orderedEvents) {
+    if (ev.type === "solution_viewed") {
+      const prog = problemProgress[ev.problemId] ?? {
+        problemId: ev.problemId,
+        mysqlSolved: false,
+        postgresSolved: false,
+        attempts: 0,
+        viewedSolution: false,
+        needsIndependentRetry: false,
+        submissions: [],
+      };
+      problemProgress[ev.problemId] = prog;
+      prog.viewedSolution = true;
+      // Only flag as needing independent retry if they haven't already solved it cleanly
+      if (!prog.mysqlSolved && !prog.postgresSolved) {
+        prog.needsIndependentRetry = true;
+      }
+      lastSolutionViewedMs.set(ev.problemId, new Date(ev.ts).getTime());
+      continue;
+    }
+
+    if (ev.type !== "submission_evaluated") continue;
+    const sub = ev;
     const prob = problemById.get(sub.problemId);
     const prog = problemProgress[sub.problemId] ?? {
       problemId: sub.problemId,
       mysqlSolved: false,
       postgresSolved: false,
       attempts: 0,
+      viewedSolution: false,
+      needsIndependentRetry: false,
       submissions: [],
     };
     problemProgress[sub.problemId] = prog;
@@ -151,10 +221,22 @@ export function recomputeUserState(
     const key = `${sub.problemId}:${sub.dialect}`;
     const priorWa = priorWaByKey.get(key) ?? 0;
 
+    const subTimeMs = new Date(sub.ts).getTime();
+    const viewedMs = lastSolutionViewedMs.get(sub.problemId);
+    const wasSolutionAssisted =
+      viewedMs !== undefined && subTimeMs >= viewedMs && subTimeMs - viewedMs <= ASSISTED_WINDOW_MS;
+
     if (sub.verdict === "AC") {
       if (sub.dialect === "mysql") prog.mysqlSolved = true;
       if (sub.dialect === "postgres") prog.postgresSolved = true;
       priorWaByKey.set(key, 0);
+
+      if (wasSolutionAssisted) {
+        prog.needsIndependentRetry = true;
+      } else {
+        // Solved cleanly without peeking at the solution in this sitting
+        prog.needsIndependentRetry = false;
+      }
     } else {
       priorWaByKey.set(key, priorWa + 1);
     }
@@ -181,6 +263,9 @@ export function recomputeUserState(
       const waPenalty = 0.08 * Math.min(priorWa, 4);
       const hintPenalty = hintPenalties[sub.hintsUsedMaxTier] ?? 0;
       quality = Math.max(0.3, 1.0 - waPenalty - hintPenalty);
+      if (wasSolutionAssisted) {
+        quality = Math.min(quality, 0.35);
+      }
     }
 
     const impactedSkills: SkillId[] = [prob.primarySkill, ...prob.secondarySkills];
@@ -191,7 +276,7 @@ export function recomputeUserState(
       list.push(quality);
       skillScores.set(skillId, list);
 
-      if (sub.verdict === "AC") {
+      if (sub.verdict === "AC" && !wasSolutionAssisted) {
         const solvedSet = skillSolvedProblems.get(skillId) ?? new Set<string>();
         solvedSet.add(prob.id);
         skillSolvedProblems.set(skillId, solvedSet);

@@ -141,11 +141,14 @@ export interface PublicProblemDetail {
     seedMysql: string;
     seedPostgres: string;
   }>;
+  displayNumber?: number;
   hiddenTestCount: number;
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;
     attempts: number;
     lastAttemptAt?: string;
+    viewedSolution?: boolean;
+    needsIndependentRetry?: boolean;
   };
 }

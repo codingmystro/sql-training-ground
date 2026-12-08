@@ -61,6 +61,7 @@ export interface UpdateApplyResult {
 
 export interface ProblemListItem {
   id: string;
+  displayNumber?: number;
   slug: string;
   source: "curated" | "ai_generated";
   title: string;
@@ -77,6 +78,8 @@ export interface ProblemListItem {
     postgresSolved: boolean;
     attempts: number;
     lastAttemptAt?: string;
+    viewedSolution?: boolean;
+    needsIndependentRetry?: boolean;
   };
   srs?: {
     isDue: boolean;
@@ -185,6 +188,10 @@ export interface AdaptiveSessionItem {
 export interface AdaptiveSession {
   sessionId: string;
   mode: SessionMode;
+  isMockTest?: boolean;
+  mockMix?: "full" | "foundation" | "advanced";
+  mockFinished?: boolean;
+  mockVerdicts?: Record<string, Verdict>;
   createdAt: string;
   items: AdaptiveSessionItem[];
   recommendedAiGap?: {
@@ -294,6 +301,8 @@ export interface ExplainResponse {
   dialect: Dialect;
   analyze: boolean;
   execTimeMs: number;
+  verdict?: "good" | "watch" | "slow";
+  summary?: string;
   nodes: ExplainPlanNode[];
   insights: ExplainInsight[];
   rawJson?: unknown;

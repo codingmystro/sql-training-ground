@@ -92,6 +92,38 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
 
       {result && result.ok && (
         <div className="space-y-3">
+          {/* Plain-English Verdict & Explanation */}
+          {result.summary && (
+            <div
+              className={`rounded-xl border p-3.5 ${
+                result.verdict === "good"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                  : result.verdict === "slow"
+                    ? "border-rose-500/40 bg-rose-500/10 text-rose-900 dark:text-rose-200"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold">
+                  {result.verdict === "good" ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                  )}
+                  <span>
+                    {result.verdict === "good"
+                      ? "Good Execution Plan"
+                      : result.verdict === "slow"
+                        ? "Slow Plan — Needs Optimization"
+                        : "Watch Out — Optimization Tip"}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] opacity-80">{result.execTimeMs}ms</span>
+              </div>
+              <p className="mt-1.5 leading-relaxed opacity-95">{result.summary}</p>
+            </div>
+          )}
+
           {/* Optimization Insights */}
           {result.insights.length > 0 && (
             <div className="space-y-1.5">
@@ -125,8 +157,8 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
           {result.nodes.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                <span>Execution Operator Tree ({result.nodes.length} nodes)</span>
-                <span className="font-mono normal-case">{result.execTimeMs}ms</span>
+                <span>Step-by-Step Execution Tree ({result.nodes.length} steps)</span>
+                <span className="font-normal normal-case">Read deepest step → up</span>
               </div>
               <div className="space-y-1.5">
                 {result.nodes.map((node) => (
@@ -186,11 +218,11 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
             </div>
           )}
 
-          {/* MySQL EXPLAIN ANALYZE tree text (if present) */}
+          {/* MySQL EXPLAIN ANALYZE tree text (collapsed by default to stay beginner-friendly) */}
           {result.rawText && (
-            <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5" open>
+            <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
               <summary className="cursor-pointer font-semibold text-[var(--text-secondary)]">
-                MySQL 8 EXPLAIN ANALYZE Output
+                Raw MySQL 8 EXPLAIN ANALYZE Tree (advanced)
               </summary>
               <pre className="mt-2 overflow-x-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 font-mono text-[11px] text-[var(--text-primary)]">
                 {result.rawText}

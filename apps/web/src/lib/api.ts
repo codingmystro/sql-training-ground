@@ -119,6 +119,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  recordSolutionViewed: (payload: { problemId: string; dialect: Dialect }) =>
+    apiFetch<{ ok: boolean }>("/api/events/solution-viewed", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   createAdaptiveSession: (payload: {
     mode: SessionMode;
     count?: number;
@@ -130,6 +136,12 @@ export const api = {
     apiFetch<AdaptiveSession>("/api/sessions/adaptive", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  createMockTest: (payload?: { mix?: "full" | "foundation" | "advanced"; count?: number }) =>
+    apiFetch<AdaptiveSession>("/api/sessions/mock-test", {
+      method: "POST",
+      body: JSON.stringify(payload ?? { mix: "full", count: 5 }),
     }),
 
   getDraft: (problemId: string, dialect: Dialect) =>

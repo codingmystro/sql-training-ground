@@ -1,0 +1,96 @@
+{
+  "id": "cur_038_authors_viewing_own_articles",
+  "slug": "authors-viewing-own-articles",
+  "version": 1,
+  "source": "curated",
+  "title": "Authors Who Viewed Their Own Articles",
+  "difficulty": "easy",
+  "estimatedMinutes": 5,
+  "primarySkill": "select_filter_basics",
+  "secondarySkills": [],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "sql50_core",
+  "statementMd": "Find all authors who viewed **at least one of their own articles** (`author_id = viewer_id`).\n\nReturn a single column named `id`, with **no duplicates**, ordered by `id ASC`.",
+  "constraintsMd": "- The table has **no primary key** and may contain completely identical duplicate rows.\n- Rename the output column to `id` using `AS id`.",
+  "dialectNotes": {
+    "mysql": "Use `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",
+    "postgres": "Identical ANSI SQL: `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",
+    "keyDifferences": ["No dialect differences — reinforces DISTINCT, column aliasing (AS), and self-column comparison."]
+  },
+  "hints": [
+    "Filter rows where `author_id = viewer_id`.",
+    "An author might view their own article multiple times, so add `DISTINCT` (or `GROUP BY author_id`) and alias the column `AS id`.",
+    "SELECT DISTINCT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\nORDER BY id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "article_views",
+        "description": "No primary key; duplicate rows may exist. Each row records a viewer reading an article on a date.",
+        "columns": [
+          { "name": "article_id", "type": "INT", "nullable": false },
+          { "name": "author_id", "type": "INT", "nullable": false },
+          { "name": "viewer_id", "type": "INT", "nullable": false },
+          { "name": "view_date", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE article_views (article_id INT NOT NULL, author_id INT NOT NULL, viewer_id INT NOT NULL, view_date DATE NOT NULL);",
+    "postgres": "CREATE TABLE article_views (article_id INT NOT NULL, author_id INT NOT NULL, viewer_id INT NOT NULL, view_date DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Mixed Self Views and Duplicates",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Author 4 viewed their own article twice; author 7 viewed once; others only had external viewers.",
+      "seedMysql": "INSERT INTO article_views VALUES (1, 3, 5, '2025-08-01'), (1, 3, 6, '2025-08-02'), (2, 7, 7, '2025-08-01'), (2, 7, 6, '2025-08-02'), (4, 7, 1, '2025-07-22'), (3, 4, 4, '2025-07-21'), (3, 4, 4, '2025-07-21');",
+      "seedPostgres": "INSERT INTO article_views VALUES (1, 3, 5, '2025-08-01'), (1, 3, 6, '2025-08-02'), (2, 7, 7, '2025-08-01'), (2, 7, 6, '2025-08-02'), (4, 7, 1, '2025-07-22'), (3, 4, 4, '2025-07-21'), (3, 4, 4, '2025-07-21');"
+    },
+    {
+      "id": "tc_hidden_many_dups",
+      "name": "Hidden: Multiple Self Views Across Articles",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Author 2 views multiple own articles on different days — must appear only once, sorted ascending.",
+      "seedMysql": "INSERT INTO article_views VALUES (10, 9, 9, '2025-01-01'), (11, 2, 2, '2025-01-02'), (12, 2, 2, '2025-01-03'), (13, 2, 2, '2025-01-04');",
+      "seedPostgres": "INSERT INTO article_views VALUES (10, 9, 9, '2025-01-01'), (11, 2, 2, '2025-01-02'), (12, 2, 2, '2025-01-03'), (13, 2, 2, '2025-01-04');"
+    },
+    {
+      "id": "tc_hidden_no_self_views",
+      "name": "Hidden: Zero Self Views",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No author viewed their own article — must return 0 rows.",
+      "seedMysql": "INSERT INTO article_views VALUES (1, 1, 2, '2025-05-01'), (2, 2, 1, '2025-05-02');",
+      "seedPostgres": "INSERT INTO article_views VALUES (1, 1, 2, '2025-05-01'), (2, 2, 1, '2025-05-02');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Views Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty input table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT DISTINCT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\nORDER BY id ASC",
+    "postgresSql": "SELECT DISTINCT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\nORDER BY id ASC",
+    "explanationMd": "Compare `author_id = viewer_id` to keep self-views, deduplicate with `DISTINCT`, alias as `id`, and sort ascending.",
+    "buggyQueries": [
+      {
+        "label": "Forgets DISTINCT (duplicates authors who viewed own articles multiple times)",
+        "dialect": "both",
+        "sql": "SELECT author_id AS id FROM article_views WHERE author_id = viewer_id ORDER BY id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_many_dups"]
+      }
+    ]
+  }
+}

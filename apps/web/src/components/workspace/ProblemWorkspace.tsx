@@ -6,14 +6,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Code2,
+  Eye,
   History,
   Loader2,
+  Lock,
   Play,
   Plus,
   Send,
@@ -26,7 +29,7 @@ import {
 } from "lucide-react";
 import { TRAP_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
-import { clearActiveSession, loadActiveSession } from "@/lib/session-storage";
+import { clearActiveSession, loadActiveSession, saveActiveSession } from "@/lib/session-storage";
 import type {
   AdaptiveSession,
   Dialect,
@@ -44,6 +47,7 @@ import { AiCoachPanel } from "./AiCoachPanel";
 import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
+import { MockTestScorecardModal } from "./MockTestScorecardModal";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
@@ -83,6 +87,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [unlockedHintTier, setUnlockedHintTier] = useState<0 | 1 | 2 | 3>(0);
   const [solution, setSolution] = useState<SolutionResponse | null>(null);
   const [loadingSolution, setLoadingSolution] = useState(false);
+  const [solutionUnlockedInSession, setSolutionUnlockedInSession] = useState(false);
+  const [recordingSolutionView, setRecordingSolutionView] = useState(false);
+  const [scorecardOpen, setScorecardOpen] = useState(false);
 
   // Optional Timer (off by default to keep practice relaxed; preference saved in localStorage)
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -139,6 +146,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     setLoadError(null);
     setGradeResult(null);
     setSolution(null);
+    setSolutionUnlockedInSession(false);
     setUnlockedHintTier(0);
     setElapsedSec(0);
     setIsCustomSelected(false);
@@ -249,6 +257,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       const firstFail = res.testResults.findIndex((t) => t.verdict !== "AC");
       setSelectedResultIdx(firstFail >= 0 ? firstFail : 0);
 
+      // Record per-question verdict inside active Mock Test session
+      if (activeSession?.isMockTest) {
+        const prevVerdicts = activeSession.mockVerdicts ?? {};
+        const nextVerdict = prevVerdicts[problem.id] === "AC" ? "AC" : res.verdict;
+        const updatedSession: AdaptiveSession = {
+          ...activeSession,
+          mockVerdicts: { ...prevVerdicts, [problem.id]: nextVerdict },
+        };
+        setActiveSession(updatedSession);
+        saveActiveSession(updatedSession);
+      }
+
       // Refresh problem status & submissions list
       const refreshed = await api.getProblem(problem.slug);
       setProblem(refreshed.problem);
@@ -280,10 +300,25 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     if (!problem || solution || loadingSolution) return;
     setLoadingSolution(true);
     try {
-      const res = await api.getSolution(problem.slug);
-      setSolution(res);
+      const s = await api.getSolution(problem.slug);
+      setSolution(s);
     } finally {
       setLoadingSolution(false);
+    }
+  };
+
+  const handleRevealSolution = async () => {
+    if (!problem) return;
+    setRecordingSolutionView(true);
+    try {
+      await api.recordSolutionViewed({ problemId: problem.id, dialect });
+      setSolutionUnlockedInSession(true);
+      const refreshed = await api.getProblem(problem.slug);
+      setProblem(refreshed.problem);
+    } catch {
+      setSolutionUnlockedInSession(true);
+    } finally {
+      setRecordingSolutionView(false);
     }
   };
 
@@ -361,9 +396,23 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       ? activeSession.items[sessionIdx + 1]
       : null;
 
+  const isBlindMock = Boolean(activeSession?.isMockTest && !activeSession.mockFinished);
+  const isSolvedCleanly = Boolean(
+    (problem.status.mysqlSolved || problem.status.postgresSolved) && !problem.status.needsIndependentRetry
+  );
+  const canSeeSolutionUnblurred = isSolvedCleanly || solutionUnlockedInSession;
+
   const navigateSessionItem = (target: NonNullable<typeof sessionItem>) => {
     if (!activeSession) return;
     router.push(`/problems/${target.slug}?session=${activeSession.sessionId}&dialect=${target.suggestedDialect}`);
+  };
+
+  const handleFinishMockTest = () => {
+    if (!activeSession) return;
+    const finished: AdaptiveSession = { ...activeSession, mockFinished: true };
+    setActiveSession(finished);
+    saveActiveSession(finished);
+    setScorecardOpen(true);
   };
 
   const handleSkipInSession = async () => {
@@ -371,6 +420,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     void api.recordSkip({ problemId: problem.id, sessionId: activeSession.sessionId }).catch(() => undefined);
     if (nextSessionItem) {
       navigateSessionItem(nextSessionItem);
+    } else if (activeSession.isMockTest) {
+      handleFinishMockTest();
     } else {
       clearActiveSession();
       router.push("/");
@@ -379,13 +430,81 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   return (
     <div className="flex h-[calc(100vh-3.25rem)] flex-col overflow-hidden bg-[var(--bg-app)]">
-      {/* Adaptive Session Navigation Strip (when inside an active session) */}
+      {/* Blind Mock Test Strip OR Adaptive Session Strip */}
       {activeSession && sessionItem && (
+        activeSession.isMockTest ? (
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-indigo-500/30 bg-indigo-500/[0.08] px-3 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-300">
+                <Award className="h-3.5 w-3.5" />
+                <span>{isBlindMock ? "Blind Mock Test" : "Mock Test Review"}</span>
+              </span>
+
+              {/* Clickable Q1..Q5 Navigator */}
+              <div className="flex items-center gap-1">
+                {activeSession.items.map((it, i) => {
+                  const v = activeSession.mockVerdicts?.[it.problemId];
+                  const active = i === sessionIdx;
+                  return (
+                    <button
+                      key={it.problemId}
+                      type="button"
+                      onClick={() => navigateSessionItem(it)}
+                      className={`inline-flex h-6 items-center gap-1 rounded px-2 font-mono text-[11px] font-semibold transition ${
+                        active
+                          ? "bg-indigo-600 text-white"
+                          : v === "AC"
+                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : v
+                              ? "border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              : "border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <span>Q{i + 1}</span>
+                      {v === "AC" && <span>✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {nextSessionItem && (
+                <button
+                  type="button"
+                  onClick={() => navigateSessionItem(nextSessionItem)}
+                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-indigo-500/40"
+                >
+                  Next Q <ChevronRight className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleFinishMockTest}
+                className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+              >
+                <Award className="h-3 w-3" />
+                <span>{activeSession.mockFinished ? "View Scorecard" : "Finish & Grade Test"}</span>
+              </button>
+              <button
+                type="button"
+                title="Exit Mock Test"
+                onClick={() => {
+                  clearActiveSession();
+                  setActiveSession(null);
+                }}
+                className="ml-0.5 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/[0.08] px-3 text-xs">
           <div className="flex min-w-0 items-center gap-2">
             <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
               <Zap className="h-3.5 w-3.5" />
-              Adaptive Session ({sessionIdx + 1}/{activeSession.items.length})
+              Practice Session ({sessionIdx + 1}/{activeSession.items.length})
             </span>
             <span className="hidden truncate text-[var(--text-secondary)] sm:inline">
               · {sessionItem.reasonDetail}
@@ -430,7 +549,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             )}
             <button
               type="button"
-              title="Exit Adaptive Session"
+              title="Exit Practice Session"
               onClick={() => {
                 clearActiveSession();
                 setActiveSession(null);
@@ -441,29 +560,40 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             </button>
           </div>
         </div>
+        )
       )}
 
       {/* Workspace Action Bar */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
-            href="/problems"
+            href="/"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            title="Back to Problem Bank"
+            title="Back to Dashboard"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </Link>
-          <h1 className="truncate text-sm font-semibold text-[var(--text-primary)]">{problem.title}</h1>
-          <DifficultyBadge difficulty={problem.difficulty} />
-          <div className="hidden lg:block">
-            <TrackBadge track={problem.track} />
-          </div>
-          <div className="hidden xl:block">
-            <DialectBadges
-              mysqlSolved={problem.status.mysqlSolved}
-              postgresSolved={problem.status.postgresSolved}
-            />
-          </div>
+          <h1 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            {isBlindMock
+              ? `Q${sessionIdx + 1}. ${problem.title}`
+              : problem.displayNumber
+                ? `${problem.displayNumber}. ${problem.title}`
+                : problem.title}
+          </h1>
+          {!isBlindMock && <DifficultyBadge difficulty={problem.difficulty} />}
+          {!isBlindMock && (
+            <div className="hidden lg:block">
+              <TrackBadge track={problem.track} />
+            </div>
+          )}
+          {!isBlindMock && (
+            <div className="hidden xl:block">
+              <DialectBadges
+                mysqlSolved={problem.status.mysqlSolved}
+                postgresSolved={problem.status.postgresSolved}
+              />
+            </div>
+          )}
         </div>
 
         {/* Center/Right: Dialect Switcher + Timer + Run / Submit */}
@@ -575,17 +705,29 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   examples={examples}
                   revealedHintTier={unlockedHintTier}
                   onUnlockHint={(tier) => void handleUnlockHint(tier)}
+                  blindMode={isBlindMock}
+                  blindQuestionIndex={sessionIdx >= 0 ? sessionIdx : undefined}
                 />
               )}
 
               {leftTab === "coach" && (
-                <AiCoachPanel
-                  problem={problem}
-                  dialect={dialect}
-                  currentSql={sqlByDialect[dialect]}
-                  lastResult={gradeResult}
-                  onHintTierUsed={(tier) => setUnlockedHintTier((prev) => (tier > prev ? tier : prev))}
-                />
+                isBlindMock ? (
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-indigo-500" />
+                    <div className="font-bold text-[var(--text-primary)]">AI Coach is Locked During Mock Test</div>
+                    <p className="mt-1 text-[var(--text-secondary)]">
+                      Complete your 5 questions and click <strong>Finish &amp; Grade Test</strong> above to unlock coaching and solutions.
+                    </p>
+                  </div>
+                ) : (
+                  <AiCoachPanel
+                    problem={problem}
+                    dialect={dialect}
+                    currentSql={sqlByDialect[dialect]}
+                    lastResult={gradeResult}
+                    onHintTierUsed={(tier) => setUnlockedHintTier((prev) => (tier > prev ? tier : prev))}
+                  />
+                )
               )}
 
               {leftTab === "submissions" && (
@@ -645,62 +787,122 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               )}
 
               {leftTab === "solution" && (
-                <div className="space-y-4">
-                  {loadingSolution ? (
-                    <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                      <Loader2 className="h-4 w-4 animate-spin" /> Loading verified reference solutions...
-                    </div>
-                  ) : solution ? (
-                    <>
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-                        <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                          Explanation
-                        </div>
-                        <MarkdownView content={solution.explanationMd} />
+                isBlindMock ? (
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-indigo-500" />
+                    <div className="font-bold text-[var(--text-primary)]">Solution is Locked During Mock Test</div>
+                    <p className="mt-1 text-[var(--text-secondary)]">
+                      Solve as many of the 5 questions as you can on your own, then click <strong>Finish &amp; Grade Test</strong> to unlock all solutions.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="relative space-y-4">
+                    {loadingSolution ? (
+                      <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Loading verified reference solutions...
                       </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                            Reference · MySQL 8.0
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDialect("mysql");
-                              handleSqlChange(solution.mysqlSql);
-                            }}
-                            className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-                          >
-                            Copy to Editor
-                          </button>
+                    ) : solution ? (
+                      <>
+                        {!canSeeSolutionUnblurred && (
+                          <div className="absolute inset-0 z-10 flex items-start justify-center pt-10">
+                            <div className="mx-4 max-w-sm space-y-3 rounded-2xl border border-amber-500/40 bg-[var(--bg-panel)]/95 p-5 text-center shadow-xl backdrop-blur-xs">
+                              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                                <Lock className="h-5 w-5" />
+                              </div>
+                              <div className="space-y-1">
+                                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                                  Reveal Reference Solution?
+                                </h3>
+                                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                                  You haven&apos;t solved this problem independently yet. Viewing the solution will flag it as{" "}
+                                  <strong className="text-amber-700 dark:text-amber-300">
+                                    Viewed Solution · Needs Retry
+                                  </strong>{" "}
+                                  so you&apos;ll be reminded to solve it again without peeking.
+                                </p>
+                              </div>
+                              <div className="flex items-center justify-center gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setLeftTab("description")}
+                                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                >
+                                  Keep Trying
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={recordingSolutionView}
+                                  onClick={() => void handleRevealSolution()}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                                >
+                                  {recordingSolutionView ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Eye className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>Yes, Show Solution</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          className={`space-y-4 transition ${
+                            !canSeeSolutionUnblurred ? "pointer-events-none select-none blur-md opacity-60" : ""
+                          }`}
+                        >
+                          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
+                            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                              Explanation
+                            </div>
+                            <MarkdownView content={solution.explanationMd} />
+                          </div>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                Reference · MySQL 8.0
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDialect("mysql");
+                                  handleSqlChange(solution.mysqlSql);
+                                }}
+                                className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                              >
+                                Copy to Editor
+                              </button>
+                            </div>
+                            <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                              <code>{solution.mysqlSql}</code>
+                            </pre>
+                          </div>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+                                Reference · PostgreSQL 16
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDialect("postgres");
+                                  handleSqlChange(solution.postgresSql);
+                                }}
+                                className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                              >
+                                Copy to Editor
+                              </button>
+                            </div>
+                            <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                              <code>{solution.postgresSql}</code>
+                            </pre>
+                          </div>
                         </div>
-                        <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
-                          <code>{solution.mysqlSql}</code>
-                        </pre>
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-sky-700 dark:text-sky-300">
-                            Reference · PostgreSQL 16
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDialect("postgres");
-                              handleSqlChange(solution.postgresSql);
-                            }}
-                            className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-                          >
-                            Copy to Editor
-                          </button>
-                        </div>
-                        <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
-                          <code>{solution.postgresSql}</code>
-                        </pre>
-                      </div>
-                    </>
-                  ) : null}
-                </div>
+                      </>
+                    ) : null}
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -981,7 +1183,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             </div>
                           </div>
 
-                          {activeResultTest.verdict !== "AC" && (
+                          {activeResultTest.verdict !== "AC" && !isBlindMock && (
                             <FailureDiagnosisBox
                               testResult={activeResultTest}
                               userSql={sqlByDialect[dialect]}
@@ -999,15 +1201,17 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
                           {activeResultTest.diff && <CellDiffTable diff={activeResultTest.diff} />}
 
-                          {/* Input Tables Preview (Auto-expanded when failed so edge-case rows are obvious) */}
+                          {/* Input Tables Preview (Public failed tests open by default; Hidden tests stay collapsed to train edge-case thinking) */}
                           {activeResultTest.inputPreview && Object.keys(activeResultTest.inputPreview).length > 0 && (
                             <details
                               key={`${activeResultTest.testCaseId}-${activeResultTest.verdict}`}
-                              open={activeResultTest.verdict !== "AC"}
+                              open={activeResultTest.verdict !== "AC" && activeResultTest.visibility === "public"}
                               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs"
                             >
                               <summary className="cursor-pointer font-semibold text-[var(--text-secondary)]">
-                                Input Tables for This Test ({Object.keys(activeResultTest.inputPreview).join(", ")})
+                                {activeResultTest.visibility === "hidden"
+                                  ? `Hidden Edge-Case Input (click to reveal: ${Object.keys(activeResultTest.inputPreview).join(", ")})`
+                                  : `Input Tables for This Test (${Object.keys(activeResultTest.inputPreview).join(", ")})`}
                               </summary>
                               <div className="mt-2.5 grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {Object.entries(activeResultTest.inputPreview).map(([tbl, data]) => (
@@ -1060,6 +1264,19 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           </div>
         </section>
       </div>
+
+      {activeSession?.isMockTest && (
+        <MockTestScorecardModal
+          open={scorecardOpen}
+          session={activeSession}
+          onClose={() => setScorecardOpen(false)}
+          onExitTest={() => {
+            clearActiveSession();
+            setActiveSession(null);
+            setScorecardOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
