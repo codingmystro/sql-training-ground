@@ -809,6 +809,16 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     if (!problem) {
       return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
     }
+    // The review shows reference SQL, so it is locked until this dialect is solved.
+    // Otherwise it is an unrecorded peek at the answer (see docs/decisions.md, 2026-12-09).
+    const prog = userState.problemProgress[problem.id];
+    const solvedHere =
+      parsed.data.dialect === "mysql" ? prog?.mysqlSolved : prog?.postgresSolved;
+    if (!solvedHere) {
+      return reply.code(403).send({
+        error: "Review unlocks after you pass this problem in this engine.",
+      });
+    }
 
     return getPostAcReview(
       {
