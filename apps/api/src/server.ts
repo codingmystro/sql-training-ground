@@ -30,6 +30,7 @@ import {
   sortProblemsForCourse,
   type RecomputedUserState,
 } from "./adaptive/recompute.js";
+import { buildWeaknessReportMarkdown, formatLocalDate } from "./adaptive/weakness-report.js";
 import { buildAdaptiveSession } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
@@ -811,6 +812,30 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           }
         : null,
     };
+  });
+
+  // GET /api/reports/weakness?format=md
+  app.get("/api/reports/weakness", async (req, reply) => {
+    const query = req.query as Record<string, string | undefined>;
+    const format = (query.format ?? "md").toLowerCase();
+    if (format !== "md") {
+      return reply.code(400).send({ error: `Unsupported format "${format}". Use ?format=md.` });
+    }
+
+    const now = new Date();
+    const dateStr = formatLocalDate(now);
+    const markdown = buildWeaknessReportMarkdown({
+      problems,
+      events,
+      userState,
+      now,
+    });
+
+    return reply
+      .header("Content-Type", "text/markdown; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="weakness-report-${dateStr}.md"`)
+      .header("Access-Control-Expose-Headers", "Content-Disposition")
+      .send(markdown);
   });
 
   // GET /api/drafts/:problemId/:dialect

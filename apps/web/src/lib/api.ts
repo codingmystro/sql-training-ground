@@ -58,6 +58,29 @@ export const api = {
 
   getDashboard: () => apiFetch<DashboardResponse>("/api/dashboard"),
 
+  getWeaknessReportMd: async (): Promise<{ markdown: string; filename: string }> => {
+    const res = await fetch(`${API_BASE}/api/reports/weakness?format=md`, {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      let msg = `API error (${res.status})`;
+      try {
+        const body = (await res.json()) as { error?: string };
+        if (body.error) msg = body.error;
+      } catch {
+        // keep default
+      }
+      throw new Error(msg);
+    }
+    const markdown = await res.text();
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const filename = match?.[1] ?? `weakness-report-${today}.md`;
+    return { markdown, filename };
+  },
+
   getRoadmap: () => apiFetch<RoadmapResponse>("/api/roadmap"),
 
   getProblems: (params?: Record<string, string | undefined>) => {
