@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUpCircle,
   BookOpen,
+  ChevronDown,
   Database,
   LayoutDashboard,
   ListChecks,
@@ -15,6 +16,7 @@ import {
   Power,
   RefreshCw,
   Sun,
+  UserRound,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { HealthResponse, LauncherStatus, UpdateCheckResult } from "@/lib/types";
@@ -35,6 +37,25 @@ export function TopNav() {
 
   const [launcherStatus, setLauncherStatus] = useState<LauncherStatus | null>(null);
   const [quitModalOpen, setQuitModalOpen] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   const loadHealth = useCallback(async () => {
     try {
@@ -98,6 +119,8 @@ export function TopNav() {
   const currentVersion = updateInfo?.currentVersion ?? health?.appVersion ?? "1.0.0";
   const latestVersion = updateInfo?.latestVersion ?? currentVersion;
   const hasUpdate = updateInfo?.status === "update_available";
+  // Unknown (still loading) counts as fine so the dot doesn't flash red on startup.
+  const enginesOk = !health || (health.engines.mysql.ok && health.engines.postgres.ok);
   const hasNewVersion = hasUpdate && latestVersion !== currentVersion;
   const commitsBehind = updateInfo?.commitsBehind ?? 0;
   const updateBadgeLabel = hasNewVersion
@@ -142,14 +165,8 @@ export function TopNav() {
             </nav>
           </div>
 
-          {/* Right: Live DB Engine Status + Version/Check Update + Sync + Dark/Light Toggle */}
+          {/* Right: Profile menu (engines, version/update, sync, theme) + Quit */}
           <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs md:flex">
-              <EngineDot label="MySQL 8" ok={health?.engines.mysql.ok} detail={health?.engines.mysql.version} />
-              <span className="h-3 w-px bg-[var(--border-subtle)]" />
-              <EngineDot label="PG 16" ok={health?.engines.postgres.ok} detail={health?.engines.postgres.version} />
-            </div>
-
             {/* One-Click Desktop App Prompt (hidden automatically once created) */}
             {launcherStatus && !launcherStatus.desktopAppInstalled && (
               <button
@@ -166,71 +183,113 @@ export function TopNav() {
               </button>
             )}
 
-            {/* Version & Check Update Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setUpdateModalOpen(true);
-                void runUpdateCheck();
-                void loadLauncherStatus();
-              }}
-              title={updateTooltip}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 font-mono text-xs font-semibold transition ${
-                hasUpdate
-                  ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {hasUpdate ? (
-                <>
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                  <span>{updateBadgeLabel}</span>
-                </>
-              ) : (
-                <>
-                  <ArrowUpCircle className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-pulse text-sky-500" : ""}`} />
-                  <span>v{currentVersion}</span>
-                </>
-              )}
-            </button>
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                title={hasUpdate ? updateTooltip : "Profile, engines, updates, sync and theme"}
+                className={`relative inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                  pathname.startsWith("/profile") || menuOpen
+                    ? "border-[var(--border-subtle)] bg-slate-200/80 text-slate-900 dark:bg-slate-800 dark:text-white"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <UserRound className="h-4 w-4" />
+                <span className="hidden sm:inline">Profile</span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    !enginesOk ? "bg-rose-500" : hasUpdate ? "animate-pulse bg-emerald-500" : "bg-emerald-500/60"
+                  }`}
+                  title={!enginesOk ? "A database engine is down" : hasUpdate ? updateBadgeLabel : "All good"}
+                />
+                <ChevronDown className={`h-3.5 w-3.5 transition ${menuOpen ? "rotate-180" : ""}`} />
+              </button>
 
-            <button
-              type="button"
-              onClick={handleSyncReload}
-              title={
-                health
-                  ? `Reload synced DATA_DIR (${health.dataDir}) — Machine: ${health.machineId}`
-                  : "Reload DATA_DIR sync"
-              }
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
-                syncedFlash
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${reloading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{syncedFlash ? "Synced ✓" : "Sync"}</span>
-            </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-10 z-40 w-72 space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 text-sm shadow-xl"
+                >
+                  <Link
+                    href="/profile"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                  >
+                    <UserRound className="h-4 w-4 text-emerald-500" />
+                    <span>My profile &amp; rounds</span>
+                  </Link>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-            >
-              {theme === "dark" ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">Light</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-indigo-500" />
-                  <span className="hidden sm:inline">Dark</span>
-                </>
+                  <div className="mx-1 border-t border-[var(--border-subtle)]" />
+
+                  <div className="space-y-1.5 px-2.5 py-2 text-xs">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Database engines</div>
+                    <EngineRow label="MySQL 8" ok={health?.engines.mysql.ok} detail={health?.engines.mysql.version} />
+                    <EngineRow label="PostgreSQL 16" ok={health?.engines.postgres.ok} detail={health?.engines.postgres.version} />
+                  </div>
+
+                  <div className="mx-1 border-t border-[var(--border-subtle)]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setUpdateModalOpen(true);
+                      void runUpdateCheck();
+                      void loadLauncherStatus();
+                    }}
+                    title={updateTooltip}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <ArrowUpCircle className={`h-4 w-4 ${checkingUpdate ? "animate-pulse text-sky-500" : ""}`} />
+                      Updates
+                    </span>
+                    {hasUpdate ? (
+                      <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        {updateBadgeLabel}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-xs text-[var(--text-muted)]">v{currentVersion}</span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleSyncReload()}
+                    title={
+                      health
+                        ? `Reload synced DATA_DIR (${health.dataDir}) — Machine: ${health.machineId}`
+                        : "Reload DATA_DIR sync"
+                    }
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <RefreshCw className={`h-4 w-4 ${reloading ? "animate-spin" : ""}`} />
+                      Sync progress
+                    </span>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      {syncedFlash ? "Synced ✓" : health?.machineId ?? ""}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={toggleTheme}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-500" />}
+                      {theme === "dark" ? "Light mode" : "Dark mode"}
+                    </span>
+                  </button>
+                </div>
               )}
-            </button>
+            </div>
 
             <button
               type="button"
@@ -265,7 +324,7 @@ export function TopNav() {
   );
 }
 
-function EngineDot({ label, ok, detail }: { label: string; ok?: boolean; detail?: string }) {
+function EngineRow({ label, ok, detail }: { label: string; ok?: boolean; detail?: string }) {
   const color =
     ok === undefined
       ? "bg-slate-400"
@@ -273,9 +332,14 @@ function EngineDot({ label, ok, detail }: { label: string; ok?: boolean; detail?
         ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]"
         : "bg-rose-500";
   return (
-    <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]" title={detail || label}>
-      <span className={`h-2 w-2 rounded-full ${color}`} />
-      <span className="font-medium">{label}</span>
-    </span>
+    <div className="flex items-center justify-between text-[var(--text-secondary)]">
+      <span className="inline-flex items-center gap-2">
+        <span className={`h-2 w-2 rounded-full ${color}`} />
+        <span className="font-medium">{label}</span>
+      </span>
+      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+        {ok === undefined ? "checking…" : ok ? detail || "running" : "not running"}
+      </span>
+    </div>
   );
 }

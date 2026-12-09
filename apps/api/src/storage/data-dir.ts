@@ -3,9 +3,11 @@ import path from "node:path";
 import {
   HistoryEventSchema,
   ProblemDefinitionSchema,
+  TrainingEventSchema,
   type Dialect,
   type HistoryEvent,
   type ProblemDefinition,
+  type TrainingEvent,
 } from "@stg/shared";
 import type { AppConfig } from "../config.js";
 
@@ -75,8 +77,17 @@ export class DataDirStore {
    * and returns events ordered chronologically.
    */
   async loadAllHistoryEvents(): Promise<HistoryEvent[]> {
+    return (await this.loadHistory()).events;
+  }
+
+  /**
+   * Same files as loadAllHistoryEvents, but also returns Dragon Warrior Training markers, which
+   * are stored alongside history events and parsed with their own schema.
+   */
+  async loadHistory(): Promise<{ events: HistoryEvent[]; trainingEvents: TrainingEvent[] }> {
     await this.ensureDirs();
     const byId = new Map<string, HistoryEvent>();
+    const trainingById = new Map<string, TrainingEvent>();
 
     let files: string[] = [];
     try {
@@ -86,7 +97,7 @@ export class DataDirStore {
         .map((e) => path.join(this.historyDir, e.name))
         .sort();
     } catch {
-      return [];
+      return { events: [], trainingEvents: [] };
     }
 
     for (const filePath of files) {
@@ -97,9 +108,15 @@ export class DataDirStore {
           const trimmed = line.trim();
           if (!trimmed) continue;
           try {
-            const parsed = HistoryEventSchema.safeParse(JSON.parse(trimmed));
-            if (parsed.success && !byId.has(parsed.data.eventId)) {
-              byId.set(parsed.data.eventId, parsed.data);
+            const json: unknown = JSON.parse(trimmed);
+            const parsed = HistoryEventSchema.safeParse(json);
+            if (parsed.success) {
+              if (!byId.has(parsed.data.eventId)) byId.set(parsed.data.eventId, parsed.data);
+              continue;
+            }
+            const training = TrainingEventSchema.safeParse(json);
+            if (training.success && !trainingById.has(training.data.eventId)) {
+              trainingById.set(training.data.eventId, training.data);
             }
           } catch {
             // Skip malformed line without crashing
@@ -110,13 +127,16 @@ export class DataDirStore {
       }
     }
 
-    return Array.from(byId.values()).sort((a, b) => a.ts.localeCompare(b.ts));
+    return {
+      events: Array.from(byId.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
+      trainingEvents: Array.from(trainingById.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
+    };
   }
 
   /**
    * Appends a single event to this machine's monthly JSONL file (conflict-free across devices).
    */
-  async appendEvent(event: HistoryEvent): Promise<void> {
+  async appendEvent(event: HistoryEvent | TrainingEvent): Promise<void> {
     await this.ensureDirs();
     const month = event.ts.slice(0, 7); // YYYY-MM
     const fileName = `${this.config.machineId}-${month}.jsonl`;

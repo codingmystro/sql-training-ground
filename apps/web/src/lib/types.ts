@@ -148,6 +148,11 @@ export interface DashboardResponse {
   };
   skillMastery: SkillMasteryItem[];
   trapStats: TrapStatItem[];
+  /** "training" = Dragon Warrior Training. Round 1 of training is the unmeasured mistake round. */
+  practiceMode?: PracticeMode;
+  /** 0 until training is entered for the first time. */
+  currentRound?: number;
+  firstMeasuredRound?: number;
   dueReviews: DueReviewItem[];
   recentSubmissions: Array<
     SubmissionEvaluatedEvent & {
@@ -169,6 +174,56 @@ export interface DashboardResponse {
 export interface RoadmapResponse {
   roadmap: RoadmapSkillNode[];
   kpis: DashboardResponse["kpis"];
+  practiceMode?: PracticeMode;
+  currentRound?: number;
+}
+
+// Practice rounds (Profile page) — mirrors apps/api/src/adaptive/rounds.ts
+export type RoundResultStatus = "clean" | "solved" | "unsolved";
+export type GrowthStatus = "mastered" | "improving" | "struggling" | "not_retried" | "not_started";
+export type CleanRule = "strict" | "allow_hint_1";
+export type PracticeMode = "normal" | "training";
+
+export interface ProblemRoundResult {
+  round: number;
+  status: RoundResultStatus;
+  submissions: number;
+  wrongBeforeAc: number | null;
+  maxHintTier: 0 | 1 | 2 | 3;
+  viewedSolution: boolean;
+  trapsHit: TrapTag[];
+}
+
+export interface ProblemGrowth {
+  problemId: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  primarySkill: SkillId;
+  results: ProblemRoundResult[];
+  status: GrowthStatus;
+}
+
+export interface RoundSummary {
+  round: number;
+  startedAt: string;
+  measured: boolean;
+  attempted: number;
+  clean: number;
+  solved: number;
+  unsolved: number;
+  wrongSubmissions: number;
+  trapHits: number;
+}
+
+export interface ProfileResponse {
+  mode: PracticeMode;
+  currentRound: number;
+  firstMeasuredRound: number;
+  cleanRule: CleanRule;
+  rounds: RoundSummary[];
+  problems: ProblemGrowth[];
+  totals: Record<GrowthStatus, number>;
 }
 
 export type SessionMode = "balanced" | "weakness_drill" | "spaced_review" | "topic_focus";

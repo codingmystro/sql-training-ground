@@ -73,3 +73,38 @@ export type SubmissionEvaluatedEvent = z.infer<typeof SubmissionEvaluatedEventSc
 export type HintUsedEvent = z.infer<typeof HintUsedEventSchema>;
 export type SolutionViewedEvent = z.infer<typeof SolutionViewedEventSchema>;
 export type HistoryEvent = z.infer<typeof HistoryEventSchema>;
+
+/**
+ * Dragon Warrior Training (practice rounds). Kept OUT of HistoryEventSchema on purpose:
+ * these markers have no problemId, and every HistoryEvent consumer (SRS, recompute,
+ * weakness report) assumes one. They live in the same history/*.jsonl files so they sync
+ * across machines; an older app version simply fails to parse them and skips the line.
+ *
+ * Which mode/round a submission belongs to is derived from its timestamp, so existing
+ * history needs no migration (it is all Normal Practice).
+ */
+export const TrainingModeEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("training_mode"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  /** true = enter Dragon Warrior Training, false = back to Normal Practice. */
+  enabled: z.boolean(),
+});
+
+export const RoundStartedEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("round_started"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  round: z.number().int().min(2),
+});
+
+export const TrainingEventSchema = z.discriminatedUnion("type", [
+  TrainingModeEventSchema,
+  RoundStartedEventSchema,
+]);
+
+export type TrainingModeEvent = z.infer<typeof TrainingModeEventSchema>;
+export type RoundStartedEvent = z.infer<typeof RoundStartedEventSchema>;
+export type TrainingEvent = z.infer<typeof TrainingEventSchema>;
