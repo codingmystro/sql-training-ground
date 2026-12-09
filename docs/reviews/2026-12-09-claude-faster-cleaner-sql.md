@@ -13,6 +13,11 @@ Với 100.000 dòng, đáp án đó đọc nhiều dòng gấp 10–19 lần l�
 1. **Đo "số dòng engine đọc", không đo giây.** Giây thay đổi theo máy (Mac/Windows,
    tải Docker); số dòng đọc thì không. Luôn so với lời giải mẫu trên cùng dữ liệu,
    ngưỡng mặc định 5 lần (`maxRowsReadRatio`).
+   *Cập nhật theo trả lời của Alex:* 3 mức. Tối đa 3 lần là **quick**, 3–8 lần là
+   **average** (vẫn tính đủ, chỉ có lời nhắc nhẹ), trên 8 lần là **slow**
+   (`quickRowsReadRatio` = 3, `maxRowsReadRatio` = 8). Số mili giây chạy trên dữ liệu lớn
+   được hiện để tham khảo, không dùng để chấm. Ở Dragon Warrior, bài tự giải đúng mà chậm
+   vẫn tính **clean**, chỉ gắn thẻ "slow" trên Profile.
 2. **PostgreSQL:** `EXPLAIN (ANALYZE, FORMAT JSON)`, cộng mọi node `*Scan` (trừ
    Bitmap Index Scan): (Actual Rows + Rows Removed by Filter) × Actual Loops.
 3. **MySQL:** `EXPLAIN ANALYZE`. Số dòng thật trên dòng truy cập được tính SAU index

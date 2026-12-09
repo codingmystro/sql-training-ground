@@ -9,7 +9,8 @@
  * solution on the same data, never with a fixed number.
  */
 
-export type PerformanceStatus = "fast" | "slow" | "not_measured";
+/** "fast" is shown as "quick". "average" still counts fully; only "slow" is flagged. */
+export type PerformanceStatus = "fast" | "average" | "slow" | "not_measured";
 
 export interface PerformanceResult {
   status: PerformanceStatus;
@@ -18,14 +19,20 @@ export interface PerformanceResult {
   referenceRowsRead?: number;
   /** userRowsRead / referenceRowsRead, rounded to 1 decimal. */
   ratio?: number;
-  /** Allowed ratio for this problem. */
+  /** Above this ratio the answer is slow. */
   budgetRatio: number;
+  /** Up to this ratio the answer is quick; between the two it is average. */
+  quickRatio: number;
+  /** Wall time on the big dataset, for information only (it depends on the machine). */
+  userMs?: number;
+  referenceMs?: number;
   /** Row count of the largest table in the big dataset, for the message. */
   datasetRows?: number;
   message: string;
 }
 
-export const DEFAULT_ROWS_READ_BUDGET = 5;
+export const DEFAULT_ROWS_READ_BUDGET = 8;
+export const DEFAULT_QUICK_RATIO = 3;
 
 /** Below this many rows read the learner's query is never called slow (noise floor). */
 export const MIN_ROWS_READ_FOR_SLOW = 1000;
@@ -133,11 +140,13 @@ export function judgePerformance(params: {
   userRowsRead?: number;
   referenceRowsRead?: number;
   budgetRatio?: number;
+  quickRatio?: number;
   datasetRows?: number;
   userTimedOut?: boolean;
   timeoutMs?: number;
 }): PerformanceResult {
   const budgetRatio = params.budgetRatio ?? DEFAULT_ROWS_READ_BUDGET;
+  const quickRatio = Math.min(params.quickRatio ?? DEFAULT_QUICK_RATIO, budgetRatio);
   const { userRowsRead, referenceRowsRead, datasetRows } = params;
   const size = datasetRows ? ` on ${fmt(datasetRows)} rows` : "";
 
@@ -146,6 +155,7 @@ export function judgePerformance(params: {
     return {
       status: "slow",
       budgetRatio,
+      quickRatio,
       datasetRows,
       referenceRowsRead,
       message: `Correct, but slow: your query did not finish${secs ? ` within ${secs} s` : ""}${size}. The reference finishes easily, so your query is doing far more work than it needs.`,
@@ -156,6 +166,7 @@ export function judgePerformance(params: {
     return {
       status: "not_measured",
       budgetRatio,
+      quickRatio,
       datasetRows,
       userRowsRead,
       referenceRowsRead,
@@ -164,17 +175,23 @@ export function judgePerformance(params: {
   }
 
   const ratio = Math.round((userRowsRead / referenceRowsRead) * 10) / 10;
-  const slow = userRowsRead > referenceRowsRead * budgetRatio && userRowsRead >= MIN_ROWS_READ_FOR_SLOW;
+  const big = userRowsRead >= MIN_ROWS_READ_FOR_SLOW;
+  const slow = big && userRowsRead > referenceRowsRead * budgetRatio;
+  const average = !slow && big && userRowsRead > referenceRowsRead * quickRatio;
+  const read = `your query read ${fmt(userRowsRead)} rows${size}; the reference read ${fmt(referenceRowsRead)}`;
 
   return {
-    status: slow ? "slow" : "fast",
+    status: slow ? "slow" : average ? "average" : "fast",
     userRowsRead,
     referenceRowsRead,
     ratio,
     budgetRatio,
+    quickRatio,
     datasetRows,
     message: slow
-      ? `Correct, but slow: your query read ${fmt(userRowsRead)} rows${size}; the reference read ${fmt(referenceRowsRead)} (${ratio} times more; the limit is ${budgetRatio} times).`
-      : `Fast enough: your query read ${fmt(userRowsRead)} rows${size}; the reference read ${fmt(referenceRowsRead)}.`,
+      ? `Correct, but slow: ${read} (${ratio} times more; slow starts above ${budgetRatio} times).`
+      : average
+        ? `Average speed: ${read} (${ratio} times more). It counts fully; up to ${quickRatio} times is quick.`
+        : `Quick: ${read}.`,
   };
 }

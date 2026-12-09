@@ -46,7 +46,7 @@ function sub(
   problemId: string,
   ts: string,
   verdict: "AC" | "WA",
-  opts: { hint?: 0 | 1 | 2 | 3; traps?: TrapTag[]; perf?: "fast" | "slow" | "not_measured" } = {}
+  opts: { hint?: 0 | 1 | 2 | 3; traps?: TrapTag[]; perf?: "fast" | "average" | "slow" | "not_measured" } = {}
 ): SubmissionEvaluatedEvent {
   seq++;
   return {
@@ -152,11 +152,14 @@ describe("evaluateRound", () => {
     expect(r?.wrongBeforeAc).toBe(0);
   });
 
-  it("a correct but slow first submit is solved, not clean; fast or unmeasured stays clean", () => {
+  it("a correct but slow first submit is still clean, flagged slow; fast or average is not flagged", () => {
     const slow = evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "slow" })]);
-    expect(slow?.status).toBe("solved");
-    expect(slow?.wrongBeforeAc).toBe(0);
-    expect(evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "fast" })])?.status).toBe("clean");
+    expect(slow?.status).toBe("clean");
+    expect(slow?.slow).toBe(true);
+    const fast = evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "fast" })]);
+    expect(fast?.status).toBe("clean");
+    expect(fast?.slow).toBeUndefined();
+    expect(evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "average" })])?.slow).toBeUndefined();
     expect(evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "not_measured" })])?.status).toBe(
       "clean"
     );

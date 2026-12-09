@@ -116,7 +116,8 @@ export function filterMeasuredEvents(events: HistoryEvent[], timeline: TrainingT
 /**
  * What counts as "clean":
  * - strict: first submit of the round is AC, with no hint and no solution before it.
- *   On problems with a speed check that AC must also be fast (not "slow").
+ *   A correct-but-slow answer still counts as clean (you solved it on your own); it is
+ *   flagged with `slow` so the Profile can show "clean · slow" as something to speed up.
  * - allow_hint_1: same, but Hint 1 (a pure nudge) is allowed.
  */
 export type CleanRule = "strict" | "allow_hint_1";
@@ -133,6 +134,8 @@ export interface ProblemRoundResult {
   maxHintTier: 0 | 1 | 2 | 3;
   viewedSolution: boolean;
   trapsHit: TrapTag[];
+  /** The first submit was correct but slow on the speed check's big data. */
+  slow?: boolean;
 }
 
 export type GrowthStatus =
@@ -223,8 +226,6 @@ export function evaluateRound(
   const clean =
     firstSubmit !== null &&
     firstSubmit.verdict === "AC" &&
-    // v1.3.0: on problems with a speed check, a correct-but-slow answer is not clean.
-    firstSubmit.performanceStatus !== "slow" &&
     !helpBeforeFirstSubmit &&
     firstSubmit.hintsUsedMaxTier <= allowed;
 
@@ -236,6 +237,7 @@ export function evaluateRound(
     maxHintTier,
     viewedSolution,
     trapsHit: [...traps].sort(),
+    ...(firstSubmit?.verdict === "AC" && firstSubmit.performanceStatus === "slow" ? { slow: true } : {}),
   };
 }
 

@@ -22,7 +22,7 @@ export const SubmissionEvaluatedEventSchema = z.object({
   hintsUsedMaxTier: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).default(0),
   durationSec: z.number().nonnegative().default(0),
   /** v1.3.0+: result of the big-data speed check (only on AC submits of problems that have one). */
-  performanceStatus: z.enum(["fast", "slow", "not_measured"]).optional(),
+  performanceStatus: z.enum(["fast", "average", "slow", "not_measured"]).optional(),
   /** v1.3.0+: number of neatness notes on an AC submit (0 = neat). */
   styleNotes: z.number().int().nonnegative().optional(),
 });

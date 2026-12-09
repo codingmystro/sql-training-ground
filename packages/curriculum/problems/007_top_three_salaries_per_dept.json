@@ -104,7 +104,8 @@
     },
     "description": "25 departments and 5,000 employees, with repeated salaries inside each department.",
     "datasetRows": 5000,
-    "maxRowsReadRatio": 5,
+    "maxRowsReadRatio": 8,
+    "quickRowsReadRatio": 3,
     "seedPostgres": "INSERT INTO departments SELECT g, 'Dept ' || LPAD(g::text, 2, '0') FROM generate_series(1, 25) AS g;\nINSERT INTO employees SELECT g, 'Emp ' || LPAD(g::text, 5, '0'), 30000 + ((g * 7919) % 600) * 100, 1 + g % 25 FROM generate_series(1, 5000) AS g;\nANALYZE departments; ANALYZE employees;",
     "seedMysql": "INSERT INTO departments WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Dept ', LPAD(n, 2, '0')) FROM g WHERE n <= 25;\nINSERT INTO employees WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Emp ', LPAD(n, 5, '0')), 30000 + ((n * 7919) % 600) * 100, 1 + n % 25 FROM g WHERE n <= 5000;\nANALYZE TABLE departments, employees;",
     "slowQueries": [

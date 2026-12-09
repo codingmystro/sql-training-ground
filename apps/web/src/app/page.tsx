@@ -69,7 +69,7 @@ const COURSE_META: Array<{
     step: "Course 4",
     name: "Faster & Cleaner",
     tagline:
-      "Same answer, less work: index-friendly filters, one-pass joins and windows on big hidden data. A lesson counts only when your answer is also fast.",
+      "Same answer, less work: index-friendly filters, one-pass joins and windows on big hidden data. A lesson counts only when your answer is also quick (up to 3 times the reference's work).",
     accent: "border-sky-500/40 bg-sky-500/[0.06]",
     barColor: "bg-sky-500",
   },
