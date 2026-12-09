@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences once daily totals are pre-aggregated in a CTE and an explicit `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` frame is declared."]
   },
   "hints": [
-    "If two customers visit on the same day, how many rows does that single day occupy in `bills` before you sum across 7 days?",
+    "If two customers visit on the same day, how many rows does that day occupy in bills before you sum across 7 days?",
     "First aggregate `bills` to one row per day (`GROUP BY visited_on` with `SUM(amount)`). Then apply `SUM(...)` and `ROUND(AVG(...), 2)` over an explicit `ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` frame (not the default cumulative frame), and keep only rows from day 7 onward (`ROW_NUMBER() >= 7`).",
     "WITH daily AS (\n  SELECT visited_on, SUM(amount) AS day_amount\n  FROM bills\n  GROUP BY visited_on\n),\nwindowed AS (\n  SELECT visited_on,\n         SUM(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS amount,\n         ROUND(AVG(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS average_amount,\n         ROW_NUMBER() OVER (ORDER BY visited_on) AS day_num\n  FROM daily\n)\nSELECT visited_on, amount, average_amount\nFROM windowed\nWHERE day_num >= 7\nORDER BY visited_on ASC;"
   ],

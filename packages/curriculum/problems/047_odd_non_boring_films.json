@@ -18,8 +18,8 @@
     "keyDifferences": ["PostgreSQL supports `description IS DISTINCT FROM 'boring'` (NULL-safe inequality); MySQL uses `NOT (description <=> 'boring')`. Writing `(description IS NULL OR description <> 'boring')` is portable across both."]
   },
   "hints": [
-    "Check two pitfalls: `description <> 'boring'` evaluates to `UNKNOWN` when `description` is `NULL` (silently dropping those rows), and tied ratings need a deterministic secondary sort key.",
-    "Filter with `MOD(id, 2) = 1 AND (description IS NULL OR description <> 'boring')` and sort with `ORDER BY rating DESC, id ASC`.",
+    "Should a film with no description at all be treated as boring?",
+    "`description <> 'boring'` is `UNKNOWN` when `description` is `NULL`, and tied ratings need a second sort key. Filter with `MOD(id, 2) = 1 AND (description IS NULL OR description <> 'boring')` and sort with `ORDER BY rating DESC, id ASC`.",
     "SELECT id, title, description, rating\nFROM films\nWHERE MOD(id, 2) = 1\n  AND (description IS NULL OR description <> 'boring')\nORDER BY rating DESC, id ASC;"
   ],
   "schemaMetadata": {

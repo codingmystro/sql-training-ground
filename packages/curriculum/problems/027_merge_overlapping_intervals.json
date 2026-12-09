@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical ANSI window frame `ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING` in both MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "Why does `LAG(end_ts)` fail on `[10:00, 15:00]`, `[11:00, 12:00]`, `[13:00, 16:00]`?",
-    "Compute `prev_max_end = MAX(end_ts) OVER (PARTITION BY service_id ORDER BY start_ts, end_ts, win_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`. A new merged island starts iff `prev_max_end IS NULL OR start_ts > prev_max_end`. Sum those flags cumulatively to get `grp_id`, then `MIN(start_ts)` and `MAX(end_ts)`!",
+    "Should [13:00, 16:00] merge with [10:00, 15:00] when [11:00, 12:00] sits between them?",
+    "Comparing `start_ts` only with the previous row's end (`LAG(end_ts)`) misses nested intervals; track the running `MAX(end_ts)` of all earlier rows. Compute `prev_max_end = MAX(end_ts) OVER (PARTITION BY service_id ORDER BY start_ts, end_ts, win_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`. A new merged island starts iff `prev_max_end IS NULL OR start_ts > prev_max_end`. Sum those flags cumulatively to get `grp_id`, then `MIN(start_ts)` and `MAX(end_ts)`!",
     "WITH prev_bounds AS (\n  SELECT service_id, win_id, start_ts, end_ts,\n    MAX(end_ts) OVER (PARTITION BY service_id ORDER BY start_ts, end_ts, win_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_max_end\n  FROM maint_windows\n),\ngrouped AS (\n  SELECT service_id, start_ts, end_ts,\n    SUM(CASE WHEN prev_max_end IS NULL OR start_ts > prev_max_end THEN 1 ELSE 0 END) OVER (PARTITION BY service_id ORDER BY start_ts, end_ts, win_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS grp\n  FROM prev_bounds\n)\nSELECT service_id, MIN(start_ts) AS merged_start, MAX(end_ts) AS merged_end\nFROM grouped\nGROUP BY service_id, grp\nORDER BY service_id, merged_start;"
   ],
   "schemaMetadata": {

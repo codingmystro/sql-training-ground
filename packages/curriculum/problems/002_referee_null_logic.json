@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "In SQL three-valued logic, `NULL <> 2` evaluates to `UNKNOWN`, not `TRUE` — so `WHERE referred_by <> 2` silently drops every organic user!",
-    "Include `referred_by IS NULL` explicitly, or use dialect-specific NULL-safe comparison (`IS DISTINCT FROM` in PG, `NOT (col <=> 2)` in MySQL).",
+    "What should happen to a user who was never referred by anyone?",
+    "`referred_by <> 2` is `UNKNOWN` (not TRUE) when `referred_by` is `NULL`, so `WHERE` silently drops every organic user. Include `referred_by IS NULL` explicitly, or use dialect-specific NULL-safe comparison (`IS DISTINCT FROM` in PG, `NOT (col <=> 2)` in MySQL).",
     "SELECT user_id, username\nFROM users\nWHERE status = 'active'\n  AND (referred_by IS NULL OR referred_by <> 2)\nORDER BY user_id;"
   ],
   "schemaMetadata": {

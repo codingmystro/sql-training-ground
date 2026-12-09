@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "For $N = 3$, the middle position is `2`. For $N = 4$, the two middle positions are `2` and `3`. Notice that in BOTH cases, `rn` satisfies `rn BETWEEN cnt / 2.0 AND cnt / 2.0 + 1` (or `2 * rn BETWEEN cnt AND cnt + 2`)!",
-    "Rank each employee per department with `ROW_NUMBER()` and total count `COUNT(*) OVER (PARTITION BY dept_name)`, filter to the 1 or 2 middle rows, and take `ROUND(AVG(salary), 2)`.",
+    "For 4 employees, which sorted positions make up the median, and which position is it for 3 employees?",
+    "MySQL 8 has no `PERCENTILE_CONT`, so use a portable window approach. For any count `cnt`, the middle row numbers satisfy `2 * rn BETWEEN cnt AND cnt + 2`. Rank each employee per department with `ROW_NUMBER()` and total count `COUNT(*) OVER (PARTITION BY dept_name)`, filter to the 1 or 2 middle rows, and take `ROUND(AVG(salary), 2)`.",
     "WITH ranked AS (\n  SELECT dept_name, salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_name ORDER BY salary ASC, emp_id ASC) AS rn,\n    COUNT(*) OVER (PARTITION BY dept_name) AS cnt\n  FROM dept_salaries\n)\nSELECT dept_name, ROUND(AVG(salary), 2) AS median_salary\nFROM ranked\nWHERE 2 * rn BETWEEN cnt AND cnt + 2\nGROUP BY dept_name\nORDER BY dept_name;"
   ],
   "schemaMetadata": {

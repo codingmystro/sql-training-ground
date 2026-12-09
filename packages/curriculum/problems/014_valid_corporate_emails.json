@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "Why does `email REGEXP '^[a-zA-Z][a-zA-Z0-9_.-]*@acme\\.com$'` accidentally accept `bob@ACME.COM` in MySQL 8?",
-    "In MySQL 8, use `REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')`. In PostgreSQL 16, use `email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'`. Don't forget to escape the dot in `@acme.com`!",
+    "Does your query reject bob@ACME.COM on MySQL as well as on PostgreSQL?",
+    "MySQL's default `utf8mb4_0900_ai_ci` collation makes `REGEXP` case-insensitive, while PostgreSQL's `~` is case-sensitive. In MySQL 8, use `REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')`. In PostgreSQL 16, use `email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'`. Don't forget to escape the dot in `@acme.com`!",
     "SELECT user_id, full_name, email\nFROM contacts\nWHERE REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')\nORDER BY user_id;"
   ],
   "schemaMetadata": {

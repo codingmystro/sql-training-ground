@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect differences — classic relational division pattern via INNER JOIN + GROUP BY + HAVING COUNT(DISTINCT)."]
   },
   "hints": [
-    "Think about two edge cases: what if a customer buys blend `10` three times, or buys 2 active blends plus 1 discontinued blend not in `catalog` when `catalog` has 3 active blends?",
-    "Join `purchases` to `catalog` on `product_key` to ignore discontinued products, group by `customer_id`, and filter with `HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)`.",
+    "Should a customer who bought blend 10 three times count it as one blend or three?",
+    "Count each product once with `DISTINCT`. Join `purchases` to `catalog` on `product_key` to ignore discontinued products, group by `customer_id`, and filter with `HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)`.",
     "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog);"
   ],
   "schemaMetadata": {

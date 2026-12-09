@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does a naive `LAG(temperature) OVER (ORDER BY record_date)` fail when Jan 2 is missing and Jan 3 is compared to Jan 1?",
-    "Self-join `weather cur JOIN weather prev ON cur.record_date = prev.record_date + 1 day` and check `cur.temperature > prev.temperature`.",
+    "If January 2 is missing, should January 3 be compared to January 1?",
+    "`LAG()` compares with the previous row, not the previous calendar day, and `weather_id` order may differ from date order. Self-join `weather cur JOIN weather prev ON cur.record_date = prev.record_date + 1 day` and check `cur.temperature > prev.temperature`.",
     "SELECT cur.weather_id\nFROM weather cur\nJOIN weather prev\n  ON cur.record_date = DATE_ADD(prev.record_date, INTERVAL 1 DAY)\nWHERE cur.temperature > prev.temperature\nORDER BY cur.weather_id;"
   ],
   "schemaMetadata": {

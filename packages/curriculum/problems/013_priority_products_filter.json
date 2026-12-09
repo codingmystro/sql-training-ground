@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect difference — pure relational logic and operator precedence."]
   },
   "hints": [
-    "Does `WHERE stock_qty > 0 AND is_recyclable = 'Y' AND is_low_fat = 'Y' OR priority_tier = 1` check `stock_qty > 0` for `priority_tier = 1`?",
-    "Wrap the `OR` condition in parentheses: `WHERE stock_qty > 0 AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)`.",
+    "Does an out-of-stock product with priority tier 1 appear in your result?",
+    "`AND` binds tighter than `OR`, so without parentheses the stock check only applies to the first branch. Wrap the `OR` condition in parentheses: `WHERE stock_qty > 0 AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)`.",
     "SELECT product_id, sku\nFROM products\nWHERE stock_qty > 0\n  AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)\nORDER BY product_id;"
   ],
   "schemaMetadata": {

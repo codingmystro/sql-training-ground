@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "If Store 1 has 3 sales and 2 refunds, how many rows does `stores LEFT JOIN sales LEFT JOIN refunds` produce? Each sale gets counted twice and each refund three times!",
-    "Create two CTEs: `sales_agg` (GROUP BY `store_id`) and `refunds_agg` (GROUP BY `store_id`), then `LEFT JOIN` both onto `stores`.",
+    "If Store 1 has 3 sales and 2 refunds, how many times does each sale get counted in your totals?",
+    "Joining `stores -> sales -> refunds` in one go makes 3 x 2 = 6 rows, so each sale is counted twice and each refund three times. Create two CTEs: `sales_agg` (GROUP BY `store_id`) and `refunds_agg` (GROUP BY `store_id`), then `LEFT JOIN` both onto `stores`.",
     "WITH s AS (SELECT store_id, SUM(amount) AS gross FROM sales GROUP BY store_id),\n     r AS (SELECT store_id, SUM(refund_amount) AS ref FROM refunds GROUP BY store_id)\nSELECT st.store_id, st.store_name,\n  COALESCE(s.gross, 0) AS gross_sales,\n  COALESCE(r.ref, 0) AS total_refunds,\n  COALESCE(s.gross, 0) - COALESCE(r.ref, 0) AS net_revenue\nFROM stores st\nLEFT JOIN s ON s.store_id = st.store_id\nLEFT JOIN r ON r.store_id = st.store_id\nORDER BY st.store_id;"
   ],
   "schemaMetadata": {

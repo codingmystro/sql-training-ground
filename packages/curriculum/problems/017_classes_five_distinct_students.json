@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does `HAVING active_student_count >= 5` work in MySQL 8 but fail in PostgreSQL 16?",
-    "Filter `WHERE status = 'active'`, `GROUP BY class_name`, and write `HAVING COUNT(DISTINCT student_id) >= 5`.",
+    "Should a student who is enrolled twice in the same class count as one student or two?",
+    "Count `DISTINCT` students, and repeat the aggregate in `HAVING`: PostgreSQL rejects the `SELECT` alias there. Filter `WHERE status = 'active'`, `GROUP BY class_name`, and write `HAVING COUNT(DISTINCT student_id) >= 5`.",
     "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count\nFROM enrollments\nWHERE status = 'active'\nGROUP BY class_name\nHAVING COUNT(DISTINCT student_id) >= 5\nORDER BY active_student_count DESC, class_name ASC;"
   ],
   "schemaMetadata": {

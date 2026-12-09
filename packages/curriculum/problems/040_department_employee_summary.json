@@ -18,7 +18,7 @@
     "keyDifferences": ["In PostgreSQL, `ROUND(value, 2)` requires a `numeric` argument (which `AVG(INT)` already returns, and casting `::numeric` makes `COALESCE(..., 0)` safe)."]
   },
   "hints": [
-    "Start with `FROM departments d LEFT JOIN employees e ON e.dept_id = d.dept_id` so departments with 0 employees aren't dropped.",
+    "Which table should you start from so that departments with no employees still appear?",
     "Why does `COUNT(*)` return `1` for an empty department after a `LEFT JOIN`? Use `COUNT(e.emp_id)` instead, and wrap `AVG(e.salary)` with `COALESCE(..., 0)`.",
     "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.dept_id\nGROUP BY d.dept_id, d.dept_name\nORDER BY d.dept_name ASC;"
   ],

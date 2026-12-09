@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` give the wrong answer when orders exist on Jan 1 and Jan 20 (with nothing in between)?",
-    "First aggregate `daily_orders` by `order_date` in a CTE, then apply `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW)`.",
+    "If there are orders only on January 1 and January 20, which of them should count toward January 20's rolling total?",
+    "`ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` counts the previous 6 rows, not the previous 6 calendar days, so it breaks when dates have gaps. First aggregate `daily_orders` by `order_date` in a CTE, then apply `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW)`.",
     "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT order_date, ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date;"
   ],
   "schemaMetadata": {

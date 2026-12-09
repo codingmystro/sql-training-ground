@@ -18,8 +18,8 @@
     "keyDifferences": ["In PostgreSQL, `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` is `BIGINT / BIGINT` and drops the fractional part (`2 * 100 / 3 = 66` instead of `66.67`)."]
   },
   "hints": [
-    "In PostgreSQL, what does `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` return when 2 out of 3 members sign up? Integer division truncates the decimals unless you use `100.0` or cast to numeric.",
-    "Multiply by `100.0` before dividing, round to 2 decimals, and sort by `percentage DESC, event_id ASC` to break ties deterministically.",
+    "If 2 of 3 members sign up for an event, does your query return 66.67 on both engines?",
+    "PostgreSQL truncates integer division, so `COUNT(*) * 100 / 3` gives `66`, not `66.67`. Multiply by `100.0` before dividing, round to 2 decimals, and sort by `percentage DESC, event_id ASC` to break ties deterministically.",
     "SELECT s.event_id,\n       ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2) AS percentage\nFROM signups s\nGROUP BY s.event_id\nORDER BY percentage DESC, s.event_id ASC;"
   ],
   "schemaMetadata": {

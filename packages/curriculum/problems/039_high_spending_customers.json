@@ -18,8 +18,8 @@
     "keyDifferences": ["PostgreSQL strictly requires the aggregate expression `SUM(amount)` inside `HAVING`, whereas MySQL permits the SELECT alias."]
   },
   "hints": [
-    "Filter `WHERE status = 'paid'` first so refunded/pending orders don't count toward spending.",
-    "Group by `customer_id`, compute `COUNT(*)` and `SUM(amount)`, and filter groups with `HAVING SUM(amount) >= 500`.",
+    "Should a refunded order count toward a customer's spending?",
+    "Filter `WHERE status = 'paid'` before grouping, so refunded and pending orders never count. Group by `customer_id`, compute `COUNT(*)` and `SUM(amount)`, and filter groups with `HAVING SUM(amount) >= 500`.",
     "SELECT customer_id, COUNT(*) AS paid_orders, SUM(amount) AS total_spent\nFROM purchases\nWHERE status = 'paid'\nGROUP BY customer_id\nHAVING SUM(amount) >= 500\nORDER BY total_spent DESC, customer_id ASC;"
   ],
   "schemaMetadata": {

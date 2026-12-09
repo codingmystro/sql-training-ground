@@ -18,8 +18,8 @@
     "keyDifferences": ["Both engines enforce the ANSI default frame ending at `CURRENT ROW`, catching anyone who forgets `UNBOUNDED FOLLOWING` with `LAST_VALUE`."]
   },
   "hints": [
-    "Why does `LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id)` return the first order's amount on row 1?",
-    "Add `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` to `LAST_VALUE(...) OVER (...)`, and deduplicate with `SELECT DISTINCT` (or filter `ROW_NUMBER() = 1`).",
+    "For a customer whose orders were 100, 250 and 180 in date order, which amount is the latest?",
+    "`LAST_VALUE()` with only `ORDER BY` uses a frame that ends at the current row, so it returns the current row's amount. Add `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` to `LAST_VALUE(...) OVER (...)`, and deduplicate with `SELECT DISTINCT` (or filter `ROW_NUMBER() = 1`).",
     "SELECT DISTINCT customer_id,\n  FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS first_order_amount,\n  LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS latest_order_amount,\n  LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) - FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS amount_delta\nFROM customer_orders\nORDER BY customer_id;"
   ],
   "schemaMetadata": {

@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does `WHERE status = 'paid' AND YEAR(created_at) = 2025 AND QUARTER(created_at) = 1` prevent the optimizer from using `idx_status_created`?",
-    "Rewrite the date predicate as a bare half-open range: `created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00'`.",
+    "Can the database jump straight to Q1 paid orders in idx_status_created with the date filter you wrote?",
+    "Wrapping `created_at` in `YEAR()`, `QUARTER()` or `EXTRACT()` stops the index range scan, and `BETWEEN ... '2025-03-31'` drops March 31 afternoons. Rewrite the date predicate as a bare half-open range: `created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00'`.",
     "SELECT order_id, customer_id, amount\nFROM ledger_orders\nWHERE status = 'paid'\n  AND created_at >= '2025-01-01 00:00:00'\n  AND created_at < '2025-04-01 00:00:00'\n  AND amount >= 500.00\nORDER BY created_at ASC, order_id ASC;"
   ],
   "schemaMetadata": {

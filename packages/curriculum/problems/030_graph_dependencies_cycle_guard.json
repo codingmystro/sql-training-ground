@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "In MySQL 8, if you initialize `path` in the anchor without `CAST(... AS CHAR(1000))`, MySQL sizes the column to the anchor string's length and throws a truncation error on step 2!",
-    "Keep `path` of visited nodes (`',' || node || ','` in MySQL or `ARRAY[...]` in PG), stop whenever `e.dst_service` is already in `path`, then group by `service_name` taking `MIN(hops)`.",
+    "What stops your query from walking around a cycle like auth -> billing -> auth forever?",
+    "In MySQL 8, `CAST` the anchor `path` `AS CHAR(1000)`, otherwise the column is sized to the anchor string and step 2 fails with a truncation error. Keep `path` of visited nodes (`',' || node || ','` in MySQL or `ARRAY[...]` in PG), stop whenever `e.dst_service` is already in `path`, then group by `service_name` taking `MIN(hops)`.",
     "WITH RECURSIVE reach AS (\n  SELECT dst_service AS svc, 1 AS hops, CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000)) AS path\n  FROM service_edges WHERE src_service = 'gateway'\n  UNION ALL\n  SELECT e.dst_service, r.hops + 1, CONCAT(r.path, e.dst_service, ',')\n  FROM reach r JOIN service_edges e ON e.src_service = r.svc\n  WHERE LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0\n)\nSELECT svc AS service_name, MIN(hops) AS min_hops\nFROM reach\nWHERE svc <> 'gateway'\nGROUP BY svc\nORDER BY min_hops, service_name;"
   ],
   "schemaMetadata": {

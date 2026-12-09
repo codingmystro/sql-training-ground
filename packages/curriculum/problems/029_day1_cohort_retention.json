@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "What happens if Player 1 logs in twice on Day-1 (`cohort_date + 1`) and you `LEFT JOIN player_activity` directly without deduplicating?",
-    "Create CTE `cohorts` (`SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id`) and CTE `daily` (`SELECT DISTINCT player_id, event_date FROM player_activity`), then `LEFT JOIN` on `cohort_date + 1 day`.",
+    "If a player logs in twice on the day after their first login, how many times should they count as retained?",
+    "Joining raw activity rows double-counts players, and PostgreSQL truncates integer division (multiply by `1.0`). Create CTE `cohorts` (`SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id`) and CTE `daily` (`SELECT DISTINCT player_id, event_date FROM player_activity`), then `LEFT JOIN` on `cohort_date + 1 day`.",
     "WITH cohorts AS (SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id),\ndaily AS (SELECT DISTINCT player_id, event_date FROM player_activity)\nSELECT c.cohort_date, COUNT(*) AS cohort_size, COUNT(d.player_id) AS retained_d1,\n  ROUND(1.0 * COUNT(d.player_id) / COUNT(*), 2) AS d1_retention_rate\nFROM cohorts c\nLEFT JOIN daily d ON d.player_id = c.player_id AND d.event_date = DATE_ADD(c.cohort_date, INTERVAL 1 DAY)\nGROUP BY c.cohort_date\nORDER BY c.cohort_date;"
   ],
   "schemaMetadata": {

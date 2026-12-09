@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — reinforces DISTINCT, column aliasing (AS), and self-column comparison."]
   },
   "hints": [
-    "Filter rows where `author_id = viewer_id`.",
+    "If an author viewed their own article three times, how many times should they appear in the result?",
     "An author might view their own article multiple times, so add `DISTINCT` (or `GROUP BY author_id`) and alias the column `AS id`.",
     "SELECT DISTINCT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\nORDER BY id ASC;"
   ],

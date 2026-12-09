@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "In MySQL 8, why does `payload->'$.shipping.region'` return `\"APAC\"` (with extra quotes) instead of `APAC`?",
-    "Use `->>` for unquoted text in both dialects: `payload->>'$.shipping.region'` (MySQL) vs `payload->'shipping'->>'region'` (PostgreSQL), and filter `region IS NOT NULL`.",
+    "Does your region column come out as APAC, or as APAC wrapped in quotes?",
+    "In MySQL 8, `->` keeps the JSON quotes (`\"APAC\"`); `->>` unquotes. Use `->>` for unquoted text in both dialects: `payload->>'$.shipping.region'` (MySQL) vs `payload->'shipping'->>'region'` (PostgreSQL), and filter `region IS NOT NULL`.",
     "SELECT payload->>'$.shipping.region' AS region, COUNT(*) AS express_orders, SUM(CAST(payload->>'$.total_cents' AS SIGNED)) AS total_cents\nFROM webhook_orders\nWHERE JSON_EXTRACT(payload, '$.shipping.express') = true\n  AND payload->>'$.shipping.region' IS NOT NULL\nGROUP BY payload->>'$.shipping.region'\nORDER BY total_cents DESC, region ASC;"
   ],
   "schemaMetadata": {

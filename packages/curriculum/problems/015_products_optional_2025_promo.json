@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical behavior in MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "What happens to a product that only had a 2024 promo if you put `WHERE p.promo_year = 2025` after a `LEFT JOIN`?",
-    "Move `p.promo_year = 2025 AND p.is_active = 1` into the `LEFT JOIN ... ON` condition, and wrap `p.discount_pct` in `COALESCE(..., 0)`.",
+    "What should happen to a product whose only promo is from 2024?",
+    "Filtering the promo table in `WHERE` after a `LEFT JOIN` turns it into an `INNER JOIN`. Move `p.promo_year = 2025 AND p.is_active = 1` into the `LEFT JOIN ... ON` condition, and wrap `p.discount_pct` in `COALESCE(..., 0)`.",
     "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct\nFROM catalog_products c\nLEFT JOIN promos p\n  ON p.product_id = c.product_id AND p.promo_year = 2025 AND p.is_active = 1\nORDER BY c.product_id;"
   ],
   "schemaMetadata": {

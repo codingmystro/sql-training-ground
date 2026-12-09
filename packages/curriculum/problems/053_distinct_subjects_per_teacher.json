@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — clean check for COUNT(DISTINCT col) vs COUNT(*)."]
   },
   "hints": [
-    "If an instructor teaches subject `201` in both department `1` and department `2`, how many rows appear in `teaching` vs how many unique subjects do they teach?",
+    "If an instructor teaches subject 201 in both department 1 and department 2, how many rows appear in teaching, and how many unique subjects do they teach?",
     "Group by `teacher_id` and aggregate with `COUNT(DISTINCT subject_id) AS cnt`.",
     "SELECT teacher_id, COUNT(DISTINCT subject_id) AS cnt\nFROM teaching\nGROUP BY teacher_id;"
   ],

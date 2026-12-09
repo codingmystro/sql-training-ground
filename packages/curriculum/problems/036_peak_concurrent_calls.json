@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical in both MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "If Call A ends at `10:05:00` (`-1`) and Call B starts at `10:05:00` (`+1`), what happens if you order by `ts ASC, delta DESC` instead of `ts ASC, delta ASC`?",
-    "Transform each call into two events with `UNION ALL`: `(start_ts, +1)` and `(end_ts, -1)`. Compute running `SUM(delta) OVER (ORDER BY ts ASC, delta ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` and return `COALESCE(MAX(running), 0)`.",
+    "If one call ends at 10:05:00 and another starts at 10:05:00, how many calls are active at that moment?",
+    "When you turn calls into `+1` / `-1` events, sort `-1` before `+1` at the same timestamp, and stack them with `UNION ALL` so identical events both count. Transform each call into two events with `UNION ALL`: `(start_ts, +1)` and `(end_ts, -1)`. Compute running `SUM(delta) OVER (ORDER BY ts ASC, delta ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` and return `COALESCE(MAX(running), 0)`.",
     "WITH events AS (\n  SELECT start_ts AS ts, 1 AS delta FROM call_sessions\n  UNION ALL\n  SELECT end_ts AS ts, -1 AS delta FROM call_sessions\n),\nrunning AS (\n  SELECT SUM(delta) OVER (ORDER BY ts ASC, delta ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS active\n  FROM events\n)\nSELECT COALESCE(MAX(active), 0) AS peak_concurrent FROM running;"
   ],
   "schemaMetadata": {

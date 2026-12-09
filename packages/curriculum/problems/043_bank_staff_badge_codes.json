@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect differences — foundational check for LEFT JOIN preservation and leaving NULL intact."]
   },
   "hints": [
-    "Which table must be on the left side of a `LEFT JOIN` so every employee stays in the output even when `badges` has no match?",
-    "Select `b.badge_code, s.name` directly without `COALESCE` so missing badges remain `NULL`.",
+    "Which table must every row of the output come from?",
+    "Put `staff` on the left side of a `LEFT JOIN badges`. Select `b.badge_code, s.name` directly without `COALESCE` so missing badges remain `NULL`.",
     "SELECT b.badge_code, s.name\nFROM staff s\nLEFT JOIN badges b ON b.id = s.id;"
   ],
   "schemaMetadata": {

@@ -18,8 +18,8 @@
     "keyDifferences": ["Both engines default `OVER (ORDER BY x)` to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which groups peer ties together."]
   },
   "hints": [
-    "What happens if Passenger A (`turn_order=2, weight=300`) and Passenger B (`turn_order=2, weight=300`) tie on `turn_order` and you write `SUM(weight) OVER (ORDER BY turn_order)` without `person_id` or `ROWS`?",
-    "Compute running weight with `ORDER BY turn_order, person_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, filter `WHERE cum_weight <= 1000`, and pick the last one (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
+    "If two passengers share the same turn order, do they step in together or one after the other?",
+    "With `ORDER BY turn_order` alone, the default `RANGE` frame adds tied passengers' weights together on both rows. Compute running weight with `ORDER BY turn_order, person_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, filter `WHERE cum_weight <= 1000`, and pick the last one (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
     "WITH boarded AS (\n  SELECT person_id, person_name, turn_order,\n    SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_wt\n  FROM boarding_queue\n)\nSELECT person_name\nFROM boarded\nWHERE cum_wt <= 1000\nORDER BY turn_order DESC, person_id DESC\nLIMIT 1;"
   ],
   "schemaMetadata": {

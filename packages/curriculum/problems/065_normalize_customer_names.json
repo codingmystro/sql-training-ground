@@ -18,7 +18,7 @@
     "keyDifferences": ["PostgreSQL's `INITCAP()` capitalizes every word (turning `'mai anh'` into `'Mai Anh'`), which violates the single-initial-letter rule; `UPPER(LEFT(name, 1))` + `LOWER(SUBSTRING(name, 2))` matches identically on both engines."]
   },
   "hints": [
-    "For a two-word name like `'mai anh'`, should the second word start with an uppercase or lowercase letter?",
+    "For a two-word name like mai anh, should the second word start with an uppercase or a lowercase letter?",
     "Do not use PostgreSQL's `INITCAP()` (it capitalizes every word). Instead, split the string into its first character with `UPPER(LEFT(name, 1))` and the rest with `LOWER(SUBSTRING(name, 2))`, then concatenate them with `CONCAT`.",
     "SELECT cust_id,\n       CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2))) AS name\nFROM customers;"
   ],

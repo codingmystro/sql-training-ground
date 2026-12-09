@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical in MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "If Account 1 receives two separate `$100` inflows, what does `(SELECT account_id, amount FROM inflows) UNION (SELECT account_id, -amount FROM outflows)` do to the second `$100`?",
-    "Stack both tables in a CTE using `UNION ALL` (with `-amount` for outflows), then `GROUP BY account_id`.",
+    "If account 1 receives two separate payments of 100, does your total include both of them?",
+    "`UNION` removes identical `(account_id, amount)` rows, and joining inflows to outflows multiplies rows. Stack both tables in a CTE using `UNION ALL` (with `-amount` for outflows), then `GROUP BY account_id`.",
     "WITH ledger AS (\n  SELECT account_id, amount AS delta FROM inflows\n  UNION ALL\n  SELECT account_id, -amount AS delta FROM outflows\n)\nSELECT account_id, SUM(delta) AS net_balance\nFROM ledger\nGROUP BY account_id\nORDER BY account_id;"
   ],
   "schemaMetadata": {

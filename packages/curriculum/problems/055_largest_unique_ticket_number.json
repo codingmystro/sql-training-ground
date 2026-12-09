@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect differences — both MySQL 8 and PostgreSQL 16 require an alias on the derived table and return 1 `NULL` row from `MAX()` over an empty set."]
   },
   "hints": [
-    "What is the difference between `SELECT num FROM ... ORDER BY num DESC LIMIT 1` (returns 0 rows on empty input) and wrapping in `SELECT MAX(num) AS num FROM (...)` (returns 1 `NULL` row)?",
-    "First find all numbers appearing once (`GROUP BY num HAVING COUNT(*) = 1`), then take `SELECT MAX(num) AS num` over that subquery.",
+    "What should your query return when every number appears more than once?",
+    "`ORDER BY num DESC LIMIT 1` returns 0 rows on empty input, while `MAX()` over an empty set returns one `NULL` row. First find all numbers appearing once (`GROUP BY num HAVING COUNT(*) = 1`), then take `SELECT MAX(num) AS num` over that subquery.",
     "SELECT MAX(num) AS num\nFROM (\n  SELECT num\n  FROM numbers\n  GROUP BY num\n  HAVING COUNT(*) = 1\n) AS singles;"
   ],
   "schemaMetadata": {

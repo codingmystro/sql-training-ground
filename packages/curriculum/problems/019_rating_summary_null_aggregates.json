@@ -18,8 +18,8 @@
     "keyDifferences": ["In PostgreSQL, `ROUND(x, 2)` requires `NUMERIC` (which `AVG(INT)` already returns)."]
   },
   "hints": [
-    "What is the difference between `COALESCE(AVG(rating), 0)` and `AVG(COALESCE(rating, 0))` when a product has ratings `[5, NULL]`?",
-    "`AVG(rating)` averages only non-NULL values (`5.00`), then `COALESCE(..., 0)` handles products with zero rated reviews. Use `COUNT(*)` for `total_reviews` and `COUNT(rating)` for `rated_reviews`.",
+    "For a product with one 5-star rating and one text-only review, should the average be 5.00 or 2.50?",
+    "`AVG(COALESCE(rating, 0))` counts text-only reviews as zeros and drags the average down. `AVG(rating)` averages only non-NULL values (`5.00`), then `COALESCE(..., 0)` handles products with zero rated reviews. Use `COUNT(*)` for `total_reviews` and `COUNT(rating)` for `rated_reviews`.",
     "SELECT product_id, COUNT(*) AS total_reviews, COUNT(rating) AS rated_reviews, ROUND(COALESCE(AVG(rating), 0), 2) AS avg_rating\nFROM reviews\nGROUP BY product_id\nORDER BY product_id;"
   ],
   "schemaMetadata": {

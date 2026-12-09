@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "If you write `SELECT DISTINCT salary FROM salaries ORDER BY salary DESC LIMIT 1 OFFSET 1`, how many rows are returned when there is only 1 employee?",
-    "Either wrap the `LIMIT 1 OFFSET 1` query as a scalar subquery `SELECT (...) AS second_highest_salary`, or use `SELECT MAX(salary) ... WHERE salary < (SELECT MAX(salary) FROM salaries)`.",
+    "What should your query return when the table has only one employee?",
+    "`SELECT DISTINCT salary ... LIMIT 1 OFFSET 1` returns 0 rows there, not one `NULL` row. Either wrap the `LIMIT 1 OFFSET 1` query as a scalar subquery `SELECT (...) AS second_highest_salary`, or use `SELECT MAX(salary) ... WHERE salary < (SELECT MAX(salary) FROM salaries)`.",
     "SELECT (\n  SELECT DISTINCT salary\n  FROM salaries\n  ORDER BY salary DESC\n  LIMIT 1 OFFSET 1\n) AS second_highest_salary;"
   ],
   "schemaMetadata": {

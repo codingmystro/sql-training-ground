@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "What does `SUM(CASE WHEN state = 'approved' THEN amount END)` (without `ELSE 0`) return when all rows in a month are `'declined'`?",
-    "Always include `ELSE 0` inside `SUM(CASE WHEN ... THEN amount ELSE 0 END)` (or wrap PG `FILTER` in `COALESCE(..., 0)`).",
+    "What should approved_total_amount be for a month where every transaction was declined?",
+    "A `CASE` without `ELSE` yields `NULL`, and `SUM` over only `NULL`s is `NULL`. Always include `ELSE 0` inside `SUM(CASE WHEN ... THEN amount ELSE 0 END)` (or wrap PG `FILTER` in `COALESCE(..., 0)`).",
     "SELECT DATE_FORMAT(trans_date, '%Y-%m') AS month, country,\n  COUNT(*) AS trans_count,\n  SUM(CASE WHEN state = 'approved' THEN 1 ELSE 0 END) AS approved_count,\n  SUM(amount) AS trans_total_amount,\n  SUM(CASE WHEN state = 'approved' THEN amount ELSE 0 END) AS approved_total_amount\nFROM transactions\nGROUP BY DATE_FORMAT(trans_date, '%Y-%m'), country\nORDER BY month, COALESCE(country, 'ZZZ');"
   ],
   "schemaMetadata": {

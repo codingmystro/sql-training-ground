@@ -18,8 +18,8 @@
     "keyDifferences": ["PostgreSQL `ROUND(value, scale)` requires a `numeric` first argument; casting `::numeric` ensures compatibility."]
   },
   "hints": [
-    "What goes wrong if you compute `AVG(end_ts) - AVG(start_ts)` across all rows when a machine has an unfinished `'start'`-only batch, or if you self-join only on `machine_id`?",
-    "Self-join `machine_log s` (`'start'`) to `machine_log e` (`'end'`) on **both** `s.machine_id = e.machine_id` AND `s.process_id = e.process_id` to avoid cross-batch fan-out and automatically exclude unfinished batches.",
+    "Should a batch that has a start but no end affect a machine's average?",
+    "`AVG(end_ts) - AVG(start_ts)` counts unfinished batches, and joining only on `machine_id` mixes batches. Self-join `machine_log s` (`'start'`) to `machine_log e` (`'end'`) on **both** `s.machine_id = e.machine_id` AND `s.process_id = e.process_id` to avoid cross-batch fan-out and automatically exclude unfinished batches.",
     "SELECT s.machine_id, ROUND(AVG(e.ts - s.ts), 3) AS processing_time\nFROM machine_log s\nINNER JOIN machine_log e\n  ON e.machine_id = s.machine_id\n AND e.process_id = s.process_id\n AND s.activity_type = 'start'\n AND e.activity_type = 'end'\nGROUP BY s.machine_id;"
   ],
   "schemaMetadata": {

@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "If you start your recursive CTE with `SELECT 1 AS n` unconditionally, what does it output when `invoices` is completely empty?",
-    "Guard the anchor with `WHERE (SELECT MAX(invoice_id) FROM invoices) IS NOT NULL`, step `n + 1` up to `max_id`, and anti-join with `NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = seq.n)`.",
+    "What should your query return when the invoices table is empty?",
+    "An unconditional anchor such as `SELECT 1 AS n` still outputs `1` when the table is empty. Guard the anchor with `WHERE (SELECT MAX(invoice_id) FROM invoices) IS NOT NULL`, step `n + 1` up to `max_id`, and anti-join with `NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = seq.n)`.",
     "WITH RECURSIVE seq AS (\n  SELECT 1 AS n, MAX(invoice_id) AS max_id FROM invoices HAVING MAX(invoice_id) IS NOT NULL\n  UNION ALL\n  SELECT n + 1, max_id FROM seq WHERE n < max_id\n)\nSELECT s.n AS missing_id\nFROM seq s\nWHERE NOT EXISTS (SELECT 1 FROM invoices i WHERE i.invoice_id = s.n)\nORDER BY s.n;"
   ],
   "schemaMetadata": {

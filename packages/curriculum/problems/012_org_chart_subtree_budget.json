@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Instead of only traversing down from the CEO, what if your recursive CTE anchor starts from EVERY employee `(emp_id AS root_id, emp_id AS member_id)`?",
-    "In the recursive term, join `org_employees child ON child.manager_id = h.member_id`, keeping `h.root_id` fixed! Then group by `root_id` to get both `COUNT(*) - 1` and `SUM(member_salary)`.",
+    "How would you find everyone below a manager when the chain of reports can be any number of levels deep?",
+    "Start the recursive anchor from EVERY employee as `(emp_id AS root_id, emp_id AS member_id)`. In the recursive term, join `org_employees child ON child.manager_id = h.member_id`, keeping `h.root_id` fixed! Then group by `root_id` to get both `COUNT(*) - 1` and `SUM(member_salary)`.",
     "WITH RECURSIVE subtree AS (\n  SELECT emp_id AS root_id, emp_id AS member_id, salary AS member_salary\n  FROM org_employees\n  UNION ALL\n  SELECT s.root_id, e.emp_id, e.salary\n  FROM subtree s\n  JOIN org_employees e ON e.manager_id = s.member_id\n)\nSELECT e.emp_id, e.emp_name,\n  COUNT(s.member_id) - 1 AS subordinate_count,\n  SUM(s.member_salary) AS total_subtree_salary\nFROM org_employees e\nJOIN subtree s ON s.root_id = e.emp_id\nGROUP BY e.emp_id, e.emp_name\nORDER BY e.emp_id;"
   ],
   "schemaMetadata": {

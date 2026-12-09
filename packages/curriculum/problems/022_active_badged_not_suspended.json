@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical ANSI SQL syntax and semantics in both engines."]
   },
   "hints": [
-    "Why is `EXISTS (SELECT 1 FROM badges b ...)` cleaner than `JOIN badges` when an employee can have 3 active badges?",
-    "Combine `WHERE EXISTS (SELECT 1 FROM badges ...)` with `AND NOT EXISTS (SELECT 1 FROM suspensions ...)`.",
+    "How many times should an employee with 3 active badges appear in the result?",
+    "`JOIN badges` duplicates employees with several active badges, and `NOT IN` returns 0 rows when the subquery contains `NULL`. Combine `WHERE EXISTS (SELECT 1 FROM badges ...)` with `AND NOT EXISTS (SELECT 1 FROM suspensions ...)`.",
     "SELECT s.emp_id, s.emp_name\nFROM staff s\nWHERE EXISTS (SELECT 1 FROM badges b WHERE b.emp_id = s.emp_id AND b.status = 'active')\n  AND NOT EXISTS (SELECT 1 FROM suspensions x WHERE x.emp_id = s.emp_id)\nORDER BY s.emp_id;"
   ],
   "schemaMetadata": {
