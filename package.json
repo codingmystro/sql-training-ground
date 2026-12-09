@@ -15,9 +15,9 @@
     "dev:api": "pnpm --filter @stg/shared build && pnpm --filter @stg/api dev",
     "dev:web": "pnpm --filter @stg/shared build && pnpm --filter @stg/web dev",
     "build": "pnpm --filter @stg/shared build && pnpm --filter @stg/api build && pnpm --filter @stg/web build",
-    "test": "pnpm --filter @stg/shared test && pnpm --filter @stg/api test",
-    "typecheck": "pnpm -r typecheck",
-    "verify:curriculum": "pnpm --filter @stg/curriculum verify",
+    "test": "pnpm --filter @stg/shared build && pnpm --filter @stg/shared test && pnpm --filter @stg/api test",
+    "typecheck": "pnpm --filter @stg/shared build && pnpm --filter @stg/api build && pnpm --parallel --filter @stg/web --filter @stg/curriculum typecheck",
+    "verify:curriculum": "pnpm --filter @stg/shared build && pnpm --filter @stg/api build && pnpm --filter @stg/curriculum verify",
     "update:app": "tsx scripts/update-app.ts"
   },
   "devDependencies": {
