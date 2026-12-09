@@ -1,5 +1,7 @@
 import {
   compareTables,
+  reviewQueryStyle,
+  STYLE_RULE_IDS,
   ProblemDefinitionSchema,
   type Dialect,
   type ProblemDefinition,
@@ -15,7 +17,7 @@ import { runPerformanceCheck, type CachedReferencePerf } from "./performance-che
 export const MIN_BUGGY_QUERIES = 2;
 
 export interface VerificationStageReport {
-  stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check" | "performance_check";
+  stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check" | "performance_check" | "tidy_check";
   passed: boolean;
   errors: string[];
   details: string[];
@@ -229,6 +231,9 @@ export async function verifyProblem(
   if (problem.performance && stage1.passed && stage2.passed) {
     stages.push(await verifyPerformance(problem, runners, expectedByTestId));
   }
+  if (problem.tidy && stage1.passed && stage2.passed) {
+    stages.push(await verifyTidy(problem, runners, expectedByTestId));
+  }
 
   return {
     problemId: problem.id,
@@ -357,6 +362,75 @@ async function verifyPerformance(
         stage.details.push(`${kind} "${slow.label}" (${dialect}) judged ${slow.expect}: ${perf.result.message}`);
       }
     }
+  }
+  return stage;
+}
+
+/**
+ * Stage 5 (only for "tidy this query" lessons):
+ * - the starter query is a RIGHT answer on every test, on both engines (the lesson is
+ *   about readability, never about fixing a bug);
+ * - its neatness review lists every rule in targetRules, and the reference has no notes.
+ */
+async function verifyTidy(
+  problem: ProblemDefinition,
+  runners: { mysql: SandboxRunner; postgres: SandboxRunner },
+  expectedByTestId: Map<string, QueryTableResult>
+): Promise<VerificationStageReport> {
+  const stage: VerificationStageReport = { stage: "tidy_check", passed: true, errors: [], details: [] };
+  const tidy = problem.tidy!;
+  const known = new Set<string>(STYLE_RULE_IDS);
+  for (const r of tidy.targetRules) {
+    if (!known.has(r)) {
+      stage.passed = false;
+      stage.errors.push(`Unknown target rule "${r}".`);
+    }
+  }
+
+  for (const dialect of ["mysql", "postgres"] as const) {
+    const runner = dialect === "mysql" ? runners.mysql : runners.postgres;
+    const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+
+    const refReview = reviewQueryStyle({ userSql: refSql, referenceSql: refSql });
+    if (refReview.notes.length > 0) {
+      stage.passed = false;
+      stage.errors.push(`[${dialect}] reference is not neat against itself.`);
+    }
+    const review = reviewQueryStyle({ userSql: tidy.starterSql, referenceSql: refSql });
+    const found = new Set<string>(review.notes.map((n) => n.rule));
+    for (const r of tidy.targetRules) {
+      if (!found.has(r)) {
+        stage.passed = false;
+        stage.errors.push(`[${dialect}] starter does not trigger "${r}" (got: ${[...found].join(", ") || "none"}).`);
+      }
+    }
+
+    for (const tc of problem.testCases) {
+      const expected = expectedByTestId.get(tc.id);
+      if (!expected) continue;
+      const run = await runner.runInSandbox({
+        ddl: dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres,
+        seed: dialect === "mysql" ? tc.seedMysql : tc.seedPostgres,
+        queries: [{ id: "starter", sql: tidy.starterSql }],
+      });
+      const out = run.outcomes.starter;
+      const ok =
+        out?.ok &&
+        out.table &&
+        compareTables({
+          expectedColumns: expected.columns,
+          expectedRows: expected.rows,
+          actualColumns: out.table.columns,
+          actualRows: out.table.rows,
+          rules: problem.gradingRules,
+          crossDialectBool: true,
+        }).passed;
+      if (!ok) {
+        stage.passed = false;
+        stage.errors.push(`[${dialect}] starter query is wrong on "${tc.id}" (${out?.errorMessage ?? "rows differ"}).`);
+      }
+    }
+    if (stage.passed) stage.details.push(`[${dialect}] starter correct; notes: ${[...found].join(", ")}`);
   }
   return stage;
 }

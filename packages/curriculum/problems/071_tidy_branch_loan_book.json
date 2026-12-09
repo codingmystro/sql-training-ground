@@ -1,0 +1,177 @@
+{
+  "id": "cur_071_tidy_branch_loan_book",
+  "slug": "tidy-branch-active-loan-book",
+  "version": 1,
+  "source": "curated",
+  "title": "Tidy: Active Loan Book by Branch",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "group_by_having",
+  "secondarySkills": [
+    "select_filter_basics"
+  ],
+  "traps": [
+    "null_comparison",
+    "single_row_or_all_same",
+    "empty_table"
+  ],
+  "track": "advanced",
+  "statementMd": "For every branch except head office (`HQ`), report the active loan book: `branch`, `active_loans` (number of loans with `status = 'active'`) and `total_outstanding` (sum of `outstanding` for those loans, rounded to 2 decimals). Branches with no active loans are not listed.\n\nReturn the rows in any order.\n\n**This is a tidy lesson.** The editor starts with a query that already returns the right rows but stacks layers it does not need. Rewrite it so it returns the same rows and the neatness check after you pass says **Neat enough**.",
+  "constraintsMd": "- `outstanding` can be `NULL` (not yet booked); such a loan still counts as an active loan.\n- Other statuses include `closed` and `written_off`.\n- The table may be empty.",
+  "dialectNotes": {
+    "mysql": "Plain ANSI SQL; nothing engine-specific.",
+    "postgres": "Plain ANSI SQL; nothing engine-specific.",
+    "keyDifferences": [
+      "No dialect differences in this lesson."
+    ]
+  },
+  "hints": [
+    "Which layers of the starter query change the result, and which only pass rows along?",
+    "The outer `SELECT *` adds nothing, the inner `ORDER BY` is thrown away by the grouping, and `HAVING branch <> 'HQ'` filters a plain column after grouping. Filter both conditions in `WHERE` and group once.",
+    "SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE ... AND ...\nGROUP BY branch;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "loans",
+        "description": "SME loans booked by each branch.",
+        "columns": [
+          {
+            "name": "loan_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "branch",
+            "type": "VARCHAR(20)",
+            "nullable": false
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(20)",
+            "nullable": false,
+            "description": "active, closed or written_off"
+          },
+          {
+            "name": "outstanding",
+            "type": "DECIMAL(14,2)",
+            "nullable": true
+          }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE loans (loan_id INT PRIMARY KEY, branch VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL, outstanding DECIMAL(14,2) NULL);",
+    "postgres": "CREATE TABLE loans (loan_id INT PRIMARY KEY, branch VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL, outstanding NUMERIC(14,2) NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Three branches and HQ",
+      "visibility": "public",
+      "trapsTested": [
+        "single_row_or_all_same"
+      ],
+      "description": "HQ has active loans but must be left out.",
+      "seedMysql": "INSERT INTO loans VALUES (1, 'North', 'active', 120000.0), (2, 'North', 'active', 80000.5), (3, 'North', 'closed', 0.0), (4, 'South', 'active', 45000.0), (5, 'HQ', 'active', 999999.0), (6, 'East', 'written_off', 15000.0), (7, 'East', 'active', 30000.0);",
+      "seedPostgres": "INSERT INTO loans VALUES (1, 'North', 'active', 120000.0), (2, 'North', 'active', 80000.5), (3, 'North', 'closed', 0.0), (4, 'South', 'active', 45000.0), (5, 'HQ', 'active', 999999.0), (6, 'East', 'written_off', 15000.0), (7, 'East', 'active', 30000.0);"
+    },
+    {
+      "id": "tc_public_single",
+      "name": "One branch",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "A single branch with two active loans.",
+      "seedMysql": "INSERT INTO loans VALUES (1, 'West', 'active', 10000.0), (2, 'West', 'active', 20000.0);",
+      "seedPostgres": "INSERT INTO loans VALUES (1, 'West', 'active', 10000.0), (2, 'West', 'active', 20000.0);"
+    },
+    {
+      "id": "tc_hidden_null_outstanding",
+      "name": "Active loan not yet booked",
+      "visibility": "hidden",
+      "trapsTested": [
+        "null_comparison"
+      ],
+      "description": "An active loan with NULL outstanding still counts.",
+      "seedMysql": "INSERT INTO loans VALUES (1, 'North', 'active', NULL), (2, 'North', 'active', 50000.0), (3, 'South', 'active', NULL);",
+      "seedPostgres": "INSERT INTO loans VALUES (1, 'North', 'active', NULL), (2, 'North', 'active', 50000.0), (3, 'South', 'active', NULL);"
+    },
+    {
+      "id": "tc_hidden_no_active",
+      "name": "Branch with only closed loans",
+      "visibility": "hidden",
+      "trapsTested": [
+        "single_row_or_all_same"
+      ],
+      "description": "A branch with no active loans is not listed.",
+      "seedMysql": "INSERT INTO loans VALUES (1, 'North', 'closed', 0.0), (2, 'North', 'written_off', 5000.0), (3, 'South', 'active', 7000.0);",
+      "seedPostgres": "INSERT INTO loans VALUES (1, 'North', 'closed', 0.0), (2, 'North', 'written_off', 5000.0), (3, 'South', 'active', 7000.0);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "No loans",
+      "visibility": "hidden",
+      "trapsTested": [
+        "empty_table"
+      ],
+      "description": "Empty table.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": false,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-05,
+    "allowDml": false
+  },
+  "tidy": {
+    "lesson": {
+      "order": 7,
+      "title": "Flatten layers that add nothing"
+    },
+    "starterSql": "SELECT *\nFROM (\n  SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\n  FROM (\n    SELECT *\n    FROM loans\n    WHERE status = 'active'\n    ORDER BY branch\n  ) a\n  GROUP BY branch\n  HAVING branch <> 'HQ'\n) b",
+    "targetRules": [
+      "pass_through_subquery",
+      "order_by_in_subquery",
+      "having_without_aggregate"
+    ]
+  },
+  "reference": {
+    "mysqlSql": "SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE status = 'active'\n  AND branch <> 'HQ'\nGROUP BY branch\nORDER BY branch",
+    "postgresSql": "SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE status = 'active'\n  AND branch <> 'HQ'\nGROUP BY branch\nORDER BY branch",
+    "explanationMd": "Both conditions are row filters, so they go in `WHERE` before grouping. One `GROUP BY` does the work; the wrapper `SELECT *` and the inner `ORDER BY` are removed because they never change the result.",
+    "buggyQueries": [
+      {
+        "label": "Counts outstanding instead of loans (skips NULL)",
+        "dialect": "both",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": [
+          "tc_hidden_null_outstanding"
+        ],
+        "sql": "SELECT branch, COUNT(outstanding) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE status = 'active'\n  AND branch <> 'HQ'\nGROUP BY branch\nORDER BY branch"
+      },
+      {
+        "label": "Forgets to leave out HQ",
+        "dialect": "both",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": [
+          "tc_public_basic"
+        ],
+        "sql": "SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE status = 'active'\nGROUP BY branch\nORDER BY branch"
+      },
+      {
+        "label": "Keeps every status except closed",
+        "dialect": "both",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": [
+          "tc_public_basic",
+          "tc_hidden_no_active"
+        ],
+        "sql": "SELECT branch, COUNT(*) AS active_loans, ROUND(SUM(outstanding), 2) AS total_outstanding\nFROM loans\nWHERE status <> 'closed'\n  AND branch <> 'HQ'\nGROUP BY branch\nORDER BY branch"
+      }
+    ]
+  }
+}
