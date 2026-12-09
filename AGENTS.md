@@ -65,6 +65,10 @@ Mô tả PR phải trả lời 3 câu, ngắn gọn:
 2. **Bằng chứng** — số đo, output test, hoặc lệnh đã chạy. Không nói "đã test" suông.
 3. **Rủi ro / chưa làm** — thẳng thắn. Chỗ nào chưa verify được thì ghi ra.
 
+- **Ảnh chụp cho PR:** đẩy vào nhánh cố định `pr-assets`, mỗi PR một thư mục
+  `pr-<số>/`. Không tạo nhánh ảnh riêng cho từng PR. Không bao giờ xoá
+  `pr-assets`, vì mô tả PR cũ đang trỏ link ảnh vào đó.
+
 ## Ai làm gì, ai duyệt
 
 Dự án này có ba bên, chia việc theo **năng lực của môi trường**, không chia bừa:

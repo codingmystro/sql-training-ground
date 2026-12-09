@@ -1,0 +1,94 @@
+{
+  "id": "cur_052_first_delivery_on_time_rate",
+  "slug": "first-delivery-same-day-rate",
+  "version": 1,
+  "source": "curated",
+  "title": "Courier Hub First-Order Same-Day Delivery Rate",
+  "difficulty": "easy",
+  "estimatedMinutes": 9,
+  "primarySkill": "correlated_subquery",
+  "secondarySkills": ["first_last_nth_value", "date_range_boundaries"],
+  "traps": ["date_boundary", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A local courier hub logs parcel bookings in `deliveries`. A delivery is called **immediate** if the customer's `preferred_date` equals their `order_date` (`order_date = preferred_date`); otherwise it is **scheduled**.\n\nEach customer has a unique earliest `order_date` (their **first order**). Write a query to compute `immediate_percentage` — the percentage of customers whose **first order** was immediate, rounded to **2 decimal places** (`0.00` if there are no deliveries).",
+  "constraintsMd": "- Only each customer's earliest order (by `order_date`) counts toward the percentage; later orders by the same customer do not.\n- Each customer has at most one order on their earliest `order_date`.\n- Round `immediate_percentage` to **2 decimal places**. If `deliveries` is empty, return a single row with `0.00`.",
+  "dialectNotes": {
+    "mysql": "Joining `deliveries` to `(SELECT customer_id, MIN(order_date) AS first_date FROM deliveries GROUP BY customer_id)` or using `(customer_id, order_date) IN (...)` both work cleanly in MySQL 8.",
+    "postgres": "The same derived-table join or tuple `IN` works identically in PostgreSQL 16; cast `::numeric` inside `ROUND(..., 2)`.",
+    "keyDifferences": ["No dialect differences when using ANSI join/subquery + `COALESCE(AVG(...), 0)` with `100.0`."]
+  },
+  "hints": [
+    "Why is taking the percentage across all rows in `deliveries` wrong when a customer's first order was scheduled but their 2nd and 3rd orders were immediate?",
+    "First find each customer's earliest `order_date` (`GROUP BY customer_id` with `MIN(order_date)`), join back to `deliveries`, then compute `ROUND(COALESCE(AVG(CASE WHEN order_date = preferred_date THEN 100.0 ELSE 0.0 END), 0), 2)`.",
+    "SELECT ROUND(COALESCE(AVG(CASE WHEN d.order_date = d.preferred_date THEN 100.0 ELSE 0.0 END), 0), 2) AS immediate_percentage\nFROM deliveries d\nINNER JOIN (\n  SELECT customer_id, MIN(order_date) AS first_date\n  FROM deliveries\n  GROUP BY customer_id\n) f ON f.customer_id = d.customer_id AND f.first_date = d.order_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "deliveries",
+        "description": "Parcel delivery bookings with order date and customer's preferred delivery date.",
+        "columns": [
+          { "name": "delivery_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "customer_id", "type": "INT", "nullable": false },
+          { "name": "order_date", "type": "DATE", "nullable": false },
+          { "name": "preferred_date", "type": "DATE", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE deliveries (delivery_id INT PRIMARY KEY, customer_id INT NOT NULL, order_date DATE NOT NULL, preferred_date DATE NOT NULL);",
+    "postgres": "CREATE TABLE deliveries (delivery_id INT PRIMARY KEY, customer_id INT NOT NULL, order_date DATE NOT NULL, preferred_date DATE NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Four Customers With Multiple Orders",
+      "visibility": "public",
+      "trapsTested": ["date_boundary"],
+      "description": "Customer 1 first order scheduled (later order immediate); Customer 2 first order immediate; Customer 3 first order scheduled (later order immediate); Customer 4 first order immediate -> first-order rate = 2/4 = 50.00% (while all-order rate = 4/7 = 57.14%).",
+      "seedMysql": "INSERT INTO deliveries VALUES (1, 1, '2026-04-01', '2026-04-03'), (2, 1, '2026-04-10', '2026-04-10'), (3, 2, '2026-04-02', '2026-04-02'), (4, 2, '2026-04-12', '2026-04-15'), (5, 3, '2026-04-05', '2026-04-08'), (6, 4, '2026-04-06', '2026-04-06'), (7, 3, '2026-04-11', '2026-04-11');",
+      "seedPostgres": "INSERT INTO deliveries VALUES (1, 1, '2026-04-01', '2026-04-03'), (2, 1, '2026-04-10', '2026-04-10'), (3, 2, '2026-04-02', '2026-04-02'), (4, 2, '2026-04-12', '2026-04-15'), (5, 3, '2026-04-05', '2026-04-08'), (6, 4, '2026-04-06', '2026-04-06'), (7, 3, '2026-04-11', '2026-04-11');"
+    },
+    {
+      "id": "tc_hidden_later_immediate_only",
+      "name": "Hidden: First Order Scheduled, Follow-Up Orders Immediate",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "3 customers: only customer 10 had an immediate first order (33.33%); customers 11 and 12 had scheduled first orders followed by immediate later orders.",
+      "seedMysql": "INSERT INTO deliveries VALUES (101, 10, '2026-05-01', '2026-05-01'), (102, 10, '2026-05-09', '2026-05-12'), (103, 11, '2026-05-02', '2026-05-05'), (104, 11, '2026-05-06', '2026-05-06'), (105, 11, '2026-05-08', '2026-05-08'), (106, 12, '2026-05-03', '2026-05-04'), (107, 12, '2026-05-10', '2026-05-10');",
+      "seedPostgres": "INSERT INTO deliveries VALUES (101, 10, '2026-05-01', '2026-05-01'), (102, 10, '2026-05-09', '2026-05-12'), (103, 11, '2026-05-02', '2026-05-05'), (104, 11, '2026-05-06', '2026-05-06'), (105, 11, '2026-05-08', '2026-05-08'), (106, 12, '2026-05-03', '2026-05-04'), (107, 12, '2026-05-10', '2026-05-10');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Deliveries Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns a single row with 0.00.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT ROUND(COALESCE(AVG(CASE WHEN d.order_date = d.preferred_date THEN 100.0 ELSE 0.0 END), 0), 2) AS immediate_percentage\nFROM deliveries d\nINNER JOIN (\n  SELECT customer_id, MIN(order_date) AS first_date\n  FROM deliveries\n  GROUP BY customer_id\n) f ON f.customer_id = d.customer_id AND f.first_date = d.order_date",
+    "postgresSql": "SELECT ROUND(COALESCE(AVG(CASE WHEN d.order_date = d.preferred_date THEN 100.0 ELSE 0.0 END), 0)::numeric, 2) AS immediate_percentage\nFROM deliveries d\nINNER JOIN (\n  SELECT customer_id, MIN(order_date) AS first_date\n  FROM deliveries\n  GROUP BY customer_id\n) f ON f.customer_id = d.customer_id AND f.first_date = d.order_date",
+    "explanationMd": "Find each customer's earliest `order_date` with `MIN(order_date)` grouped by `customer_id`, join back to `deliveries` to isolate first orders, then average the immediate flag (`100.0` vs `0.0`) rounded to 2 decimal places.",
+    "buggyQueries": [
+      {
+        "label": "Computes immediate percentage over all deliveries instead of only first orders",
+        "dialect": "both",
+        "sql": "SELECT ROUND(COALESCE(AVG(CASE WHEN order_date = preferred_date THEN 100.0 ELSE 0.0 END), 0), 2) AS immediate_percentage FROM deliveries",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_later_immediate_only"]
+      },
+      {
+        "label": "Picks each customer's latest order (MAX(order_date)) instead of earliest order",
+        "dialect": "both",
+        "sql": "SELECT ROUND(COALESCE(AVG(CASE WHEN d.order_date = d.preferred_date THEN 100.0 ELSE 0.0 END), 0), 2) AS immediate_percentage FROM deliveries d INNER JOIN (SELECT customer_id, MAX(order_date) AS last_date FROM deliveries GROUP BY customer_id) f ON f.customer_id = d.customer_id AND f.last_date = d.order_date",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_later_immediate_only"]
+      }
+    ]
+  }
+}

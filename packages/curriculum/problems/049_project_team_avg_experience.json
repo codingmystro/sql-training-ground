@@ -1,0 +1,101 @@
+{
+  "id": "cur_049_project_team_avg_experience",
+  "slug": "project-team-average-experience",
+  "version": 1,
+  "source": "curated",
+  "title": "IT Project Average Team Experience",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "primarySkill": "division_by_zero_precision",
+  "secondarySkills": ["inner_left_join_basics", "group_by_having"],
+  "traps": ["integer_division", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A bank's IT PMO tracks staff assigned to modernization projects in `assignments` and each specialist's tenure in `staff`.\n\nWrite a query to report `project_id` and `average_years` — the average `years` of experience of all employees assigned to each project, rounded to **2 decimal places**. Return the result in any order.",
+  "constraintsMd": "- Round `average_years` to **2 decimal places** (for example, `5 / 3` rounds to `1.67`).\n- Return one row per `project_id` that has at least one assigned employee.",
+  "dialectNotes": {
+    "mysql": "`ROUND(AVG(s.years), 2)` computes decimal averages cleanly in MySQL 8.",
+    "postgres": "`ROUND(AVG(s.years)::numeric, 2)` works cleanly because `AVG(INT)` returns `numeric`, whereas `SUM(INT) / COUNT(*)` performs integer division and truncates!",
+    "keyDifferences": ["In PostgreSQL, `SUM(INT) / COUNT(*)` is `BIGINT / BIGINT` (integer division, e.g., `5 / 3 = 1`); use `AVG()` or multiply by `1.0` before dividing."]
+  },
+  "hints": [
+    "Why does `SUM(s.years) / COUNT(*)` return `1` instead of `1.67` in PostgreSQL? Integer division truncates decimals unless you use `AVG()` or cast to numeric/multiply by `1.0`.",
+    "Join `assignments` to `staff` on `emp_id`, group by `project_id`, and wrap `AVG(s.years)` in `ROUND(..., 2)`.",
+    "SELECT a.project_id, ROUND(AVG(s.years), 2) AS average_years\nFROM assignments a\nINNER JOIN staff s ON s.emp_id = a.emp_id\nGROUP BY a.project_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "assignments",
+        "description": "Mapping of staff members assigned to IT projects.",
+        "columns": [
+          { "name": "project_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      },
+      {
+        "name": "staff",
+        "description": "IT staff profiles with years of experience.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "years", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE staff (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, years INT NOT NULL); CREATE TABLE assignments (project_id INT NOT NULL, emp_id INT NOT NULL, PRIMARY KEY (project_id, emp_id));",
+    "postgres": "CREATE TABLE staff (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, years INT NOT NULL); CREATE TABLE assignments (project_id INT NOT NULL, emp_id INT NOT NULL, PRIMARY KEY (project_id, emp_id));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Projects With Integer and Repeating-Decimal Averages",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "description": "Project 1 averages (3 + 2 + 1) / 3 = 2.00; Project 2 averages (1 + 2 + 2) / 3 = 1.67.",
+      "seedMysql": "INSERT INTO staff VALUES (1, 'Huy', 3), (2, 'Lan', 2), (3, 'Son', 1), (4, 'Trang', 2); INSERT INTO assignments VALUES (1, 1), (1, 2), (1, 3), (2, 3), (2, 2), (2, 4);",
+      "seedPostgres": "INSERT INTO staff VALUES (1, 'Huy', 3), (2, 'Lan', 2), (3, 'Son', 1), (4, 'Trang', 2); INSERT INTO assignments VALUES (1, 1), (1, 2), (1, 3), (2, 3), (2, 2), (2, 4);"
+    },
+    {
+      "id": "tc_hidden_non_integer_avg",
+      "name": "Hidden: Non-Integer Averages (2.50 and 1.33)",
+      "visibility": "hidden",
+      "trapsTested": ["integer_division"],
+      "description": "Project 10 averages (1 + 4) / 2 = 2.50; Project 11 averages (1 + 1 + 2) / 3 = 1.33 (catches PG integer division and missing ROUND).",
+      "seedMysql": "INSERT INTO staff VALUES (10, 'A', 1), (11, 'B', 4), (12, 'C', 1), (13, 'D', 2); INSERT INTO assignments VALUES (10, 10), (10, 11), (11, 10), (11, 12), (11, 13);",
+      "seedPostgres": "INSERT INTO staff VALUES (10, 'A', 1), (11, 'B', 4), (12, 'C', 1), (13, 'D', 2); INSERT INTO assignments VALUES (10, 10), (10, 11), (11, 10), (11, 12), (11, 13);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: No Project Assignments",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty assignments table returns 0 rows.",
+      "seedMysql": "INSERT INTO staff VALUES (1, 'Solo', 5);",
+      "seedPostgres": "INSERT INTO staff VALUES (1, 'Solo', 5);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT a.project_id, ROUND(AVG(s.years), 2) AS average_years\nFROM assignments a\nINNER JOIN staff s ON s.emp_id = a.emp_id\nGROUP BY a.project_id",
+    "postgresSql": "SELECT a.project_id, ROUND(AVG(s.years)::numeric, 2) AS average_years\nFROM assignments a\nINNER JOIN staff s ON s.emp_id = a.emp_id\nGROUP BY a.project_id",
+    "explanationMd": "Join `assignments` to `staff` on `emp_id`, group by `project_id`, and use `ROUND(AVG(s.years), 2)` (avoiding `SUM(s.years) / COUNT(*)` which truncates in PostgreSQL).",
+    "buggyQueries": [
+      {
+        "label": "Uses SUM(years) / COUNT(*) integer division in PostgreSQL",
+        "dialect": "postgres",
+        "sql": "SELECT a.project_id, ROUND((SUM(s.years) / COUNT(*))::numeric, 2) AS average_years FROM assignments a INNER JOIN staff s ON s.emp_id = a.emp_id GROUP BY a.project_id",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_non_integer_avg"]
+      },
+      {
+        "label": "Omits ROUND(..., 2), leaving unrounded repeating decimals (1.6666... / 1.3333...)",
+        "dialect": "both",
+        "sql": "SELECT a.project_id, AVG(s.years) AS average_years FROM assignments a INNER JOIN staff s ON s.emp_id = a.emp_id GROUP BY a.project_id",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_non_integer_avg"]
+      }
+    ]
+  }
+}

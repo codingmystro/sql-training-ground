@@ -1,0 +1,103 @@
+{
+  "id": "cur_045_managers_five_direct_reports",
+  "slug": "managers-with-five-direct-reports",
+  "version": 1,
+  "source": "curated",
+  "title": "Branch Managers With at Least Five Direct Reports",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "primarySkill": "self_join_pairs",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A regional bank stores its reporting structure in a single `employees` table, where `manager_id` references the `id` of each employee's direct manager.\n\nWrite a query to return the `name` of every manager who has **at least 5** direct reports. Return the result in any order.",
+  "constraintsMd": "- A manager with **exactly 5** direct reports is included.\n- Two different managers can share the exact same `name` with different `id`s: each manager is evaluated independently (if both qualify, return their name twice).\n- Some `manager_id` values may point to an `id` not present in `employees`; those references do not correspond to an active manager.",
+  "dialectNotes": {
+    "mysql": "Self-join `employees m INNER JOIN employees e ON e.manager_id = m.id` and `GROUP BY m.id, m.name HAVING COUNT(*) >= 5` works cleanly under `ONLY_FULL_GROUP_BY`.",
+    "postgres": "Identical ANSI SQL self-join + `GROUP BY m.id, m.name HAVING COUNT(*) >= 5` works in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — both engines enforce strict grouping so grouping by `(m.id, m.name)` is both correct and portable."]
+  },
+  "hints": [
+    "Why is `GROUP BY m.name` wrong when two different managers share the same name?",
+    "Self-join `employees m` (managers) to `employees e` (direct reports) on `e.manager_id = m.id`, group by `m.id, m.name`, and filter with `HAVING COUNT(*) >= 5`.",
+    "SELECT m.name\nFROM employees m\nINNER JOIN employees e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nHAVING COUNT(*) >= 5;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "employees",
+        "description": "Bank employees and their direct manager references.",
+        "columns": [
+          { "name": "id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "dept", "type": "VARCHAR(40)", "nullable": false },
+          { "name": "manager_id", "type": "INT", "nullable": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE employees (id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, dept VARCHAR(40) NOT NULL, manager_id INT);",
+    "postgres": "CREATE TABLE employees (id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, dept VARCHAR(40) NOT NULL, manager_id INT);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "One Manager With Exactly 5 Reports",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Linh (id=101) has exactly 5 direct reports and qualifies; Khoa (id=102) has only 2.",
+      "seedMysql": "INSERT INTO employees VALUES (101, 'Linh Le', 'Credit', NULL), (102, 'Khoa Vo', 'Ops', NULL), (103, 'An', 'Credit', 101), (104, 'Binh', 'Credit', 101), (105, 'Chi', 'Credit', 101), (106, 'Duc', 'Credit', 101), (107, 'Em', 'Credit', 101), (108, 'Giang', 'Ops', 102), (109, 'Hai', 'Ops', 102);",
+      "seedPostgres": "INSERT INTO employees VALUES (101, 'Linh Le', 'Credit', NULL), (102, 'Khoa Vo', 'Ops', NULL), (103, 'An', 'Credit', 101), (104, 'Binh', 'Credit', 101), (105, 'Chi', 'Credit', 101), (106, 'Duc', 'Credit', 101), (107, 'Em', 'Credit', 101), (108, 'Giang', 'Ops', 102), (109, 'Hai', 'Ops', 102);"
+    },
+    {
+      "id": "tc_hidden_same_name_managers",
+      "name": "Hidden: Two Different Managers Share the Same Name",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Two managers named 'Minh Tran' (ids 1 and 2) have 3 reports each (combined 6, individually < 5 -> neither qualifies). 'Thu Ha' (id 3) has exactly 5 reports -> qualifies.",
+      "seedMysql": "INSERT INTO employees VALUES (1, 'Minh Tran', 'SME', NULL), (2, 'Minh Tran', 'Retail', NULL), (3, 'Thu Ha', 'Risk', NULL), (11, 'R1', 'SME', 1), (12, 'R2', 'SME', 1), (13, 'R3', 'SME', 1), (21, 'R4', 'Retail', 2), (22, 'R5', 'Retail', 2), (23, 'R6', 'Retail', 2), (31, 'R7', 'Risk', 3), (32, 'R8', 'Risk', 3), (33, 'R9', 'Risk', 3), (34, 'R10', 'Risk', 3), (35, 'R11', 'Risk', 3);",
+      "seedPostgres": "INSERT INTO employees VALUES (1, 'Minh Tran', 'SME', NULL), (2, 'Minh Tran', 'Retail', NULL), (3, 'Thu Ha', 'Risk', NULL), (11, 'R1', 'SME', 1), (12, 'R2', 'SME', 1), (13, 'R3', 'SME', 1), (21, 'R4', 'Retail', 2), (22, 'R5', 'Retail', 2), (23, 'R6', 'Retail', 2), (31, 'R7', 'Risk', 3), (32, 'R8', 'Risk', 3), (33, 'R9', 'Risk', 3), (34, 'R10', 'Risk', 3), (35, 'R11', 'Risk', 3);"
+    },
+    {
+      "id": "tc_hidden_dangling_manager_id",
+      "name": "Hidden: Dangling Manager ID Not in Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Six employees reference manager_id = 999 which does not exist in employees — must be ignored cleanly; only existing manager id 50 qualifies.",
+      "seedMysql": "INSERT INTO employees VALUES (50, 'Tuan Pham', 'Audit', NULL), (51, 'A1', 'Audit', 50), (52, 'A2', 'Audit', 50), (53, 'A3', 'Audit', 50), (54, 'A4', 'Audit', 50), (55, 'A5', 'Audit', 50), (61, 'G1', 'Legacy', 999), (62, 'G2', 'Legacy', 999), (63, 'G3', 'Legacy', 999), (64, 'G4', 'Legacy', 999), (65, 'G5', 'Legacy', 999), (66, 'G6', 'Legacy', 999);",
+      "seedPostgres": "INSERT INTO employees VALUES (50, 'Tuan Pham', 'Audit', NULL), (51, 'A1', 'Audit', 50), (52, 'A2', 'Audit', 50), (53, 'A3', 'Audit', 50), (54, 'A4', 'Audit', 50), (55, 'A5', 'Audit', 50), (61, 'G1', 'Legacy', 999), (62, 'G2', 'Legacy', 999), (63, 'G3', 'Legacy', 999), (64, 'G4', 'Legacy', 999), (65, 'G5', 'Legacy', 999), (66, 'G6', 'Legacy', 999);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Employees Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT m.name\nFROM employees m\nINNER JOIN employees e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nHAVING COUNT(*) >= 5",
+    "postgresSql": "SELECT m.name\nFROM employees m\nINNER JOIN employees e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nHAVING COUNT(*) >= 5",
+    "explanationMd": "Self-joining `employees m` with `employees e` on `e.manager_id = m.id` automatically discards dangling `manager_id` references, grouping by `(m.id, m.name)` keeps same-name managers separate, and `HAVING COUNT(*) >= 5` includes managers with exact 5 reports.",
+    "buggyQueries": [
+      {
+        "label": "Uses strict HAVING COUNT(*) > 5 (drops managers with exactly 5 reports)",
+        "dialect": "both",
+        "sql": "SELECT m.name FROM employees m INNER JOIN employees e ON e.manager_id = m.id GROUP BY m.id, m.name HAVING COUNT(*) > 5",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_same_name_managers", "tc_hidden_dangling_manager_id"]
+      },
+      {
+        "label": "Groups only by m.name instead of (m.id, m.name), merging same-name managers",
+        "dialect": "both",
+        "sql": "SELECT m.name FROM employees m INNER JOIN employees e ON e.manager_id = m.id GROUP BY m.name HAVING COUNT(*) >= 5",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_same_name_managers"]
+      }
+    ]
+  }
+}

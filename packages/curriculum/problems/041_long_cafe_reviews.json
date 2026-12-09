@@ -1,0 +1,101 @@
+{
+  "id": "cur_041_long_cafe_reviews",
+  "slug": "long-cafe-reviews-char-length",
+  "version": 1,
+  "source": "curated",
+  "title": "Long Cafe Reviews (Character vs Byte Length)",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "primarySkill": "string_pattern_matching",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "sql50_core",
+  "statementMd": "A specialty coffee chain moderates customer feedback posted to its mobile app. A review is flagged as **detailed** if its `content` has strictly **more than 30 characters**.\n\nWrite a query to return the `review_id` of every detailed review. Return the result in any order.",
+  "constraintsMd": "- Count **characters**, not bytes (reviews may contain accented Unicode characters).\n- A review with **exactly 30 characters** must **not** be returned.",
+  "dialectNotes": {
+    "mysql": "In MySQL 8, `LENGTH(str)` counts **bytes** (UTF-8 Vietnamese letters take 2–3 bytes each), whereas `CHAR_LENGTH(str)` counts **characters**. Always use `CHAR_LENGTH(content) > 30`.",
+    "postgres": "In PostgreSQL 16, both `CHAR_LENGTH(content)` and `LENGTH(content)` count characters (`OCTET_LENGTH` counts bytes). Using `CHAR_LENGTH(content) > 30` is portable across both engines.",
+    "keyDifferences": ["MySQL `LENGTH()` returns byte length while PostgreSQL `LENGTH()` returns character length; `CHAR_LENGTH()` counts characters identically on both engines."]
+  },
+  "hints": [
+    "Why might a 24-character Vietnamese review exceed 30 in MySQL if you use `LENGTH()`? Check whether your string-length function counts characters or UTF-8 bytes.",
+    "Use `CHAR_LENGTH(content)` (not MySQL's byte-counting `LENGTH()`) with strict `> 30` so exact 30-character strings and short multibyte strings are excluded.",
+    "SELECT review_id\nFROM reviews\nWHERE CHAR_LENGTH(content) > 30;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "reviews",
+        "description": "Customer feedback entries submitted for a coffee shop chain.",
+        "columns": [
+          { "name": "review_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "content", "type": "VARCHAR(255)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE reviews (review_id INT PRIMARY KEY, content VARCHAR(255) NOT NULL) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;",
+    "postgres": "CREATE TABLE reviews (review_id INT PRIMARY KEY, content VARCHAR(255) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Short and Detailed Cafe Reviews",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Review 1 has 18 characters (excluded); Review 2 has 46 characters (included); Review 3 has 34 Vietnamese characters (included).",
+      "seedMysql": "INSERT INTO reviews VALUES (1, 'Nice cold brew!'), (2, 'Friendly baristas and quiet corners for work!!'), (3, 'Quán rộng rãi, cà phê rang mộc rất thơm và dịu.');",
+      "seedPostgres": "INSERT INTO reviews VALUES (1, 'Nice cold brew!'), (2, 'Friendly baristas and quiet corners for work!!'), (3, 'Quán rộng rãi, cà phê rang mộc rất thơm và dịu.');"
+    },
+    {
+      "id": "tc_hidden_multibyte_vietnamese",
+      "name": "Hidden: Vietnamese Multibyte Under 30 Chars (> 30 Bytes)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Reviews 10 and 11 have 25 and 24 characters but 36 and 32 UTF-8 bytes — MySQL LENGTH() wrongly includes them; Review 12 has 35 characters and must be returned.",
+      "seedMysql": "INSERT INTO reviews VALUES (10, 'Cà phê sữa đá đậm vị ngon'), (11, 'Bánh mì ốp la trứng muối'), (12, 'Không gian sáng sủa, trà đào thơm dịu nhẹ.');",
+      "seedPostgres": "INSERT INTO reviews VALUES (10, 'Cà phê sữa đá đậm vị ngon'), (11, 'Bánh mì ốp la trứng muối'), (12, 'Không gian sáng sủa, trà đào thơm dịu nhẹ.');"
+    },
+    {
+      "id": "tc_hidden_exact_30_chars",
+      "name": "Hidden: Exact 30 vs 31 Characters Boundary",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Review 20 is exactly 30 characters (must be excluded); Review 21 is 31 characters (must be included).",
+      "seedMysql": "INSERT INTO reviews VALUES (20, 'Warm espresso and cozy seating'), (21, 'Fresh pour-over with great view');",
+      "seedPostgres": "INSERT INTO reviews VALUES (20, 'Warm espresso and cozy seating'), (21, 'Fresh pour-over with great view');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Reviews Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table must cleanly return 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT review_id\nFROM reviews\nWHERE CHAR_LENGTH(content) > 30",
+    "postgresSql": "SELECT review_id\nFROM reviews\nWHERE CHAR_LENGTH(content) > 30",
+    "explanationMd": "Use `CHAR_LENGTH(content) > 30` so character counts match across MySQL 8 and PostgreSQL 16 even for multibyte UTF-8 strings, and use strict `>` to exclude 30-character boundary reviews.",
+    "buggyQueries": [
+      {
+        "label": "Uses MySQL LENGTH() which counts UTF-8 bytes instead of characters",
+        "dialect": "mysql",
+        "sql": "SELECT review_id FROM reviews WHERE LENGTH(content) > 30",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_multibyte_vietnamese"]
+      },
+      {
+        "label": "Uses inclusive >= 30 instead of strict > 30",
+        "dialect": "both",
+        "sql": "SELECT review_id FROM reviews WHERE CHAR_LENGTH(content) >= 30",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_exact_30_chars"]
+      }
+    ]
+  }
+}
