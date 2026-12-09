@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import type {
   HistoryEvent,
   ProblemDefinition,
-  RoundStartedEvent,
+  TrainingEvent,
   SubmissionEvaluatedEvent,
   TrapTag,
 } from "@stg/shared";
 import {
   buildProfileReport,
-  buildRoundTimeline,
+  buildTrainingTimeline,
   classifyGrowth,
   evaluateRound,
   filterMeasuredEvents,
@@ -78,19 +78,54 @@ function solution(problemId: string, ts: string): HistoryEvent {
   return { eventId: `v${seq}`, type: "solution_viewed", ts, machineId: "mac", problemId, dialect: "mysql" };
 }
 
-function roundStart(round: number, ts: string, eventId = `r${round}-${ts}`, machineId = "mac"): RoundStartedEvent {
+function roundStart(round: number, ts: string, eventId = `r${round}-${ts}`, machineId = "mac"): TrainingEvent {
   return { eventId, type: "round_started", ts, machineId, round };
 }
 
-describe("buildRoundTimeline", () => {
-  it("is round 1 with no markers", () => {
-    const tl = buildRoundTimeline([]);
+function mode(enabled: boolean, ts: string, eventId = `m${enabled}-${ts}`): TrainingEvent {
+  return { eventId, type: "training_mode", ts, machineId: "mac", enabled };
+}
+
+const ENTER = "2026-12-09T00:00:00.000Z";
+
+describe("buildTrainingTimeline", () => {
+  it("is Normal Practice with no training yet", () => {
+    const tl = buildTrainingTimeline([]);
+    expect(tl.mode).toBe("normal");
+    expect(tl.currentRound).toBe(0);
+    expect(roundAt("2026-12-10T00:00:00.000Z", tl)).toBeNull();
+  });
+
+  it("entering training starts round 1 at that moment; earlier history stays normal", () => {
+    const tl = buildTrainingTimeline([mode(true, ENTER)]);
+    expect(tl.mode).toBe("training");
     expect(tl.currentRound).toBe(1);
-    expect(tl.starts).toEqual([{ round: 1, startedAt: null }]);
+    expect(roundAt("2026-12-08T23:59:59.999Z", tl)).toBeNull();
+    expect(roundAt(ENTER, tl)).toBe(1);
+  });
+
+  it("leaving and re-entering resumes the same round", () => {
+    const tl = buildTrainingTimeline([
+      mode(true, ENTER),
+      roundStart(2, "2026-12-10T00:00:00.000Z"),
+      mode(false, "2026-12-11T00:00:00.000Z"),
+      mode(true, "2026-12-12T00:00:00.000Z"),
+    ]);
+    expect(tl.currentRound).toBe(2);
+    expect(roundAt("2026-12-10T12:00:00.000Z", tl)).toBe(2);
+    expect(roundAt("2026-12-11T12:00:00.000Z", tl)).toBeNull();
+    expect(roundAt("2026-12-12T12:00:00.000Z", tl)).toBe(2);
+    expect(tl.starts.map((s) => s.round)).toEqual([1, 2]);
+  });
+
+  it("ignores a round start before training began", () => {
+    const tl = buildTrainingTimeline([roundStart(2, "2026-12-08T00:00:00.000Z"), mode(true, ENTER)]);
+    expect(tl.currentRound).toBe(1);
   });
 
   it("keeps the earliest marker when two machines start the same round", () => {
-    const tl = buildRoundTimeline([
+    const tl = buildTrainingTimeline([
+      mode(true, ENTER),
       roundStart(2, "2026-12-10T09:00:00.000Z", "b", "pc"),
       roundStart(2, "2026-12-10T08:00:00.000Z", "a", "mac"),
     ]);
@@ -98,16 +133,14 @@ describe("buildRoundTimeline", () => {
     expect(tl.starts[1]).toEqual({ round: 2, startedAt: "2026-12-10T08:00:00.000Z" });
   });
 
-  it("ignores a marker that skips a round", () => {
-    const tl = buildRoundTimeline([roundStart(3, "2026-12-10T08:00:00.000Z")]);
+  it("ignores a marker that skips a round and repeated mode toggles", () => {
+    const tl = buildTrainingTimeline([
+      mode(true, ENTER),
+      mode(true, "2026-12-09T01:00:00.000Z", "dup"),
+      roundStart(3, "2026-12-10T08:00:00.000Z"),
+    ]);
     expect(tl.currentRound).toBe(1);
-  });
-
-  it("assigns an event at the exact start instant to the new round", () => {
-    const tl = buildRoundTimeline([roundStart(2, "2026-12-10T08:00:00.000Z")]);
-    expect(roundAt("2026-12-10T07:59:59.999Z", tl)).toBe(1);
-    expect(roundAt("2026-12-10T08:00:00.000Z", tl)).toBe(2);
-    expect(roundAt("2027-01-01T00:00:00.000Z", tl)).toBe(2);
+    expect(tl.starts).toHaveLength(1);
   });
 });
 
@@ -192,8 +225,16 @@ describe("classifyGrowth", () => {
 });
 
 describe("filterMeasuredEvents", () => {
+  it("keeps Normal Practice, drops training round 1, keeps bookmarks", () => {
+    const tl = buildTrainingTimeline([mode(true, ENTER), roundStart(2, "2026-12-10T08:00:00.000Z")]);
+    const normal = sub("p1", "2026-12-08T08:00:00.000Z", "WA");
+    const r1 = sub("p1", "2026-12-09T08:00:00.000Z", "WA");
+    const r2 = sub("p1", "2026-12-10T09:00:00.000Z", "AC");
+    expect(filterMeasuredEvents([normal, r1, r2], tl)).toEqual([normal, r2]);
+  });
+
   it("drops round-1 performance but keeps bookmarks", () => {
-    const tl = buildRoundTimeline([roundStart(2, "2026-12-10T08:00:00.000Z")]);
+    const tl = buildTrainingTimeline([mode(true, ENTER), roundStart(2, "2026-12-10T08:00:00.000Z")]);
     const bookmark: HistoryEvent = {
       eventId: "b1",
       type: "problem_bookmarked",
@@ -214,7 +255,7 @@ describe("filterMeasuredEvents", () => {
       sub("p1", "2026-12-09T08:01:00.000Z", "WA", { traps: ["null_not_in"] }),
       sub("p1", "2026-12-10T09:00:00.000Z", "AC"),
     ];
-    const tl = buildRoundTimeline([roundStart(2, "2026-12-10T08:00:00.000Z")]);
+    const tl = buildTrainingTimeline([mode(true, ENTER), roundStart(2, "2026-12-10T08:00:00.000Z")]);
     const now = new Date("2026-12-10T10:00:00.000Z");
     const measured = recomputeUserState([p], filterMeasuredEvents(events, tl), now);
     const all = recomputeUserState([p], events, now);
@@ -239,8 +280,12 @@ describe("buildProfileReport", () => {
       // Round 2
       sub("p1", "2026-12-11T08:00:00.000Z", "AC"),
     ];
-    const report = buildProfileReport(problems, events, [roundStart(2, "2026-12-10T00:00:00.000Z")]);
+    const report = buildProfileReport(problems, events, [
+      mode(true, "2026-12-09T00:00:00.000Z"),
+      roundStart(2, "2026-12-10T00:00:00.000Z"),
+    ]);
 
+    expect(report.mode).toBe("training");
     expect(report.currentRound).toBe(2);
     expect(report.rounds.map((r) => [r.round, r.measured, r.attempted, r.clean, r.solved, r.wrongSubmissions, r.trapHits])).toEqual([
       [1, false, 2, 1, 1, 1, 1],
@@ -256,8 +301,21 @@ describe("buildProfileReport", () => {
   });
 
   it("ignores events for problems no longer in the curriculum", () => {
-    const report = buildProfileReport([problem("p1")], [sub("gone", "2026-12-09T08:00:00.000Z", "WA")], []);
+    const report = buildProfileReport([problem("p1")], [sub("gone", "2026-12-09T08:00:00.000Z", "WA")], [mode(true, ENTER)]);
     expect(report.rounds[0]!.wrongSubmissions).toBe(0);
+  });
+
+  it("Normal Practice never shows up in training growth", () => {
+    const events = [sub("p1", "2026-12-08T08:00:00.000Z", "AC")];
+    const before = buildProfileReport([problem("p1")], events, []);
+    expect(before.mode).toBe("normal");
+    expect(before.currentRound).toBe(0);
+    expect(before.rounds).toEqual([]);
+    expect(before.problems[0]!.status).toBe("not_started");
+
+    const after = buildProfileReport([problem("p1")], events, [mode(true, ENTER)]);
+    expect(after.problems[0]!.status).toBe("not_started");
+    expect(after.rounds[0]!.attempted).toBe(0);
   });
 });
 

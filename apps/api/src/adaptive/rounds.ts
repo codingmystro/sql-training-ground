@@ -3,78 +3,107 @@ import type {
   Difficulty,
   HistoryEvent,
   ProblemDefinition,
-  RoundStartedEvent,
+  TrainingEvent,
   SkillId,
   SubmissionEvaluatedEvent,
   TrapTag,
 } from "@stg/shared";
 
 /**
- * Practice rounds.
+ * Two practice modes.
  *
- * Round 1 is the "mistake round": everything is allowed and nothing in it is measured.
- * From round 2 on, results feed mastery, trap stats and the Weakness Report.
- * A problem counts as mastered only after a clean solve in a measured round.
+ * - Normal Practice: works as the app always has; every result counts toward stats.
+ *   All history from before training existed is Normal Practice.
+ * - Dragon Warrior Training: practice in rounds. Round 1 is the "mistake round": nothing
+ *   in it is measured. From round 2 on, results feed mastery, trap stats and the Weakness
+ *   Report. A problem is mastered only after a clean solve in a measured round.
+ *   Leaving training and coming back resumes the same round.
  *
- * Pure: no I/O, no clock. A submission's round is derived from its timestamp, so history
- * written before rounds existed is simply round 1 and needs no migration.
+ * Pure: no I/O, no clock. An event's mode and round are derived from its timestamp.
  */
 
 export const FIRST_MEASURED_ROUND = 2;
 
+export type PracticeMode = "normal" | "training";
+
 export interface RoundStart {
   round: number;
-  /** null for round 1, which starts at the beginning of history. */
-  startedAt: string | null;
+  startedAt: string;
 }
 
-export interface RoundTimeline {
+/** A stretch of time with one mode (and, in training, one round). */
+interface Segment {
+  from: string;
+  round: number | null; // null = Normal Practice
+}
+
+export interface TrainingTimeline {
+  mode: PracticeMode;
+  /** 0 until training is entered for the first time. */
   currentRound: number;
   starts: RoundStart[];
+  segments: Segment[];
 }
 
 /**
- * Turns round markers (possibly from several synced machines) into a clean timeline.
- * Rounds must start in order 2, 3, 4...; the earliest marker for each round wins, so two
- * machines both pressing "Start Round 2" offline still yield one Round 2. A marker that
- * skips a round (e.g. round 4 while round 3 never synced) is ignored rather than guessed.
+ * Turns markers (possibly from several synced machines) into a clean timeline, applied
+ * in time order. Rounds must go 2, 3, 4...; a duplicate (two machines both pressing
+ * "Start Round 2" offline) or a skipped round is ignored rather than guessed. Starting a
+ * round only counts once training has begun, and it also switches into training.
  */
-export function buildRoundTimeline(roundEvents: RoundStartedEvent[]): RoundTimeline {
-  const sorted = [...roundEvents].sort(
+export function buildTrainingTimeline(trainingEvents: TrainingEvent[]): TrainingTimeline {
+  const sorted = [...trainingEvents].sort(
     (a, b) => a.ts.localeCompare(b.ts) || a.eventId.localeCompare(b.eventId)
   );
-  const starts: RoundStart[] = [{ round: 1, startedAt: null }];
-  let expected = FIRST_MEASURED_ROUND;
+  let mode: PracticeMode = "normal";
+  let round = 0;
+  const starts: RoundStart[] = [];
+  const segments: Segment[] = [];
+  const mark = (ts: string) => segments.push({ from: ts, round: mode === "training" ? round : null });
+
   for (const ev of sorted) {
-    if (ev.round !== expected) continue;
-    starts.push({ round: ev.round, startedAt: ev.ts });
-    expected++;
+    if (ev.type === "training_mode") {
+      const next: PracticeMode = ev.enabled ? "training" : "normal";
+      if (next === mode) continue;
+      mode = next;
+      if (mode === "training" && round === 0) {
+        round = 1;
+        starts.push({ round: 1, startedAt: ev.ts });
+      }
+      mark(ev.ts);
+    } else {
+      if (round === 0 || ev.round !== round + 1) continue;
+      round = ev.round;
+      mode = "training";
+      starts.push({ round, startedAt: ev.ts });
+      mark(ev.ts);
+    }
   }
-  return { currentRound: starts[starts.length - 1]!.round, starts };
+  return { mode, currentRound: round, starts, segments };
 }
 
-/** The round an event at `ts` belongs to. An event at the exact start instant joins the new round. */
-export function roundAt(ts: string, timeline: RoundTimeline): number {
-  let round = 1;
-  for (const start of timeline.starts) {
-    if (start.startedAt === null || ts.localeCompare(start.startedAt) >= 0) {
-      round = start.round;
-    } else {
-      break;
-    }
+/**
+ * The training round an event at `ts` belongs to, or null for Normal Practice.
+ * An event at the exact instant of a switch belongs to the new mode/round.
+ */
+export function roundAt(ts: string, timeline: TrainingTimeline): number | null {
+  let round: number | null = null;
+  for (const seg of timeline.segments) {
+    if (ts.localeCompare(seg.from) >= 0) round = seg.round;
+    else break;
   }
   return round;
 }
 
-export function isMeasuredRound(round: number): boolean {
-  return round >= FIRST_MEASURED_ROUND;
+export function isMeasuredRound(round: number | null): boolean {
+  return round === null || round >= FIRST_MEASURED_ROUND;
 }
 
 /**
- * Events that count toward stats: everything from measured rounds. Bookmarks are not
- * performance, so they are always kept.
+ * Events that count toward stats: Normal Practice plus measured training rounds.
+ * Only round 1 of training is left out. Bookmarks are not performance, so they are kept.
  */
-export function filterMeasuredEvents(events: HistoryEvent[], timeline: RoundTimeline): HistoryEvent[] {
+export function filterMeasuredEvents(events: HistoryEvent[], timeline: TrainingTimeline): HistoryEvent[] {
   return events.filter(
     (ev) => ev.type === "problem_bookmarked" || isMeasuredRound(roundAt(ev.ts, timeline))
   );
@@ -124,7 +153,7 @@ export interface ProblemGrowth {
 
 export interface RoundSummary {
   round: number;
-  startedAt: string | null;
+  startedAt: string;
   measured: boolean;
   attempted: number;
   clean: number;
@@ -135,6 +164,8 @@ export interface RoundSummary {
 }
 
 export interface ProfileReport {
+  mode: PracticeMode;
+  /** 0 until training is entered for the first time. */
   currentRound: number;
   firstMeasuredRound: number;
   cleanRule: CleanRule;
@@ -227,7 +258,7 @@ function isBetter(later: ProblemRoundResult, earlier: ProblemRoundResult): boole
 export function classifyGrowth(results: ProblemRoundResult[]): GrowthStatus {
   if (results.length === 0) return "not_started";
   const latest = results[results.length - 1]!;
-  if (!isMeasuredRound(latest.round)) return "not_retried";
+  if (latest.round < FIRST_MEASURED_ROUND) return "not_retried";
   if (latest.status === "clean") return "mastered";
   return isBetter(latest, results[0]!) ? "improving" : "struggling";
 }
@@ -235,11 +266,11 @@ export function classifyGrowth(results: ProblemRoundResult[]): GrowthStatus {
 export function buildProfileReport(
   problems: ProblemDefinition[],
   events: HistoryEvent[],
-  roundEvents: RoundStartedEvent[],
+  trainingEvents: TrainingEvent[],
   options: { cleanRule?: CleanRule } = {}
 ): ProfileReport {
   const rule = options.cleanRule ?? DEFAULT_CLEAN_RULE;
-  const timeline = buildRoundTimeline(roundEvents);
+  const timeline = buildTrainingTimeline(trainingEvents);
   const problemIds = new Set(problems.map((p) => p.id));
 
   // problemId -> round -> chronological events
@@ -251,6 +282,7 @@ export function buildProfileReport(
     if (ev.type === "problem_bookmarked" || ev.type === "problem_skipped") continue;
     if (!problemIds.has(ev.problemId)) continue;
     const round = roundAt(ev.ts, timeline);
+    if (round === null) continue; // Normal Practice is not part of training growth
     const byRound = grouped.get(ev.problemId) ?? new Map<number, HistoryEvent[]>();
     const list = byRound.get(round) ?? [];
     list.push(ev);
@@ -277,7 +309,8 @@ export function buildProfileReport(
 
   for (const ev of ordered) {
     if (ev.type !== "submission_evaluated" || !problemIds.has(ev.problemId)) continue;
-    const summary = summaries.get(roundAt(ev.ts, timeline));
+    const round = roundAt(ev.ts, timeline);
+    const summary = round === null ? undefined : summaries.get(round);
     if (!summary) continue;
     if (ev.verdict !== "AC") summary.wrongSubmissions++;
     summary.trapHits += new Set(ev.triggeredTraps).size;
@@ -320,6 +353,7 @@ export function buildProfileReport(
   });
 
   return {
+    mode: timeline.mode,
     currentRound: timeline.currentRound,
     firstMeasuredRound: FIRST_MEASURED_ROUND,
     cleanRule: rule,

@@ -300,24 +300,34 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs">
-          {data.currentRound !== undefined && (
+          {data.practiceMode !== undefined && (
             <Link
               href="/profile"
               title={
-                data.currentRound < (data.firstMeasuredRound ?? 2)
-                  ? "Round 1 is your mistake round: nothing here lowers mastery, trap stats or the Weakness Report. Open Profile to start Round 2."
-                  : "Measured round: results count toward mastery, trap stats and the Weakness Report."
+                data.practiceMode === "normal"
+                  ? "Normal Practice: every result counts. Open Profile to enter Dragon Warrior Training."
+                  : (data.currentRound ?? 0) < (data.firstMeasuredRound ?? 2)
+                    ? "Training Round 1 is your mistake round: nothing here lowers mastery, trap stats or the Weakness Report."
+                    : "Measured training round: results count toward mastery, trap stats and the Weakness Report."
               }
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-semibold transition ${
-                data.currentRound < (data.firstMeasuredRound ?? 2)
-                  ? "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
-                  : "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                data.practiceMode === "normal"
+                  ? "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                  : (data.currentRound ?? 0) < (data.firstMeasuredRound ?? 2)
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                    : "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
               }`}
             >
-              Round {data.currentRound}
-              <span className="font-normal opacity-80">
-                · {data.currentRound < (data.firstMeasuredRound ?? 2) ? "mistake round" : "measured"}
-              </span>
+              {data.practiceMode === "normal" ? (
+                "Normal Practice"
+              ) : (
+                <>
+                  Dragon Warrior · Round {data.currentRound}
+                  <span className="font-normal opacity-80">
+                    · {(data.currentRound ?? 0) < (data.firstMeasuredRound ?? 2) ? "mistakes" : "measured"}
+                  </span>
+                </>
+              )}
             </Link>
           )}
           <div className="flex items-center gap-2.5">

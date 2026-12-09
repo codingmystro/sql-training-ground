@@ -86,6 +86,12 @@ export const api = {
 
   getProfile: () => apiFetch<ProfileResponse>("/api/profile"),
 
+  setTrainingMode: (enabled: boolean) =>
+    apiFetch<{ ok: boolean; mode: "normal" | "training"; currentRound: number }>("/api/training/mode", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    }),
+
   startRound: (round: number) =>
     apiFetch<{ ok: boolean; currentRound: number; alreadyStarted: boolean }>("/api/rounds/start", {
       method: "POST",

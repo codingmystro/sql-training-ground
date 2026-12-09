@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Flag, Loader2, RotateCcw, TrendingUp } from "lucide-react";
+import { BookOpen, Loader2, RotateCcw, Swords, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { DifficultyBadge } from "@/components/Badges";
 import type {
@@ -50,8 +50,15 @@ const FILTERS: Array<GrowthStatus | "all"> = [
   "not_started",
 ];
 
-function formatDate(ts: string | null): string {
-  if (!ts) return "from the start";
+function ActiveChip() {
+  return (
+    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+      Active
+    </span>
+  );
+}
+
+function formatDate(ts: string): string {
   return new Date(ts).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
@@ -94,6 +101,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [filter, setFilter] = useState<GrowthStatus | "all">("all");
 
   const load = useCallback(async () => {
@@ -110,6 +118,19 @@ export default function ProfilePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleMode = async (enabled: boolean) => {
+    setSwitching(true);
+    try {
+      await api.setTrainingMode(enabled);
+      setConfirming(false);
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const handleStartRound = async () => {
     if (!data) return;
@@ -146,34 +167,87 @@ export default function ProfilePage() {
     );
   }
 
-  const inMistakeRound = data.currentRound < data.firstMeasuredRound;
+  const inTraining = data.mode === "training";
+  const inMistakeRound = data.currentRound > 0 && data.currentRound < data.firstMeasuredRound;
   const roundNumbers = data.rounds.map((r) => r.round);
   const practiced = data.problems.length - data.totals.not_started;
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6 px-4 py-6 sm:px-6">
-      {/* Current round */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl space-y-2">
+      {/* Practice mode */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div
+          className={`rounded-2xl border p-5 transition ${
+            inTraining
+              ? "border-[var(--border-subtle)] bg-[var(--bg-panel)] opacity-80"
+              : "border-sky-500/50 bg-sky-500/5 ring-1 ring-sky-500/30"
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Flag className={`h-5 w-5 ${inMistakeRound ? "text-amber-500" : "text-sky-500"}`} />
-              <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-                Round {data.currentRound}
-                <span className="ml-2 text-sm font-normal text-[var(--text-muted)]">
-                  {inMistakeRound ? "mistake round" : "measured round"}
-                </span>
-              </h1>
+              <BookOpen className="h-5 w-5 text-sky-500" />
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Normal Practice</h2>
             </div>
-            <p className="text-sm text-[var(--text-secondary)]">
-              {inMistakeRound
-                ? "Make as many mistakes as you like. Nothing in Round 1 lowers your mastery, trap stats or Weakness Report. When you have been through the problems once, start Round 2 to measure your growth."
-                : "This round counts. Results feed mastery, trap stats and the Weakness Report. A problem is mastered when your latest round on it is a clean solve: first submit correct, with no hints and no solution."}
-            </p>
+            {!inTraining && <ActiveChip />}
           </div>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Practice the way the app always worked. Every result counts toward mastery, trap stats and the Weakness
+            Report.
+          </p>
+          {inTraining && (
+            <button
+              type="button"
+              disabled={switching}
+              onClick={() => void handleMode(false)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-60"
+            >
+              {switching && <Loader2 className="h-4 w-4 animate-spin" />}
+              Switch to Normal Practice
+            </button>
+          )}
+        </div>
 
-          <div className="flex flex-col items-end gap-2">
-            {!confirming ? (
+        <div
+          className={`rounded-2xl border p-5 transition ${
+            inTraining
+              ? inMistakeRound
+                ? "border-amber-500/50 bg-amber-500/5 ring-1 ring-amber-500/30"
+                : "border-emerald-500/50 bg-emerald-500/5 ring-1 ring-emerald-500/30"
+              : "border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Swords className={`h-5 w-5 ${inMistakeRound ? "text-amber-500" : "text-emerald-500"}`} />
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">Dragon Warrior Training</h2>
+              {data.currentRound > 0 && (
+                <span className="text-sm text-[var(--text-muted)]">
+                  Round {data.currentRound} · {inMistakeRound ? "mistake round" : "measured"}
+                </span>
+              )}
+            </div>
+            {inTraining && <ActiveChip />}
+          </div>
+          <p className="text-sm text-[var(--text-secondary)]">
+            {data.currentRound === 0
+              ? "Train in rounds. Round 1 is for making mistakes, and none of it counts against you. From Round 2 on, every round is measured, and a problem is mastered once you solve it cleanly: first submit correct, with no hints and no solution."
+              : inMistakeRound
+                ? "Make as many mistakes as you like. Nothing in Round 1 lowers your mastery, trap stats or Weakness Report. When you have been through the problems once, start Round 2 to measure your growth."
+                : "This round counts. A problem is mastered when your latest round on it is a clean solve: first submit correct, with no hints and no solution."}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {!inTraining ? (
+              <button
+                type="button"
+                disabled={switching}
+                onClick={() => void handleMode(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-60 dark:text-emerald-300"
+              >
+                {switching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Swords className="h-4 w-4" />}
+                {data.currentRound === 0 ? "Begin training: Round 1" : `Resume Round ${data.currentRound}`}
+              </button>
+            ) : !confirming ? (
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
@@ -183,10 +257,10 @@ export default function ProfilePage() {
                 Start Round {data.currentRound + 1}
               </button>
             ) : (
-              <div className="max-w-xs space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--text-secondary)]">
+              <div className="w-full space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--text-secondary)]">
                 <p>
-                  Start Round {data.currentRound + 1} for every problem? Everything from now on is measured.
-                  Rounds can&apos;t be undone, but earlier rounds stay on this page.
+                  Start Round {data.currentRound + 1} for every problem? Everything you do in training from now on is
+                  measured. Rounds can&apos;t be undone, but earlier rounds stay on this page.
                 </p>
                 <div className="flex justify-end gap-2">
                   <button
@@ -208,11 +282,18 @@ export default function ProfilePage() {
                 </div>
               </div>
             )}
-            {error && <span className="text-xs text-rose-600">{error}</span>}
           </div>
+          {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
         </div>
       </section>
 
+      {data.currentRound === 0 ? (
+        <section className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-sm text-[var(--text-muted)]">
+          Your round-by-round growth shows up here once you begin Dragon Warrior Training. Normal Practice history is
+          not part of it.
+        </section>
+      ) : (
+      <>
       {/* Totals */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(["mastered", "improving", "struggling", "not_retried", "not_started"] as GrowthStatus[]).map((s) => (
@@ -236,7 +317,7 @@ export default function ProfilePage() {
         <div className="mb-3 flex items-center gap-2">
           <TrendingUp className="h-4 w-4 text-emerald-500" />
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Round by round</h2>
-          <span className="text-xs text-[var(--text-muted)]">{practiced} problems practiced so far</span>
+          <span className="text-xs text-[var(--text-muted)]">{practiced} {practiced === 1 ? "problem" : "problems"} practiced in training</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -364,6 +445,8 @@ export default function ProfilePage() {
           </table>
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

@@ -148,7 +148,9 @@ export interface DashboardResponse {
   };
   skillMastery: SkillMasteryItem[];
   trapStats: TrapStatItem[];
-  /** Practice round in progress. Round 1 is the unmeasured "mistake round". */
+  /** "training" = Dragon Warrior Training. Round 1 of training is the unmeasured mistake round. */
+  practiceMode?: PracticeMode;
+  /** 0 until training is entered for the first time. */
   currentRound?: number;
   firstMeasuredRound?: number;
   dueReviews: DueReviewItem[];
@@ -172,6 +174,7 @@ export interface DashboardResponse {
 export interface RoadmapResponse {
   roadmap: RoadmapSkillNode[];
   kpis: DashboardResponse["kpis"];
+  practiceMode?: PracticeMode;
   currentRound?: number;
 }
 
@@ -179,6 +182,7 @@ export interface RoadmapResponse {
 export type RoundResultStatus = "clean" | "solved" | "unsolved";
 export type GrowthStatus = "mastered" | "improving" | "struggling" | "not_retried" | "not_started";
 export type CleanRule = "strict" | "allow_hint_1";
+export type PracticeMode = "normal" | "training";
 
 export interface ProblemRoundResult {
   round: number;
@@ -202,7 +206,7 @@ export interface ProblemGrowth {
 
 export interface RoundSummary {
   round: number;
-  startedAt: string | null;
+  startedAt: string;
   measured: boolean;
   attempted: number;
   clean: number;
@@ -213,6 +217,7 @@ export interface RoundSummary {
 }
 
 export interface ProfileResponse {
+  mode: PracticeMode;
   currentRound: number;
   firstMeasuredRound: number;
   cleanRule: CleanRule;

@@ -15,7 +15,7 @@ import {
   type HistoryEvent,
   type ProblemDefinition,
   type PublicProblemDetail,
-  type RoundStartedEvent,
+  type TrainingEvent,
   type SubmissionEvaluatedEvent,
 } from "@stg/shared";
 import { z } from "zod";
@@ -35,7 +35,7 @@ import { buildWeaknessReportMarkdown, formatLocalDate } from "./adaptive/weaknes
 import {
   FIRST_MEASURED_ROUND,
   buildProfileReport,
-  buildRoundTimeline,
+  buildTrainingTimeline,
   filterMeasuredEvents,
   mergeRoadmapStatus,
 } from "./adaptive/rounds.js";
@@ -127,16 +127,16 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   let problemsBySlug = new Map<string, ProblemDefinition>();
   let displayNumberById = new Map<string, number>();
   let events: HistoryEvent[] = [];
-  let roundEvents: RoundStartedEvent[] = [];
-  // userState: every event (solved flags, SRS, sessions). measuredState: rounds >= 2 only
-  // (mastery, traps, Weakness Report), so the round-1 "mistake round" never hurts stats.
+  let trainingEvents: TrainingEvent[] = [];
+  // userState: every event (solved flags, SRS, sessions). measuredState: everything except
+  // training round 1 (mastery, traps, Weakness Report), so the mistake round never hurts stats.
   let userState: RecomputedUserState = recomputeUserState([], []);
   let measuredEvents: HistoryEvent[] = [];
   let measuredState: RecomputedUserState = userState;
 
   function recomputeAll(): void {
     userState = recomputeUserState(problems, events);
-    measuredEvents = filterMeasuredEvents(events, buildRoundTimeline(roundEvents));
+    measuredEvents = filterMeasuredEvents(events, buildTrainingTimeline(trainingEvents));
     measuredState = recomputeUserState(problems, measuredEvents);
   }
   let lastReloadedAt = new Date().toISOString();
@@ -147,7 +147,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     problemsById = new Map(problems.map((p) => [p.id, p]));
     problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
     displayNumberById = new Map(problems.map((p, idx) => [p.id, idx + 1]));
-    ({ events, roundEvents } = await store.loadHistory());
+    ({ events, trainingEvents } = await store.loadHistory());
     recomputeAll();
     lastReloadedAt = new Date().toISOString();
     return { problemCount: problems.length, eventCount: events.length, lastReloadedAt };
@@ -254,7 +254,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   app.get("/api/roadmap", async () => ({
     roadmap: mergeRoadmapStatus(measuredState.roadmap, userState.roadmap),
     kpis: { ...userState.kpis, overallMastery: measuredState.kpis.overallMastery },
-    currentRound: buildRoundTimeline(roundEvents).currentRound,
+    practiceMode: buildTrainingTimeline(trainingEvents).mode,
+    currentRound: buildTrainingTimeline(trainingEvents).currentRound,
   }));
 
   // GET /api/problems
@@ -821,7 +822,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       kpis: { ...userState.kpis, overallMastery: measuredState.kpis.overallMastery },
       skillMastery: measuredState.skillMastery,
       trapStats: measuredState.trapStats,
-      currentRound: buildRoundTimeline(roundEvents).currentRound,
+      practiceMode: buildTrainingTimeline(trainingEvents).mode,
+      currentRound: buildTrainingTimeline(trainingEvents).currentRound,
       firstMeasuredRound: FIRST_MEASURED_ROUND,
       dueReviews: userState.dueReviews,
       recentSubmissions: userState.recentSubmissions,
@@ -854,7 +856,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       events: measuredEvents,
       userState: measuredState,
       now,
-      currentRound: buildRoundTimeline(roundEvents).currentRound,
+      timeline: buildTrainingTimeline(trainingEvents),
     });
 
     return reply
@@ -869,7 +871,34 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   app.get("/api/profile", async () => {
     const practiced = new Set(events.map((e) => e.problemId));
     const scope = problems.filter((p) => isCuratedProblem(p) || practiced.has(p.id));
-    return buildProfileReport(scope, events, roundEvents);
+    return buildProfileReport(scope, events, trainingEvents);
+  });
+
+  async function appendTrainingEvent(event: TrainingEvent): Promise<void> {
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    trainingEvents.push(event);
+    recomputeAll();
+  }
+
+  // POST /api/training/mode { enabled } — enter Dragon Warrior Training or go back to Normal Practice.
+  app.post("/api/training/mode", async (req, reply) => {
+    const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Body must be { enabled: boolean }" });
+    }
+    const before = buildTrainingTimeline(trainingEvents);
+    if ((before.mode === "training") !== parsed.data.enabled) {
+      await appendTrainingEvent({
+        eventId: ulid(),
+        type: "training_mode",
+        ts: new Date().toISOString(),
+        machineId: config.machineId,
+        enabled: parsed.data.enabled,
+      });
+    }
+    const after = buildTrainingTimeline(trainingEvents);
+    return { ok: true, mode: after.mode, currentRound: after.currentRound };
   });
 
   // POST /api/rounds/start { round } — `round` must be the next round, which makes a
@@ -879,7 +908,11 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     if (!parsed.success) {
       return reply.code(400).send({ error: "Body must be { round: number >= 2 }" });
     }
-    const current = buildRoundTimeline(roundEvents).currentRound;
+    const timeline = buildTrainingTimeline(trainingEvents);
+    if (timeline.mode !== "training") {
+      return reply.code(409).send({ error: "Enter Dragon Warrior Training before starting a round." });
+    }
+    const current = timeline.currentRound;
     if (parsed.data.round <= current) {
       return { ok: true, currentRound: current, alreadyStarted: true };
     }
@@ -888,18 +921,14 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
         .code(409)
         .send({ error: `You are in Round ${current}; the next round is ${current + 1}.` });
     }
-    const event: RoundStartedEvent = {
+    await appendTrainingEvent({
       eventId: ulid(),
       type: "round_started",
       ts: new Date().toISOString(),
       machineId: config.machineId,
       round: parsed.data.round,
-    };
-    watcher.markLocalWrite();
-    await store.appendEvent(event);
-    roundEvents.push(event);
-    recomputeAll();
-    return { ok: true, currentRound: buildRoundTimeline(roundEvents).currentRound, alreadyStarted: false };
+    });
+    return { ok: true, currentRound: buildTrainingTimeline(trainingEvents).currentRound, alreadyStarted: false };
   });
 
   // GET /api/drafts/:problemId/:dialect

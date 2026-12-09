@@ -8,14 +8,22 @@ import {
   type TrapTag,
 } from "@stg/shared";
 import type { RecomputedUserState } from "./recompute.js";
+import type { TrainingTimeline } from "./rounds.js";
+
+function describePracticeMode(t: TrainingTimeline): string {
+  const where = t.mode === "training" ? `Dragon Warrior Training, Round ${t.currentRound}` : "Normal Practice";
+  return t.currentRound === 0
+    ? `${where} (training not started)`
+    : `${where} — training Round 1 (mistake round) is excluded from this report`;
+}
 
 export interface WeaknessReportInput {
   problems: ProblemDefinition[];
   events: HistoryEvent[];
   userState: RecomputedUserState;
   now: Date;
-  /** When set, the header says which practice round is running and that round 1 is excluded. */
-  currentRound?: number;
+  /** When set, the header says which practice mode is active and that training round 1 is excluded. */
+  timeline?: TrainingTimeline;
 }
 
 export const MAX_WEAK_SKILLS = 8;
@@ -98,7 +106,7 @@ interface HeavyHelpEntry {
  * never reads the system clock directly.
  */
 export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string {
-  const { problems, events, userState, now, currentRound } = input;
+  const { problems, events, userState, now, timeline } = input;
   const problemById = new Map(problems.map((p) => [p.id, p]));
 
   // Ignore events whose problem was removed from the curriculum
@@ -147,11 +155,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
       `- **Exported:** ${exportedDate}`,
       `- **Problems Attempted / AC:** ${attemptedProblemIds.size} attempted / ${acceptedProblemCount} AC (${problems.length} total)`,
       `- **Data Range:** ${dataRangeLabel}`,
-      ...(currentRound !== undefined
-        ? [
-            `- **Practice Round:** ${currentRound}${currentRound < 2 ? " (mistake round)" : ""} — Round 1 is excluded from this report${currentRound < 2 ? ", so it stays empty until Round 2 starts" : ""}`,
-          ]
-        : []),
+      ...(timeline ? [`- **Practice Mode:** ${describePracticeMode(timeline)}`] : []),
     ].join("\n")
   );
 
