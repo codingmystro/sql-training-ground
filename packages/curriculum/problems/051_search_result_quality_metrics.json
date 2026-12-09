@@ -1,0 +1,101 @@
+{
+  "id": "cur_051_search_result_quality_metrics",
+  "slug": "search-result-quality-and-poor-rate",
+  "version": 1,
+  "source": "curated",
+  "title": "Storefront Search Result Quality & Poor Rate",
+  "difficulty": "easy",
+  "estimatedMinutes": 9,
+  "primarySkill": "conditional_aggregation",
+  "secondarySkills": ["division_by_zero_precision", "null_in_aggregates"],
+  "traps": ["integer_division", "null_comparison", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An electronics storefront logs search queries and relevance evaluations in `search_log`.\n\nFor each non-`NULL` `query_name`, compute:\n- `quality`: the average of `rating / position`, rounded to **2 decimal places**\n- `poor_pct`: the percentage of rows with `rating < 3` (strictly less than 3), rounded to **2 decimal places**\n\nExclude rows where `query_name IS NULL`. Return `query_name, quality, poor_pct` in any order.",
+  "constraintsMd": "- `rating` and `position` are integers (`position >= 1`): cast or multiply by `1.0` before computing `rating / position` so PostgreSQL does not truncate via integer division.\n- Poor results are strictly `rating < 3` (ratings of `3` are **not** poor).\n- Rows with `query_name IS NULL` must be excluded from the output (`WHERE query_name IS NOT NULL` — tracked under `null_comparison` trap and `null_in_aggregates` secondary skill).",
+  "dialectNotes": {
+    "mysql": "`ROUND(AVG(rating * 1.0 / position), 2)` and `ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2)` work directly in MySQL 8.",
+    "postgres": "Multiply `rating * 1.0 / position` before `AVG` so PostgreSQL avoids `INT / INT` truncation, and cast `::numeric` inside `ROUND(..., 2)`.",
+    "keyDifferences": ["In PostgreSQL, `rating / position` performs integer division (e.g., `5 / 2 = 2` instead of `2.5`); multiplying by `1.0` ensures floating/numeric division on both engines."]
+  },
+  "hints": [
+    "Check three edge cases: `rating / position` in PostgreSQL (`INT / INT`), `rating < 3` vs `<= 3`, and rows where `query_name IS NULL`.",
+    "Filter `WHERE query_name IS NOT NULL`, use `AVG(rating * 1.0 / position)` for `quality`, and `AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)` for `poor_pct`.",
+    "SELECT query_name,\n       ROUND(AVG(rating * 1.0 / position), 2) AS quality,\n       ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct\nFROM search_log\nWHERE query_name IS NOT NULL\nGROUP BY query_name;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "search_log",
+        "description": "Storefront search ranking and user relevance ratings.",
+        "columns": [
+          { "name": "query_name", "type": "VARCHAR(60)", "nullable": true },
+          { "name": "result", "type": "VARCHAR(100)", "nullable": false },
+          { "name": "position", "type": "INT", "nullable": false },
+          { "name": "rating", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE search_log (query_name VARCHAR(60), result VARCHAR(100) NOT NULL, position INT NOT NULL, rating INT NOT NULL);",
+    "postgres": "CREATE TABLE search_log (query_name VARCHAR(60), result VARCHAR(100) NOT NULL, position INT NOT NULL, rating INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two Product Search Queries",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "description": "'espresso_grinder' has quality = AVG(5/1, 5/2, 1/200) = 2.50 and poor_pct = 33.33; 'air_fryer' has quality = AVG(5/2, 3/3, 4/7) = 1.36 and poor_pct = 0.00.",
+      "seedMysql": "INSERT INTO search_log VALUES ('espresso_grinder', 'Burr Pro', 1, 5), ('espresso_grinder', 'Mini Mill', 2, 5), ('espresso_grinder', 'Plastic Scoop', 200, 1), ('air_fryer', 'CrispMax 6L', 2, 5), ('air_fryer', 'MiniFry', 3, 3), ('air_fryer', 'OvenCombo', 7, 4);",
+      "seedPostgres": "INSERT INTO search_log VALUES ('espresso_grinder', 'Burr Pro', 1, 5), ('espresso_grinder', 'Mini Mill', 2, 5), ('espresso_grinder', 'Plastic Scoop', 200, 1), ('air_fryer', 'CrispMax 6L', 2, 5), ('air_fryer', 'MiniFry', 3, 3), ('air_fryer', 'OvenCombo', 7, 4);"
+    },
+    {
+      "id": "tc_hidden_null_query_and_rating_3",
+      "name": "Hidden: NULL query_name + Rating = 3 Boundary + Integer Division",
+      "visibility": "hidden",
+      "trapsTested": ["integer_division", "null_comparison"],
+      "description": "Contains a NULL query_name row (must be excluded), rating = 3 (must not count as poor), and fractional ratios 5/2 and 3/4.",
+      "seedMysql": "INSERT INTO search_log VALUES ('smart_watch', 'Pulse S1', 2, 5), ('smart_watch', 'Band Lite', 4, 3), ('smart_watch', 'Old Strap', 2, 2), (NULL, 'Malformed Log', 1, 1);",
+      "seedPostgres": "INSERT INTO search_log VALUES ('smart_watch', 'Pulse S1', 2, 5), ('smart_watch', 'Band Lite', 4, 3), ('smart_watch', 'Old Strap', 2, 2), (NULL, 'Malformed Log', 1, 1);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Search Log",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT query_name,\n       ROUND(AVG(rating * 1.0 / position), 2) AS quality,\n       ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct\nFROM search_log\nWHERE query_name IS NOT NULL\nGROUP BY query_name",
+    "postgresSql": "SELECT query_name,\n       ROUND(AVG(rating * 1.0 / position)::numeric, 2) AS quality,\n       ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)::numeric, 2) AS poor_pct\nFROM search_log\nWHERE query_name IS NOT NULL\nGROUP BY query_name",
+    "explanationMd": "Filter out `query_name IS NULL`, multiply `rating * 1.0 / position` to avoid PostgreSQL integer truncation, and compute `poor_pct` using strict `rating < 3`.",
+    "buggyQueries": [
+      {
+        "label": "Uses integer rating / position in PostgreSQL without casting",
+        "dialect": "postgres",
+        "sql": "SELECT query_name, ROUND(AVG(rating / position)::numeric, 2) AS quality, ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)::numeric, 2) AS poor_pct FROM search_log WHERE query_name IS NOT NULL GROUP BY query_name",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_null_query_and_rating_3"]
+      },
+      {
+        "label": "Uses rating <= 3 instead of strict rating < 3 for poor_pct",
+        "dialect": "both",
+        "sql": "SELECT query_name, ROUND(AVG(rating * 1.0 / position), 2) AS quality, ROUND(AVG(CASE WHEN rating <= 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct FROM search_log WHERE query_name IS NOT NULL GROUP BY query_name",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_null_query_and_rating_3"]
+      },
+      {
+        "label": "Forgets WHERE query_name IS NOT NULL (emits a NULL group row)",
+        "dialect": "both",
+        "sql": "SELECT query_name, ROUND(AVG(rating * 1.0 / position), 2) AS quality, ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct FROM search_log GROUP BY query_name",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_null_query_and_rating_3"]
+      }
+    ]
+  }
+}

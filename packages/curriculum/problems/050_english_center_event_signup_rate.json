@@ -1,0 +1,107 @@
+{
+  "id": "cur_050_english_center_event_signup_rate",
+  "slug": "english-center-event-signup-rate",
+  "version": 1,
+  "source": "curated",
+  "title": "English Center Workshop Sign-Up Rate",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "primarySkill": "division_by_zero_precision",
+  "secondarySkills": ["order_limit_offset_ties", "group_by_having"],
+  "traps": ["integer_division", "tie_breaking", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An English language center tracks active students in `members` and speaking-club workshop registrations in `signups`.\n\nWrite a query to calculate `percentage` — the percentage of all `members` registered for each `event_id` that has at least one signup, rounded to **2 decimal places**.\n\nReturn `event_id, percentage` ordered by `percentage DESC`, and in case of a tie, by `event_id ASC`.",
+  "constraintsMd": "- Multiply by `100.0` (not integer `100`) before dividing by `(SELECT COUNT(*) FROM members)` so PostgreSQL does not perform integer division.\n- Output order is **strict**: `ORDER BY percentage DESC, event_id ASC`.",
+  "dialectNotes": {
+    "mysql": "`ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2)` computes exact 2-decimal percentages in MySQL 8.",
+    "postgres": "Use `100.0` (or `::numeric`) so `COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members)` avoids integer division, then wrap in `ROUND(...::numeric, 2)`.",
+    "keyDifferences": ["In PostgreSQL, `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` is `BIGINT / BIGINT` and drops the fractional part (`2 * 100 / 3 = 66` instead of `66.67`)."]
+  },
+  "hints": [
+    "In PostgreSQL, what does `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` return when 2 out of 3 members sign up?",
+    "Multiply by `100.0` before dividing, round to 2 decimals, and sort by `percentage DESC, event_id ASC` to break ties deterministically.",
+    "SELECT s.event_id,\n       ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2) AS percentage\nFROM signups s\nGROUP BY s.event_id\nORDER BY percentage DESC, s.event_id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "members",
+        "description": "All active members of the English center.",
+        "columns": [
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false }
+        ]
+      },
+      {
+        "name": "signups",
+        "description": "Workshop registrations per event and member.",
+        "columns": [
+          { "name": "event_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "user_id", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE members (user_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL); CREATE TABLE signups (event_id INT NOT NULL, user_id INT NOT NULL, PRIMARY KEY (event_id, user_id));",
+    "postgres": "CREATE TABLE members (user_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL); CREATE TABLE signups (event_id INT NOT NULL, user_id INT NOT NULL, PRIMARY KEY (event_id, user_id));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Workshops With Tied Sign-Up Rates",
+      "visibility": "public",
+      "trapsTested": ["integer_division", "tie_breaking"],
+      "description": "3 total members: event 209 has 3/3 (100.00%), events 201 and 205 tie at 2/3 (66.67%, 201 must precede 205), event 203 has 1/3 (33.33%).",
+      "seedMysql": "INSERT INTO members VALUES (1, 'Vy'), (2, 'Dat'), (3, 'Ngan'); INSERT INTO signups VALUES (209, 1), (209, 2), (209, 3), (205, 1), (205, 2), (201, 2), (201, 3), (203, 1);",
+      "seedPostgres": "INSERT INTO members VALUES (1, 'Vy'), (2, 'Dat'), (3, 'Ngan'); INSERT INTO signups VALUES (209, 1), (209, 2), (209, 3), (205, 1), (205, 2), (201, 2), (201, 3), (203, 1);"
+    },
+    {
+      "id": "tc_hidden_ties_and_non_integer",
+      "name": "Hidden: 6 Members With Non-Integer Tied Events (305 Before 301)",
+      "visibility": "hidden",
+      "trapsTested": ["integer_division", "tie_breaking"],
+      "description": "6 members: events 305 and 301 tie at 2/6 (33.33%) with 305 inserted first; event 302 has 1/6 (16.67%).",
+      "seedMysql": "INSERT INTO members VALUES (1, 'M1'), (2, 'M2'), (3, 'M3'), (4, 'M4'), (5, 'M5'), (6, 'M6'); INSERT INTO signups VALUES (305, 1), (305, 2), (301, 3), (301, 4), (302, 5);",
+      "seedPostgres": "INSERT INTO members VALUES (1, 'M1'), (2, 'M2'), (3, 'M3'), (4, 'M4'), (5, 'M5'), (6, 'M6'); INSERT INTO signups VALUES (305, 1), (305, 2), (301, 3), (301, 4), (302, 5);"
+    },
+    {
+      "id": "tc_hidden_empty_signups",
+      "name": "Hidden: Members Present, Zero Signups",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty signups table returns 0 rows.",
+      "seedMysql": "INSERT INTO members VALUES (1, 'Solo');",
+      "seedPostgres": "INSERT INTO members VALUES (1, 'Solo');"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT s.event_id,\n       ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2) AS percentage\nFROM signups s\nGROUP BY s.event_id\nORDER BY percentage DESC, s.event_id ASC",
+    "postgresSql": "SELECT s.event_id,\n       ROUND((COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members))::numeric, 2) AS percentage\nFROM signups s\nGROUP BY s.event_id\nORDER BY percentage DESC, s.event_id ASC",
+    "explanationMd": "Group `signups` by `event_id`, divide `COUNT(*) * 100.0` by `(SELECT COUNT(*) FROM members)` to avoid integer truncation, round to 2 decimal places, and sort by `percentage DESC, event_id ASC`.",
+    "buggyQueries": [
+      {
+        "label": "Uses integer 100 instead of 100.0 (PostgreSQL integer division truncates decimals)",
+        "dialect": "postgres",
+        "sql": "SELECT s.event_id, ROUND((COUNT(*) * 100 / (SELECT COUNT(*) FROM members))::numeric, 2) AS percentage FROM signups s GROUP BY s.event_id ORDER BY percentage DESC, s.event_id ASC",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_ties_and_non_integer"]
+      },
+      {
+        "label": "Omits secondary event_id ASC tie-break in ORDER BY (fails on tied events)",
+        "dialect": "postgres",
+        "sql": "SELECT s.event_id, ROUND((COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members))::numeric, 2) AS percentage FROM signups s GROUP BY s.event_id ORDER BY percentage DESC",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_ties_and_non_integer"]
+      },
+      {
+        "label": "Breaks ties by event_id DESC instead of event_id ASC",
+        "dialect": "both",
+        "sql": "SELECT s.event_id, ROUND((COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members)), 2) AS percentage FROM signups s GROUP BY s.event_id ORDER BY percentage DESC, s.event_id DESC",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_ties_and_non_integer"]
+      }
+    ]
+  }
+}

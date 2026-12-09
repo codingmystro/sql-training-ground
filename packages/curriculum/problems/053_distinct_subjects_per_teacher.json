@@ -1,0 +1,93 @@
+{
+  "id": "cur_053_distinct_subjects_per_teacher",
+  "slug": "distinct-subjects-per-teacher",
+  "version": 1,
+  "source": "curated",
+  "title": "English Center Unique Courses per Instructor",
+  "difficulty": "easy",
+  "estimatedMinutes": 5,
+  "primarySkill": "group_by_having",
+  "secondarySkills": [],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An English and skills center tracks instructor schedules in `teaching`, where each row assigns a `teacher_id` to teach a `subject_id` in a specific `dept_id` (campus department).\n\nWrite a query to calculate `cnt` — the number of **distinct subjects** (`subject_id`) taught by each `teacher_id`. Teaching the same subject across multiple departments counts as **1** subject. Return `teacher_id, cnt` in any order.",
+  "constraintsMd": "- Count unique `subject_id` values (`COUNT(DISTINCT subject_id)`), not total rows (`COUNT(*)`) and not unique departments (`COUNT(DISTINCT dept_id)`).",
+  "dialectNotes": {
+    "mysql": "`COUNT(DISTINCT subject_id)` grouped by `teacher_id` works identically in MySQL 8.",
+    "postgres": "`COUNT(DISTINCT subject_id)` grouped by `teacher_id` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — clean check for COUNT(DISTINCT col) vs COUNT(*)."]
+  },
+  "hints": [
+    "If an instructor teaches subject `201` in both department `1` and department `2`, how many rows appear in `teaching` vs how many unique subjects do they teach?",
+    "Group by `teacher_id` and aggregate with `COUNT(DISTINCT subject_id) AS cnt`.",
+    "SELECT teacher_id, COUNT(DISTINCT subject_id) AS cnt\nFROM teaching\nGROUP BY teacher_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "teaching",
+        "description": "Instructor course assignments across departments.",
+        "columns": [
+          { "name": "teacher_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "subject_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "dept_id", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE teaching (teacher_id INT NOT NULL, subject_id INT NOT NULL, dept_id INT NOT NULL, PRIMARY KEY (teacher_id, subject_id, dept_id));",
+    "postgres": "CREATE TABLE teaching (teacher_id INT NOT NULL, subject_id INT NOT NULL, dept_id INT NOT NULL, PRIMARY KEY (teacher_id, subject_id, dept_id));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Instructors Teaching Across Departments",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Teacher 1 teaches subject 101 in 2 departments plus subject 102 -> cnt = 2; Teacher 2 teaches 3 distinct subjects in 1 department -> cnt = 3.",
+      "seedMysql": "INSERT INTO teaching VALUES (1, 101, 1), (1, 101, 2), (1, 102, 1), (2, 101, 1), (2, 102, 1), (2, 103, 1);",
+      "seedPostgres": "INSERT INTO teaching VALUES (1, 101, 1), (1, 101, 2), (1, 102, 1), (2, 101, 1), (2, 102, 1), (2, 103, 1);"
+    },
+    {
+      "id": "tc_hidden_same_subject_many_depts",
+      "name": "Hidden: Single Subject Across 4 Departments vs 3 Subjects in 1 Department",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Teacher 10 teaches 1 subject in 4 departments (cnt = 1); Teacher 20 teaches 3 subjects in 1 department (cnt = 3).",
+      "seedMysql": "INSERT INTO teaching VALUES (10, 501, 1), (10, 501, 2), (10, 501, 3), (10, 501, 4), (20, 601, 1), (20, 602, 1), (20, 603, 1);",
+      "seedPostgres": "INSERT INTO teaching VALUES (10, 501, 1), (10, 501, 2), (10, 501, 3), (10, 501, 4), (20, 601, 1), (20, 602, 1), (20, 603, 1);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Teaching Schedule",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT teacher_id, COUNT(DISTINCT subject_id) AS cnt\nFROM teaching\nGROUP BY teacher_id",
+    "postgresSql": "SELECT teacher_id, COUNT(DISTINCT subject_id) AS cnt\nFROM teaching\nGROUP BY teacher_id",
+    "explanationMd": "Grouping by `teacher_id` and counting `DISTINCT subject_id` counts each subject once per instructor regardless of how many departments they teach it in.",
+    "buggyQueries": [
+      {
+        "label": "Uses COUNT(*) instead of COUNT(DISTINCT subject_id), double-counting multi-department subjects",
+        "dialect": "both",
+        "sql": "SELECT teacher_id, COUNT(*) AS cnt FROM teaching GROUP BY teacher_id",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_same_subject_many_depts"]
+      },
+      {
+        "label": "Counts DISTINCT dept_id instead of DISTINCT subject_id",
+        "dialect": "both",
+        "sql": "SELECT teacher_id, COUNT(DISTINCT dept_id) AS cnt FROM teaching GROUP BY teacher_id",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_same_subject_many_depts"]
+      }
+    ]
+  }
+}

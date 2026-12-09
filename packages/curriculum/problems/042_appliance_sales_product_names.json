@@ -1,0 +1,103 @@
+{
+  "id": "cur_042_appliance_sales_product_names",
+  "slug": "appliance-sales-with-product-names",
+  "version": 1,
+  "source": "curated",
+  "title": "Appliance Sales with Product Names (INNER JOIN)",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "primarySkill": "inner_left_join_basics",
+  "secondarySkills": [],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An electronics retailer records individual purchase orders in `sales` and keeps SKU names in `products`.\n\nWrite a query to report `product_name`, `year`, and `price` for **every sale** in `sales`. Return the result in any order.",
+  "constraintsMd": "- Do **not** deduplicate rows: if the same appliance was sold twice in the same year at the same price, both rows must appear in the output.\n- Products that have never been sold must **not** appear in the output.",
+  "dialectNotes": {
+    "mysql": "Standard ANSI `INNER JOIN` between `sales` and `products` works identically in MySQL 8.",
+    "postgres": "Standard ANSI `INNER JOIN` between `sales` and `products` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — focuses on preserving legitimate duplicate output rows and choosing INNER JOIN over the wrong LEFT JOIN direction."]
+  },
+  "hints": [
+    "Join `sales` to `products` on `product_id`. Ask yourself: should an unsold product appear in the result, and should identical `(product_name, year, price)` rows be collapsed?",
+    "Use `INNER JOIN` without `DISTINCT` so every row in `sales` maps to exactly one row in the output.",
+    "SELECT p.product_name, s.year, s.price\nFROM sales s\nINNER JOIN products p ON p.product_id = s.product_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "sales",
+        "description": "Recorded appliance sale transactions.",
+        "columns": [
+          { "name": "sale_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "product_id", "type": "INT", "nullable": false },
+          { "name": "year", "type": "INT", "nullable": false },
+          { "name": "quantity", "type": "INT", "nullable": false },
+          { "name": "price", "type": "INT", "nullable": false }
+        ]
+      },
+      {
+        "name": "products",
+        "description": "Electronics catalog mapping product_id to product_name.",
+        "columns": [
+          { "name": "product_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "product_name", "type": "VARCHAR(80)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE products (product_id INT PRIMARY KEY, product_name VARCHAR(80) NOT NULL); CREATE TABLE sales (sale_id INT PRIMARY KEY, product_id INT NOT NULL, year INT NOT NULL, quantity INT NOT NULL, price INT NOT NULL);",
+    "postgres": "CREATE TABLE products (product_id INT PRIMARY KEY, product_name VARCHAR(80) NOT NULL); CREATE TABLE sales (sale_id INT PRIMARY KEY, product_id INT NOT NULL, year INT NOT NULL, quantity INT NOT NULL, price INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Sold and Unsold Appliances",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Air Purifier and Induction Hob have recorded sales; Robot Vacuum has no sales and must not appear.",
+      "seedMysql": "INSERT INTO products VALUES (101, 'Air Purifier'), (102, 'Induction Hob'), (103, 'Robot Vacuum'); INSERT INTO sales VALUES (1, 101, 2024, 5, 320), (2, 101, 2025, 8, 340), (3, 102, 2025, 3, 590);",
+      "seedPostgres": "INSERT INTO products VALUES (101, 'Air Purifier'), (102, 'Induction Hob'), (103, 'Robot Vacuum'); INSERT INTO sales VALUES (1, 101, 2024, 5, 320), (2, 101, 2025, 8, 340), (3, 102, 2025, 3, 590);"
+    },
+    {
+      "id": "tc_hidden_duplicate_sale_rows",
+      "name": "Hidden: Duplicate (Product, Year, Price) Across Two Sales",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Sales 10 and 11 sell the same product in 2025 at the same price (must return 2 rows); Product 202 is unsold.",
+      "seedMysql": "INSERT INTO products VALUES (201, 'Smart Kettle'), (202, 'Dehumidifier'); INSERT INTO sales VALUES (10, 201, 2025, 2, 95), (11, 201, 2025, 4, 95);",
+      "seedPostgres": "INSERT INTO products VALUES (201, 'Smart Kettle'), (202, 'Dehumidifier'); INSERT INTO sales VALUES (10, 201, 2025, 2, 95), (11, 201, 2025, 4, 95);"
+    },
+    {
+      "id": "tc_hidden_unsold_only",
+      "name": "Hidden: Empty Sales Table With Catalog Products",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No sales exist yet — INNER JOIN returns 0 rows, whereas products LEFT JOIN sales wrongly emits NULL rows.",
+      "seedMysql": "INSERT INTO products VALUES (301, 'Steam Iron'), (302, 'Rice Cooker');",
+      "seedPostgres": "INSERT INTO products VALUES (301, 'Steam Iron'), (302, 'Rice Cooker');"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT p.product_name, s.year, s.price\nFROM sales s\nINNER JOIN products p ON p.product_id = s.product_id",
+    "postgresSql": "SELECT p.product_name, s.year, s.price\nFROM sales s\nINNER JOIN products p ON p.product_id = s.product_id",
+    "explanationMd": "`INNER JOIN` matches each row in `sales` to its product name while excluding unsold products, and omitting `DISTINCT` preserves legitimate repeated `(product_name, year, price)` sales.",
+    "buggyQueries": [
+      {
+        "label": "Uses SELECT DISTINCT which collapses separate sales with identical product, year, and price",
+        "dialect": "both",
+        "sql": "SELECT DISTINCT p.product_name, s.year, s.price FROM sales s INNER JOIN products p ON p.product_id = s.product_id",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_duplicate_sale_rows"]
+      },
+      {
+        "label": "Uses products LEFT JOIN sales which emits NULL rows for unsold products",
+        "dialect": "both",
+        "sql": "SELECT p.product_name, s.year, s.price FROM products p LEFT JOIN sales s ON s.product_id = p.product_id",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_duplicate_sale_rows", "tc_hidden_unsold_only"]
+      }
+    ]
+  }
+}

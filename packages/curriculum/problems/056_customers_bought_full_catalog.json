@@ -1,0 +1,99 @@
+{
+  "id": "cur_056_customers_bought_full_catalog",
+  "slug": "customers-who-bought-every-product",
+  "version": 1,
+  "source": "curated",
+  "title": "Coffee Roastery Full-Catalog Buyers",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "primarySkill": "group_by_having",
+  "secondarySkills": ["correlated_subquery"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A coffee roastery rewards loyalty members who have tried **every blend** in its current `catalog`. Member orders are logged in `purchases` (a customer may buy the same `product_key` multiple times).\n\nWrite a query to return the `customer_id` of every customer who has purchased **all** products in `catalog`. Return the result in any order.",
+  "constraintsMd": "- Buying the same product 3 times counts as only **1** distinct product (`COUNT(DISTINCT product_key)`).\n- Do **not** hardcode the catalog size — compare dynamically against `(SELECT COUNT(*) FROM catalog)`.",
+  "dialectNotes": {
+    "mysql": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` works cleanly in MySQL 8.",
+    "postgres": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — classic relational division pattern via GROUP BY + HAVING COUNT(DISTINCT)."]
+  },
+  "hints": [
+    "If `catalog` has 3 products and a customer buys product `10` three times, what does `COUNT(product_key)` return vs `COUNT(DISTINCT product_key)`?",
+    "Group `purchases` (joined to `catalog` on `product_key`) by `customer_id`, and filter with `HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)`.",
+    "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog);"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "catalog",
+        "description": "Active coffee blends in the roastery catalog.",
+        "columns": [
+          { "name": "product_key", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      },
+      {
+        "name": "purchases",
+        "description": "Customer blend purchases (duplicate customer/product pairs allowed).",
+        "columns": [
+          { "name": "customer_id", "type": "INT", "nullable": false },
+          { "name": "product_key", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE catalog (product_key INT PRIMARY KEY); CREATE TABLE purchases (customer_id INT NOT NULL, product_key INT NOT NULL);",
+    "postgres": "CREATE TABLE catalog (product_key INT PRIMARY KEY); CREATE TABLE purchases (customer_id INT NOT NULL, product_key INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Two-Blend Catalog",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Catalog has {5, 6}: customers 1 and 3 bought both blends; customer 2 bought only blend 6.",
+      "seedMysql": "INSERT INTO catalog VALUES (5), (6); INSERT INTO purchases VALUES (1, 5), (2, 6), (3, 5), (3, 6), (1, 6);",
+      "seedPostgres": "INSERT INTO catalog VALUES (5), (6); INSERT INTO purchases VALUES (1, 5), (2, 6), (3, 5), (3, 6), (1, 6);"
+    },
+    {
+      "id": "tc_hidden_repeat_same_product",
+      "name": "Hidden: Three-Blend Catalog With Repeated Same-Product Purchases",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Catalog has 3 blends {10, 20, 30}: customer 101 bought blend 10 three times (must NOT qualify); customer 102 bought all 3 blends (with a repeat of 10 -> qualifies); customer 103 bought 2 distinct blends (catches hardcoded = 2).",
+      "seedMysql": "INSERT INTO catalog VALUES (10), (20), (30); INSERT INTO purchases VALUES (101, 10), (101, 10), (101, 10), (102, 10), (102, 20), (102, 30), (102, 10), (103, 10), (103, 20);",
+      "seedPostgres": "INSERT INTO catalog VALUES (10), (20), (30); INSERT INTO purchases VALUES (101, 10), (101, 10), (101, 10), (102, 10), (102, 20), (102, 30), (102, 10), (103, 10), (103, 20);"
+    },
+    {
+      "id": "tc_hidden_empty_purchases",
+      "name": "Hidden: Non-Empty Catalog With Zero Purchases",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No purchases exist -> returns 0 rows.",
+      "seedMysql": "INSERT INTO catalog VALUES (1), (2);",
+      "seedPostgres": "INSERT INTO catalog VALUES (1), (2);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)",
+    "postgresSql": "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)",
+    "explanationMd": "Joining `purchases` to `catalog` ensures only valid catalog keys are counted, `COUNT(DISTINCT p.product_key)` ignores repeat purchases of the same product, and comparing against `(SELECT COUNT(*) FROM catalog)` adapts to any catalog size.",
+    "buggyQueries": [
+      {
+        "label": "Uses COUNT(product_key) without DISTINCT (counts buying the same item 3 times as 3 items)",
+        "dialect": "both",
+        "sql": "SELECT p.customer_id FROM purchases p INNER JOIN catalog c ON c.product_key = p.product_key GROUP BY p.customer_id HAVING COUNT(p.product_key) = (SELECT COUNT(*) FROM catalog)",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_repeat_same_product"]
+      },
+      {
+        "label": "Hardcodes catalog size = 2 instead of querying (SELECT COUNT(*) FROM catalog)",
+        "dialect": "both",
+        "sql": "SELECT p.customer_id FROM purchases p INNER JOIN catalog c ON c.product_key = p.product_key GROUP BY p.customer_id HAVING COUNT(DISTINCT p.product_key) = 2",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_repeat_same_product"]
+      }
+    ]
+  }
+}

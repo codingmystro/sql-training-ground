@@ -1,0 +1,100 @@
+{
+  "id": "cur_043_bank_staff_badge_codes",
+  "slug": "bank-staff-badge-codes",
+  "version": 1,
+  "source": "curated",
+  "title": "Bank Branch Staff Access Badges (LEFT JOIN)",
+  "difficulty": "easy",
+  "estimatedMinutes": 5,
+  "primarySkill": "inner_left_join_basics",
+  "secondarySkills": [],
+  "traps": ["left_join_where_trap", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A retail bank branch maintains a roster of employees in `staff` and a separate security table `badges` for NFC building access cards.\n\nWrite a query to show `badge_code` and `name` for **every employee** in `staff`. If an employee has not been issued a badge yet, display `NULL` for `badge_code`. Return the result in any order.",
+  "constraintsMd": "- Preserve `NULL` for employees without a badge — do **not** replace `NULL` with `0` or an empty string.\n- Return columns in order: `badge_code`, `name`.",
+  "dialectNotes": {
+    "mysql": "Standard ANSI `LEFT JOIN` preserves unmatched left-table rows with `NULL` in right-table columns.",
+    "postgres": "Standard ANSI `LEFT JOIN` behaves identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — foundational check for LEFT JOIN preservation and leaving NULL intact."]
+  },
+  "hints": [
+    "Which table must be on the left side of a `LEFT JOIN` so every employee stays in the output even when `badges` has no match?",
+    "Select `b.badge_code, s.name` directly without `COALESCE` so missing badges remain `NULL`.",
+    "SELECT b.badge_code, s.name\nFROM staff s\nLEFT JOIN badges b ON b.id = s.id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "staff",
+        "description": "All branch employees.",
+        "columns": [
+          { "name": "id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false }
+        ]
+      },
+      {
+        "name": "badges",
+        "description": "Issued NFC access badge codes linked by staff id.",
+        "columns": [
+          { "name": "id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "badge_code", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE staff (id INT PRIMARY KEY, name VARCHAR(60) NOT NULL); CREATE TABLE badges (id INT PRIMARY KEY, badge_code INT NOT NULL);",
+    "postgres": "CREATE TABLE staff (id INT PRIMARY KEY, name VARCHAR(60) NOT NULL); CREATE TABLE badges (id INT PRIMARY KEY, badge_code INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Staff With and Without Badges",
+      "visibility": "public",
+      "trapsTested": ["left_join_where_trap"],
+      "description": "An and Cuong have issued badges; Binh and Dung have no badge yet and must show NULL.",
+      "seedMysql": "INSERT INTO staff VALUES (1, 'An Nguyen'), (2, 'Binh Tran'), (3, 'Cuong Le'), (4, 'Dung Pham'); INSERT INTO badges VALUES (1, 4102), (3, 4188);",
+      "seedPostgres": "INSERT INTO staff VALUES (1, 'An Nguyen'), (2, 'Binh Tran'), (3, 'Cuong Le'), (4, 'Dung Pham'); INSERT INTO badges VALUES (1, 4102), (3, 4188);"
+    },
+    {
+      "id": "tc_hidden_empty_badges",
+      "name": "Hidden: Badges Table Completely Empty",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table", "left_join_where_trap"],
+      "description": "No badges have been issued yet — every employee must still appear with badge_code = NULL.",
+      "seedMysql": "INSERT INTO staff VALUES (10, 'Ha Vo'), (11, 'Khanh Do'), (12, 'Lan Bui');",
+      "seedPostgres": "INSERT INTO staff VALUES (10, 'Ha Vo'), (11, 'Khanh Do'), (12, 'Lan Bui');"
+    },
+    {
+      "id": "tc_hidden_empty_staff",
+      "name": "Hidden: Both Tables Empty",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty staff table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT b.badge_code, s.name\nFROM staff s\nLEFT JOIN badges b ON b.id = s.id",
+    "postgresSql": "SELECT b.badge_code, s.name\nFROM staff s\nLEFT JOIN badges b ON b.id = s.id",
+    "explanationMd": "`staff LEFT JOIN badges` keeps every employee and naturally produces `NULL` for `badge_code` whenever no badge record exists.",
+    "buggyQueries": [
+      {
+        "label": "Uses INNER JOIN which drops employees who have no badge",
+        "dialect": "both",
+        "sql": "SELECT b.badge_code, s.name FROM staff s INNER JOIN badges b ON b.id = s.id",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_empty_badges"]
+      },
+      {
+        "label": "Replaces NULL badge_code with 0 using COALESCE",
+        "dialect": "both",
+        "sql": "SELECT COALESCE(b.badge_code, 0) AS badge_code, s.name FROM staff s LEFT JOIN badges b ON b.id = s.id",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_empty_badges"]
+      }
+    ]
+  }
+}

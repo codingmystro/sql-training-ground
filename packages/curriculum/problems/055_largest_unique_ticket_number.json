@@ -1,0 +1,100 @@
+{
+  "id": "cur_055_largest_unique_ticket_number",
+  "slug": "largest-unique-ticket-number",
+  "version": 1,
+  "source": "curated",
+  "title": "Raffle Largest Unique Ticket Number",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "primarySkill": "null_in_aggregates",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["empty_table", "single_row_or_all_same"],
+  "track": "sql50_core",
+  "statementMd": "A coffee chain's anniversary raffle collects printed ticket numbers in `numbers` (duplicates can appear when a ticket number was issued to multiple branches). A **unique number** is a `num` that appears **exactly once** in the table.\n\nWrite a query to return the **largest unique `num`** as column `num`. If there is **no unique number** (or the table is empty), return a **single row containing `NULL`**.",
+  "constraintsMd": "- Pay close attention to the empty-match requirement: `ORDER BY num DESC LIMIT 1` returns **0 rows** when no unique number exists, whereas wrapping in `SELECT MAX(num) AS num FROM (...)` returns **1 row with `NULL`**.\n- Numbers appearing 2 or more times must be excluded before taking the maximum.",
+  "dialectNotes": {
+    "mysql": "`SELECT MAX(num) AS num FROM (SELECT num FROM numbers GROUP BY num HAVING COUNT(*) = 1) AS singles` guarantees a single `NULL` row when `singles` is empty.",
+    "postgres": "Identical ANSI derived table with alias (`AS singles`) guarantees a single `NULL` row in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — both MySQL 8 and PostgreSQL 16 require an alias on the derived table and return 1 `NULL` row from `MAX()` over an empty set."]
+  },
+  "hints": [
+    "What is the difference between `SELECT num FROM ... ORDER BY num DESC LIMIT 1` and `SELECT MAX(num) AS num FROM (...)` when the filtered set has 0 rows?",
+    "First find all numbers appearing once (`GROUP BY num HAVING COUNT(*) = 1`), then take `SELECT MAX(num) AS num` over that subquery.",
+    "SELECT MAX(num) AS num\nFROM (\n  SELECT num\n  FROM numbers\n  GROUP BY num\n  HAVING COUNT(*) = 1\n) AS singles;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "numbers",
+        "description": "Raffle ticket numbers (duplicates allowed).",
+        "columns": [
+          { "name": "num", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE numbers (num INT NOT NULL);",
+    "postgres": "CREATE TABLE numbers (num INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Mixed Unique and Duplicate Ticket Numbers",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Numbers 8 and 3 appear twice (excluded); unique numbers are 1, 4, 5, 6 -> largest is 6.",
+      "seedMysql": "INSERT INTO numbers VALUES (8), (8), (3), (3), (1), (4), (5), (6);",
+      "seedPostgres": "INSERT INTO numbers VALUES (8), (8), (3), (3), (1), (4), (5), (6);"
+    },
+    {
+      "id": "tc_hidden_all_duplicates",
+      "name": "Hidden: Every Ticket Number Is Duplicated (Must Return 1 NULL Row)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same", "empty_table"],
+      "description": "No unique numbers exist -> must return 1 row with NULL (not 0 rows and not 9).",
+      "seedMysql": "INSERT INTO numbers VALUES (7), (7), (9), (9), (4), (4);",
+      "seedPostgres": "INSERT INTO numbers VALUES (7), (7), (9), (9), (4), (4);"
+    },
+    {
+      "id": "tc_hidden_single_row",
+      "name": "Hidden: Single Row Table",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Single ticket 42 appears once -> returns 42.",
+      "seedMysql": "INSERT INTO numbers VALUES (42);",
+      "seedPostgres": "INSERT INTO numbers VALUES (42);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Numbers Table (Must Return 1 NULL Row)",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table has no unique numbers -> must return 1 row with NULL.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT MAX(num) AS num\nFROM (\n  SELECT num\n  FROM numbers\n  GROUP BY num\n  HAVING COUNT(*) = 1\n) AS singles",
+    "postgresSql": "SELECT MAX(num) AS num\nFROM (\n  SELECT num\n  FROM numbers\n  GROUP BY num\n  HAVING COUNT(*) = 1\n) AS singles",
+    "explanationMd": "The inner subquery filters to numbers appearing exactly once (`HAVING COUNT(*) = 1`), and the outer `SELECT MAX(num) AS num` guarantees a single `NULL` row whenever the inner set is empty.",
+    "buggyQueries": [
+      {
+        "label": "Uses ORDER BY num DESC LIMIT 1 (returns 0 rows instead of 1 NULL row when no unique number exists)",
+        "dialect": "both",
+        "sql": "SELECT num FROM numbers GROUP BY num HAVING COUNT(*) = 1 ORDER BY num DESC LIMIT 1",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_hidden_all_duplicates", "tc_hidden_empty"]
+      },
+      {
+        "label": "Takes MAX(num) directly without filtering out duplicate numbers",
+        "dialect": "both",
+        "sql": "SELECT MAX(num) AS num FROM numbers",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_all_duplicates"]
+      }
+    ]
+  }
+}

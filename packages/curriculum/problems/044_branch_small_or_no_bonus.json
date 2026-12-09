@@ -1,0 +1,109 @@
+{
+  "id": "cur_044_branch_small_or_no_bonus",
+  "slug": "branch-staff-small-or-no-bonus",
+  "version": 1,
+  "source": "curated",
+  "title": "Staff With Small or No Quarterly Bonus",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "primarySkill": "null_three_valued_logic",
+  "secondarySkills": ["inner_left_join_basics"],
+  "traps": ["null_comparison", "left_join_where_trap", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A bank branch's HR team is reviewing quarterly bonus eligibility across `employees` and `bonuses`.\n\nWrite a query to report the `name` and `bonus` of every employee who either:\n- received a `bonus` strictly **less than 1000**, **OR**\n- did **not** receive any bonus record (in which case `bonus` should be `NULL`).\n\nReturn the result in any order.",
+  "constraintsMd": "- An employee with a bonus of **exactly `1000`** must be **excluded**.\n- Remember three-valued logic: `WHERE b.bonus < 1000` evaluates to `UNKNOWN` for `NULL` rows and silently turns a `LEFT JOIN` into an `INNER JOIN`.",
+  "dialectNotes": {
+    "mysql": "`WHERE b.bonus < 1000 OR b.bonus IS NULL` handles NULL-padded rows cleanly after `LEFT JOIN`.",
+    "postgres": "`WHERE b.bonus < 1000 OR b.bonus IS NULL` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — classic combination of LEFT JOIN and SQL three-valued NULL logic."]
+  },
+  "hints": [
+    "After `employees LEFT JOIN bonuses`, what does `b.bonus < 1000` evaluate to for an employee who has no row in `bonuses`?",
+    "Explicitly keep unmatched employees with `WHERE b.bonus < 1000 OR b.bonus IS NULL` (and check `<` vs `<=` for 1000).",
+    "SELECT e.name, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.emp_id = e.emp_id\nWHERE b.bonus < 1000 OR b.bonus IS NULL;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "employees",
+        "description": "Branch employees and base salaries.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "manager_id", "type": "INT", "nullable": true },
+          { "name": "salary", "type": "INT", "nullable": false }
+        ]
+      },
+      {
+        "name": "bonuses",
+        "description": "Quarterly bonuses paid to employees who qualified.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "bonus", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, manager_id INT, salary INT NOT NULL); CREATE TABLE bonuses (emp_id INT PRIMARY KEY, bonus INT NOT NULL);",
+    "postgres": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, manager_id INT, salary INT NOT NULL); CREATE TABLE bonuses (emp_id INT PRIMARY KEY, bonus INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Small Bonus, Large Bonus, and No Bonus",
+      "visibility": "public",
+      "trapsTested": ["null_comparison", "left_join_where_trap"],
+      "description": "Tuan (no bonus) and Mai (bonus 600) qualify; Hoa (bonus 1800) is excluded.",
+      "seedMysql": "INSERT INTO employees VALUES (1, 'Tuan Vu', NULL, 2200), (2, 'Mai Dao', 1, 1800), (3, 'Hoa Ly', 1, 2500), (4, 'Nam Ngo', 1, 1700); INSERT INTO bonuses VALUES (2, 600), (3, 1800);",
+      "seedPostgres": "INSERT INTO employees VALUES (1, 'Tuan Vu', NULL, 2200), (2, 'Mai Dao', 1, 1800), (3, 'Hoa Ly', 1, 2500), (4, 'Nam Ngo', 1, 1700); INSERT INTO bonuses VALUES (2, 600), (3, 1800);"
+    },
+    {
+      "id": "tc_hidden_exact_1000_boundary",
+      "name": "Hidden: Exact 1000 Bonus Boundary",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison"],
+      "description": "Bonus = 1000 must be excluded; 999 and NULL must be included.",
+      "seedMysql": "INSERT INTO employees VALUES (10, 'Quang Ho', NULL, 2000), (11, 'Thao Vo', 10, 1900), (12, 'Phuc Le', 10, 1600); INSERT INTO bonuses VALUES (10, 1000), (11, 999);",
+      "seedPostgres": "INSERT INTO employees VALUES (10, 'Quang Ho', NULL, 2000), (11, 'Thao Vo', 10, 1900), (12, 'Phuc Le', 10, 1600); INSERT INTO bonuses VALUES (10, 1000), (11, 999);"
+    },
+    {
+      "id": "tc_hidden_empty_bonuses",
+      "name": "Hidden: No Bonuses Paid Yet",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table", "left_join_where_trap"],
+      "description": "When bonuses table is empty, every employee must be returned with NULL bonus.",
+      "seedMysql": "INSERT INTO employees VALUES (20, 'Kien Tran', NULL, 1500), (21, 'Nga Bui', 20, 1400);",
+      "seedPostgres": "INSERT INTO employees VALUES (20, 'Kien Tran', NULL, 1500), (21, 'Nga Bui', 20, 1400);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT e.name, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.emp_id = e.emp_id\nWHERE b.bonus < 1000 OR b.bonus IS NULL",
+    "postgresSql": "SELECT e.name, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.emp_id = e.emp_id\nWHERE b.bonus < 1000 OR b.bonus IS NULL",
+    "explanationMd": "A `LEFT JOIN` retains employees without bonuses, and `WHERE b.bonus < 1000 OR b.bonus IS NULL` keeps both small bonuses (< 1000) and unmatched `NULL` rows while excluding `bonus >= 1000`.",
+    "buggyQueries": [
+      {
+        "label": "Filters WHERE b.bonus < 1000 without OR b.bonus IS NULL (drops employees with no bonus)",
+        "dialect": "both",
+        "sql": "SELECT e.name, b.bonus FROM employees e LEFT JOIN bonuses b ON b.emp_id = e.emp_id WHERE b.bonus < 1000",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_exact_1000_boundary", "tc_hidden_empty_bonuses"]
+      },
+      {
+        "label": "Uses INNER JOIN instead of LEFT JOIN (drops employees without bonus records)",
+        "dialect": "both",
+        "sql": "SELECT e.name, b.bonus FROM employees e INNER JOIN bonuses b ON b.emp_id = e.emp_id WHERE b.bonus < 1000 OR b.bonus IS NULL",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_empty_bonuses"]
+      },
+      {
+        "label": "Uses <= 1000 instead of < 1000 (wrongly includes bonus = 1000)",
+        "dialect": "both",
+        "sql": "SELECT e.name, b.bonus FROM employees e LEFT JOIN bonuses b ON b.emp_id = e.emp_id WHERE b.bonus <= 1000 OR b.bonus IS NULL",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_hidden_exact_1000_boundary"]
+      }
+    ]
+  }
+}
