@@ -10,6 +10,7 @@ import {
   BookOpen,
   CalendarClock,
   Check,
+  ChevronDown,
   CheckCircle2,
   Copy,
   Download,
@@ -136,6 +137,13 @@ export default function DashboardPage() {
   const [exportingReport, setExportingReport] = useState<"download" | "copy" | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
+  const [chapterOverrides, setChapterOverrides] = useState<Record<string, boolean>>({});
+  const [allChaptersOpen, setAllChaptersOpen] = useState(false);
+
+  useEffect(() => {
+    setChapterOverrides({});
+    setAllChaptersOpen(false);
+  }, [selectedCourse]);
 
   useEffect(() => {
     Promise.all([api.getDashboard(), api.getProblems()])
@@ -160,6 +168,12 @@ export default function DashboardPage() {
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoading(false));
   }, []);
+
+  const groupLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of data?.skillMastery ?? []) map.set(s.group, s.groupLabel);
+    return map;
+  }, [data]);
 
   const skillMetaById = useMemo(() => {
     const map = new Map<string, { name: string; group: SkillGroupId }>();
@@ -264,6 +278,52 @@ export default function DashboardPage() {
   );
 
   const courseProblems = problems.filter((p) => p.difficulty === selectedCourse);
+
+  // Chapters = one per skill group, in the order the course first reaches it. Groups with a
+  // single lesson are pooled into a final "More topics" chapter so the list stays short.
+  const isDone = (p: ProblemListItem) =>
+    (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry;
+  const byGroup = new Map<string, ProblemListItem[]>();
+  for (const p of courseProblems) {
+    const group = skillMetaById.get(p.primarySkill)?.group ?? "other";
+    const list = byGroup.get(group) ?? [];
+    list.push(p);
+    byGroup.set(group, list);
+  }
+  const courseChapters: Array<{ key: string; title: string; problems: ProblemListItem[]; done: number }> = [];
+  const leftovers: ProblemListItem[] = [];
+  for (const [group, list] of byGroup) {
+    if (list.length < 2) {
+      leftovers.push(...list);
+      continue;
+    }
+    courseChapters.push({
+      key: group,
+      title: (groupLabelById.get(group) ?? group).replace(/^[A-Z]\.\s*/, ""),
+      problems: list,
+      done: 0,
+    });
+  }
+  if (leftovers.length > 0) {
+    courseChapters.push({ key: "more", title: "More topics", problems: leftovers, done: 0 });
+  }
+  for (const ch of courseChapters) ch.done = ch.problems.filter(isDone).length;
+  // Open by default: the chapter holding your next unfinished lesson.
+  const defaultOpenKey =
+    courseChapters.find((ch) => ch.done < ch.problems.length)?.key ?? courseChapters[0]?.key;
+  const isChapterOpen = (key: string) =>
+    allChaptersOpen || (chapterOverrides[key] ?? key === defaultOpenKey);
+  const toggleChapter = (key: string) => {
+    const nowOpen = isChapterOpen(key);
+    setAllChaptersOpen(false);
+    setChapterOverrides((prev) => {
+      // Freeze every chapter's current state so "Expand all" -> toggle one behaves as expected.
+      const next: Record<string, boolean> = { ...prev };
+      for (const ch of courseChapters) next[ch.key] = isChapterOpen(ch.key);
+      next[key] = !nowOpen;
+      return next;
+    });
+  };
 
   const selectedTopic = TOPIC_BUCKETS.find((t) => t.id === selectedTopicId) ?? TOPIC_BUCKETS[0]!;
   const diffOrder: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 };
@@ -464,22 +524,74 @@ export default function DashboardPage() {
                     {COURSE_META.find((c) => c.level === selectedCourse)?.name} ({courseProblems.length} lessons)
                   </h3>
                 </div>
-                <Link
-                  href="/problems"
-                  className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-                >
-                  All {problems.length} problems →
-                </Link>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAllChaptersOpen(!allChaptersOpen)}
+                    className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    {allChaptersOpen ? "Collapse all" : "Expand all"}
+                  </button>
+                  <Link
+                    href="/problems"
+                    className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                  >
+                    All {problems.length} problems →
+                  </Link>
+                </div>
               </div>
 
               <div className="divide-y divide-[var(--border-subtle)]">
-                {courseProblems.map((p) => (
-                  <ProblemRow
-                    key={p.id}
-                    problem={p}
-                    skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
-                  />
-                ))}
+                {courseChapters.map((ch, idx) => {
+                  const open = isChapterOpen(ch.key);
+                  const pct = ch.problems.length > 0 ? Math.round((ch.done / ch.problems.length) * 100) : 0;
+                  return (
+                    <div key={ch.key}>
+                      <button
+                        type="button"
+                        onClick={() => toggleChapter(ch.key)}
+                        aria-expanded={open}
+                        className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition hover:bg-[var(--bg-elevated)]"
+                      >
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                            ch.done === ch.problems.length
+                              ? "bg-emerald-500 text-white"
+                              : "bg-[var(--bg-elevated)] text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]"
+                          }`}
+                        >
+                          {ch.done === ch.problems.length ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">{ch.title}</span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {ch.problems.length} {ch.problems.length === 1 ? "lesson" : "lessons"} · {open ? "Hide" : "Show"} details
+                          </span>
+                        </span>
+                        <span className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-elevated)] sm:block">
+                          <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                        </span>
+                        <span className="w-10 text-right font-mono text-xs text-[var(--text-secondary)]">
+                          {ch.done}/{ch.problems.length}
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition ${open ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      {open && (
+                        <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/30">
+                          {ch.problems.map((p) => (
+                            <ProblemRow
+                              key={p.id}
+                              problem={p}
+                              skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
