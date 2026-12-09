@@ -1,0 +1,93 @@
+{
+  "id": "cur_060_product_price_on_target_date",
+  "slug": "product-price-on-given-date",
+  "version": 1,
+  "source": "curated",
+  "title": "Electronics Store SKU Price on Target Date",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "date_range_boundaries",
+  "secondarySkills": ["correlated_subquery", "top_n_per_group"],
+  "traps": ["date_boundary", "zero_count_missing", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An electronics retailer logs every SKU price update in `price_changes`. Before any price change takes effect, every product starts at a default launch price of **`10`**.\n\nWrite a query to find the effective `price` of **every product** in `price_changes` on **`2026-08-16`**. Return `product_id, price` in any order.",
+  "constraintsMd": "- A price change dated **on `2026-08-16`** is already effective on that date.\n- A product whose only recorded price changes happened **after `2026-08-16`** must still appear in the output with `price` equal to `10`.\n- Each `(product_id, change_date)` pair is unique.",
+  "dialectNotes": {
+    "mysql": "A CTE anchoring all `DISTINCT product_id` values `LEFT JOIN`ed to the latest change `<= '2026-08-16'` (via `ROW_NUMBER()` or `MAX(change_date)`) works cleanly in MySQL 8.",
+    "postgres": "Identical ANSI CTE + `ROW_NUMBER()` + `COALESCE(new_price, 10)` works in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — focuses on preserving products with no qualifying history and inclusive date cutoffs."]
+  },
+  "hints": [
+    "What happens to a product whose first recorded price change was on August 18 if you filter the table to dates on or before August 16 right away?",
+    "Build a list of all distinct `product_id`s first, then `LEFT JOIN` the latest row per product with `change_date <= '2026-08-16'` (using `ROW_NUMBER()` ordered by `change_date DESC` or `MAX(change_date)`), and default missing matches to `10` with `COALESCE`.",
+    "WITH all_products AS (\n  SELECT DISTINCT product_id FROM price_changes\n),\nlatest_before AS (\n  SELECT product_id, new_price,\n         ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY change_date DESC) AS rn\n  FROM price_changes\n  WHERE change_date <= '2026-08-16'\n)\nSELECT a.product_id, COALESCE(l.new_price, 10) AS price\nFROM all_products a\nLEFT JOIN latest_before l ON l.product_id = a.product_id AND l.rn = 1;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "price_changes",
+        "description": "Historical SKU price changes with effective dates.",
+        "columns": [
+          { "name": "product_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "new_price", "type": "INT", "nullable": false },
+          { "name": "change_date", "type": "DATE", "nullable": false, "isPrimaryKey": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE price_changes (product_id INT NOT NULL, new_price INT NOT NULL, change_date DATE NOT NULL, PRIMARY KEY (product_id, change_date));",
+    "postgres": "CREATE TABLE price_changes (product_id INT NOT NULL, new_price INT NOT NULL, change_date DATE NOT NULL, PRIMARY KEY (product_id, change_date));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Changes Before, On, and After 2026-08-16",
+      "visibility": "public",
+      "trapsTested": ["date_boundary", "zero_count_missing"],
+      "description": "Product 1 updates on Aug 16 -> 35; Product 2 last updated Aug 14 before Aug 17 change -> 50; Product 3 only changed Aug 18 -> default 10.",
+      "seedMysql": "INSERT INTO price_changes VALUES (1, 20, '2026-08-14'), (2, 50, '2026-08-14'), (1, 30, '2026-08-15'), (1, 35, '2026-08-16'), (2, 65, '2026-08-17'), (3, 20, '2026-08-18');",
+      "seedPostgres": "INSERT INTO price_changes VALUES (1, 20, '2026-08-14'), (2, 50, '2026-08-14'), (1, 30, '2026-08-15'), (1, 35, '2026-08-16'), (2, 65, '2026-08-17'), (3, 20, '2026-08-18');"
+    },
+    {
+      "id": "tc_hidden_boundary_and_after_only",
+      "name": "Hidden: Single Change on Exact Aug 16 + After-Only Products",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary", "zero_count_missing"],
+      "description": "Product 10 changed only on 2026-08-16 (42); Product 20 changed only on Aug 17 and Aug 20 (10); Product 30 changed Aug 10 (15), Aug 16 (25), Aug 19 (40) -> 25.",
+      "seedMysql": "INSERT INTO price_changes VALUES (10, 42, '2026-08-16'), (20, 99, '2026-08-17'), (20, 88, '2026-08-20'), (30, 15, '2026-08-10'), (30, 25, '2026-08-16'), (30, 40, '2026-08-19');",
+      "seedPostgres": "INSERT INTO price_changes VALUES (10, 42, '2026-08-16'), (20, 99, '2026-08-17'), (20, 88, '2026-08-20'), (30, 15, '2026-08-10'), (30, 25, '2026-08-16'), (30, 40, '2026-08-19');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Price Changes Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH all_products AS (\n  SELECT DISTINCT product_id FROM price_changes\n),\nlatest_before AS (\n  SELECT product_id, new_price,\n         ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY change_date DESC) AS rn\n  FROM price_changes\n  WHERE change_date <= '2026-08-16'\n)\nSELECT a.product_id, COALESCE(l.new_price, 10) AS price\nFROM all_products a\nLEFT JOIN latest_before l ON l.product_id = a.product_id AND l.rn = 1",
+    "postgresSql": "WITH all_products AS (\n  SELECT DISTINCT product_id FROM price_changes\n),\nlatest_before AS (\n  SELECT product_id, new_price,\n         ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY change_date DESC) AS rn\n  FROM price_changes\n  WHERE change_date <= '2026-08-16'\n)\nSELECT a.product_id, COALESCE(l.new_price, 10) AS price\nFROM all_products a\nLEFT JOIN latest_before l ON l.product_id = a.product_id AND l.rn = 1",
+    "explanationMd": "Anchoring on `SELECT DISTINCT product_id FROM price_changes` ensures products whose only updates occurred after `2026-08-16` are never dropped; `LEFT JOIN`ing the latest row with `change_date <= '2026-08-16'` captures exact-date changes and fills missing ones with `COALESCE(..., 10)`.",
+    "buggyQueries": [
+      {
+        "label": "Uses strict change_date < '2026-08-16' (ignores price updates effective on Aug 16)",
+        "dialect": "both",
+        "sql": "WITH all_products AS (SELECT DISTINCT product_id FROM price_changes), latest_before AS (SELECT product_id, new_price, ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY change_date DESC) AS rn FROM price_changes WHERE change_date < '2026-08-16') SELECT a.product_id, COALESCE(l.new_price, 10) AS price FROM all_products a LEFT JOIN latest_before l ON l.product_id = a.product_id AND l.rn = 1",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_boundary_and_after_only"]
+      },
+      {
+        "label": "Drops products whose only price changes occurred after 2026-08-16",
+        "dialect": "both",
+        "sql": "WITH latest_before AS (SELECT product_id, new_price, ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY change_date DESC) AS rn FROM price_changes WHERE change_date <= '2026-08-16') SELECT product_id, new_price AS price FROM latest_before WHERE rn = 1",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_boundary_and_after_only"]
+      }
+    ]
+  }
+}

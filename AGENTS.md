@@ -8,7 +8,7 @@
 
 SQL Training Ground — app luyện SQL offline-first, chạy query trên **MySQL 8.0 và
 PostgreSQL 16 thật** qua Docker. pnpm monorepo: `apps/api` (Fastify), `apps/web`
-(Next.js), `packages/shared` (logic chấm bài thuần), `packages/curriculum` (40 bài + verify).
+(Next.js), `packages/shared` (logic chấm bài thuần), `packages/curriculum` (69 bài + verify).
 
 Thiết kế chi tiết: `docs/ARCHITECTURE.md`.
 
@@ -177,7 +177,7 @@ pnpm db:up               # bật MySQL 8 + PG 16 (cần Docker Desktop đang ch�
 pnpm dev                 # web :3000, api :4000
 pnpm test                # unit test: shared + api
 pnpm typecheck
-pnpm verify:curriculum   # verify 40 bài trên engine thật (chậm, cần db:up)
+pnpm verify:curriculum   # verify 69 bài trên engine thật (chậm, cần db:up)
 pnpm db:down
 ```
 

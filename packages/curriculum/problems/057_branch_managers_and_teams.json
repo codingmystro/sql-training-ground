@@ -1,0 +1,94 @@
+{
+  "id": "cur_057_branch_managers_and_teams",
+  "slug": "branch-managers-and-direct-teams",
+  "version": 1,
+  "source": "curated",
+  "title": "Branch Managers and Direct Report Teams",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "self_join_pairs",
+  "secondarySkills": ["group_by_having", "division_by_zero_precision"],
+  "traps": ["integer_division", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A regional SME bank stores its reporting structure in `employees`, where `reports_to` holds the `emp_id` of an employee's direct manager (or `NULL` for top-level executives).\n\nConsider a **manager** to be any employee who has **at least 1 direct report**. Write a query to report each manager's `emp_id`, `name`, `reports_count` (number of direct reports), and `average_age` (average age of their direct reports, rounded to the nearest integer). Order the output by `emp_id ASC`.",
+  "constraintsMd": "- Count only **direct** reports (employees whose `reports_to` equals the manager's `emp_id`); do not include indirect reports further down the hierarchy.\n- Round `average_age` to the nearest integer using half-away-from-zero rounding (for example, `36.5` rounds to `37`).\n- Exclude employees who have zero direct reports.\n- Order the result by `emp_id` ascending.",
+  "dialectNotes": {
+    "mysql": "`ROUND(AVG(e.age), 0)` uses exact decimal half-away-from-zero rounding (`36.5 -> 37`, `37.5 -> 38`).",
+    "postgres": "`ROUND(AVG(e.age))` on `numeric` (returned by `AVG(INT)`) also uses half-away-from-zero rounding (`36.5 -> 37`, `37.5 -> 38`), matching MySQL 8.",
+    "keyDifferences": ["Both MySQL `ROUND(DECIMAL, 0)` and PostgreSQL `ROUND(NUMERIC)` round `.5` away from zero; avoid casting to floating-point `DOUBLE PRECISION` in PostgreSQL, which uses round-half-to-even."]
+  },
+  "hints": [
+    "Which employees belong in a manager's average age and headcount when the reporting tree is three levels deep?",
+    "Self-join `employees m` (managers) to `employees e` (direct reports) on `e.reports_to = m.emp_id`, group by `(m.emp_id, m.name)`, and use `ROUND(AVG(e.age), 0)` rather than `FLOOR` or integer division.",
+    "SELECT m.emp_id, m.name, COUNT(*) AS reports_count, ROUND(AVG(e.age), 0) AS average_age\nFROM employees m\nINNER JOIN employees e ON e.reports_to = m.emp_id\nGROUP BY m.emp_id, m.name\nORDER BY m.emp_id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "employees",
+        "description": "Bank employees, ages, and direct manager references.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "reports_to", "type": "INT", "nullable": true },
+          { "name": "age", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, reports_to INT, age INT NOT NULL);",
+    "postgres": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, reports_to INT, age INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Manager With Exact .5 Average Age and Indirect Report",
+      "visibility": "public",
+      "trapsTested": ["integer_division"],
+      "description": "Manager 9 has 2 direct reports (ages 36, 37 -> avg 36.5 -> 37); Manager 4 has 1 direct report (age 28 -> 28, which is indirect for Manager 9).",
+      "seedMysql": "INSERT INTO employees VALUES (9, 'Hanh Pham', NULL, 46), (4, 'Minh Do', 9, 36), (6, 'Tuan Vu', 9, 37), (12, 'Linh Cao', 4, 28);",
+      "seedPostgres": "INSERT INTO employees VALUES (9, 'Hanh Pham', NULL, 46), (4, 'Minh Do', 9, 36), (6, 'Tuan Vu', 9, 37), (12, 'Linh Cao', 4, 28);"
+    },
+    {
+      "id": "tc_hidden_half_rounding_and_hierarchy",
+      "name": "Hidden: 3-Level Tree + Even/Odd .5 Rounding Parity",
+      "visibility": "hidden",
+      "trapsTested": ["integer_division"],
+      "description": "Manager 1 has direct ages (36, 37 -> 36.5 -> 37); Manager 2 has direct ages (37, 38 -> 37.5 -> 38); Manager 3 has 1 direct report (age 25).",
+      "seedMysql": "INSERT INTO employees VALUES (1, 'Director A', NULL, 52), (2, 'Lead B', 1, 36), (3, 'Lead C', 1, 37), (4, 'Analyst D', 2, 37), (5, 'Analyst E', 2, 38), (6, 'Analyst F', 3, 25);",
+      "seedPostgres": "INSERT INTO employees VALUES (1, 'Director A', NULL, 52), (2, 'Lead B', 1, 36), (3, 'Lead C', 1, 37), (4, 'Analyst D', 2, 37), (5, 'Analyst E', 2, 38), (6, 'Analyst F', 3, 25);"
+    },
+    {
+      "id": "tc_hidden_no_managers",
+      "name": "Hidden: Flat Team With No Managers",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "No employee reports to anyone -> returns 0 rows.",
+      "seedMysql": "INSERT INTO employees VALUES (1, 'Solo A', NULL, 30), (2, 'Solo B', NULL, 35);",
+      "seedPostgres": "INSERT INTO employees VALUES (1, 'Solo A', NULL, 30), (2, 'Solo B', NULL, 35);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT m.emp_id, m.name, COUNT(*) AS reports_count, ROUND(AVG(e.age), 0) AS average_age\nFROM employees m\nINNER JOIN employees e ON e.reports_to = m.emp_id\nGROUP BY m.emp_id, m.name\nORDER BY m.emp_id ASC",
+    "postgresSql": "SELECT m.emp_id, m.name, COUNT(*) AS reports_count, ROUND(AVG(e.age)) AS average_age\nFROM employees m\nINNER JOIN employees e ON e.reports_to = m.emp_id\nGROUP BY m.emp_id, m.name\nORDER BY m.emp_id ASC",
+    "explanationMd": "Self-joining `employees m` with direct reports `employees e` on `e.reports_to = m.emp_id` naturally restricts counts to direct reports (1 level), and `ROUND(AVG(e.age), 0)` / `ROUND(AVG(e.age))` rounds `.5` halves away from zero identically on MySQL 8 and PostgreSQL 16.",
+    "buggyQueries": [
+      {
+        "label": "Uses FLOOR(AVG(e.age)) instead of ROUND (truncates .5 averages downward)",
+        "dialect": "both",
+        "sql": "SELECT m.emp_id, m.name, COUNT(*) AS reports_count, FLOOR(AVG(e.age)) AS average_age FROM employees m INNER JOIN employees e ON e.reports_to = m.emp_id GROUP BY m.emp_id, m.name ORDER BY m.emp_id ASC",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_half_rounding_and_hierarchy"]
+      },
+      {
+        "label": "Counts indirect reports via recursive CTE instead of only direct reports",
+        "dialect": "both",
+        "sql": "WITH RECURSIVE tree AS (SELECT reports_to AS mgr_id, emp_id, age FROM employees WHERE reports_to IS NOT NULL UNION ALL SELECT t.mgr_id, e.emp_id, e.age FROM tree t INNER JOIN employees e ON e.reports_to = t.emp_id) SELECT m.emp_id, m.name, COUNT(*) AS reports_count, ROUND(AVG(t.age), 0) AS average_age FROM tree t INNER JOIN employees m ON m.emp_id = t.mgr_id GROUP BY m.emp_id, m.name ORDER BY m.emp_id ASC",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_half_rounding_and_hierarchy"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "id": "cur_058_staff_primary_department",
+  "slug": "staff-primary-department",
+  "version": 1,
+  "source": "curated",
+  "title": "Staff Primary Department Resolution",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "primarySkill": "set_operations",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A bank branch allows specialists to work across multiple departments, recorded in `dept_membership` with `primary_flag` set to `'Y'` or `'N'`:\n- If an employee belongs to **multiple** departments, exactly one of their rows has `primary_flag = 'Y'`, indicating their primary department.\n- If an employee belongs to **only one** department, that sole department is their primary department (even if `primary_flag` is `'N'`).\n\nWrite a query to return each employee's `emp_id` and primary `dept_id`. Return the result in any order.",
+  "constraintsMd": "- Every employee in `dept_membership` must appear exactly once in the output.\n- A single-department employee with `primary_flag = 'N'` must still be returned with their sole `dept_id`.\n- For multi-department employees, the row marked `'Y'` is not necessarily the lowest `dept_id`.",
+  "dialectNotes": {
+    "mysql": "`UNION` of `WHERE primary_flag = 'Y'` and `GROUP BY emp_id HAVING COUNT(*) = 1` (selecting `MIN(dept_id)`) works cleanly under `ONLY_FULL_GROUP_BY`.",
+    "postgres": "The same `UNION` (or `COUNT(*) OVER (PARTITION BY emp_id) = 1`) works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — using `UNION` automatically deduplicates any single-department employee whose `primary_flag` happens to be `'Y'`."]
+  },
+  "hints": [
+    "If an employee belongs to only one department and its flag is `'N'`, which department should appear for them?",
+    "Combine two sets with `UNION` (or use a window `COUNT(*) OVER (PARTITION BY emp_id)`): rows where `primary_flag = 'Y'` plus employees who have `HAVING COUNT(*) = 1` (using `MIN(dept_id)` so strict `GROUP BY` passes).",
+    "SELECT emp_id, dept_id\nFROM dept_membership\nWHERE primary_flag = 'Y'\nUNION\nSELECT emp_id, MIN(dept_id) AS dept_id\nFROM dept_membership\nGROUP BY emp_id\nHAVING COUNT(*) = 1;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "dept_membership",
+        "description": "Employee department memberships with primary flag.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "dept_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "primary_flag", "type": "VARCHAR(1)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE dept_membership (emp_id INT NOT NULL, dept_id INT NOT NULL, primary_flag VARCHAR(1) NOT NULL, PRIMARY KEY (emp_id, dept_id));",
+    "postgres": "CREATE TABLE dept_membership (emp_id INT NOT NULL, dept_id INT NOT NULL, primary_flag VARCHAR(1) NOT NULL, PRIMARY KEY (emp_id, dept_id));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Single-Department ('N') and Multi-Department ('Y') Staff",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Emp 1 and 3 belong to 1 dept with flag 'N'; Emp 2 has primary dept 1; Emp 4 has 3 depts with primary dept 3 (not the minimum dept_id).",
+      "seedMysql": "INSERT INTO dept_membership VALUES (1, 10, 'N'), (2, 10, 'Y'), (2, 20, 'N'), (3, 30, 'N'), (4, 10, 'N'), (4, 20, 'N'), (4, 30, 'Y');",
+      "seedPostgres": "INSERT INTO dept_membership VALUES (1, 10, 'N'), (2, 10, 'Y'), (2, 20, 'N'), (3, 30, 'N'), (4, 10, 'N'), (4, 20, 'N'), (4, 30, 'Y');"
+    },
+    {
+      "id": "tc_hidden_single_y_and_high_primary",
+      "name": "Hidden: Single-Dept 'Y' (No Dup) + Higher Primary Dept ID",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Emp 10 has 1 dept with 'N'; Emp 20 has 1 dept with 'Y' (must appear once, not twice); Emp 30 has depts 5 ('N') and 9 ('Y').",
+      "seedMysql": "INSERT INTO dept_membership VALUES (10, 4, 'N'), (20, 7, 'Y'), (30, 5, 'N'), (30, 9, 'Y');",
+      "seedPostgres": "INSERT INTO dept_membership VALUES (10, 4, 'N'), (20, 7, 'Y'), (30, 5, 'N'), (30, 9, 'Y');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Membership Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT emp_id, dept_id\nFROM dept_membership\nWHERE primary_flag = 'Y'\nUNION\nSELECT emp_id, MIN(dept_id) AS dept_id\nFROM dept_membership\nGROUP BY emp_id\nHAVING COUNT(*) = 1",
+    "postgresSql": "SELECT emp_id, dept_id\nFROM dept_membership\nWHERE primary_flag = 'Y'\nUNION\nSELECT emp_id, MIN(dept_id) AS dept_id\nFROM dept_membership\nGROUP BY emp_id\nHAVING COUNT(*) = 1",
+    "explanationMd": "Taking rows with `primary_flag = 'Y'` and combining via `UNION` with single-department employees (`GROUP BY emp_id HAVING COUNT(*) = 1`) handles both rules cleanly and avoids duplicates when a single-department employee also has `primary_flag = 'Y'`.",
+    "buggyQueries": [
+      {
+        "label": "Filters only primary_flag = 'Y' (drops single-department employees marked 'N')",
+        "dialect": "both",
+        "sql": "SELECT emp_id, dept_id FROM dept_membership WHERE primary_flag = 'Y'",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_y_and_high_primary"]
+      },
+      {
+        "label": "Uses GROUP BY emp_id with MIN(dept_id) ignoring primary_flag",
+        "dialect": "both",
+        "sql": "SELECT emp_id, MIN(dept_id) AS dept_id FROM dept_membership GROUP BY emp_id",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_y_and_high_primary"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "id": "cur_062_employees_whose_manager_left",
+  "slug": "employees-whose-manager-left",
+  "version": 1,
+  "source": "curated",
+  "title": "Junior Staff Whose Manager Left the Bank",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "primarySkill": "anti_join_missing_records",
+  "secondarySkills": ["null_three_valued_logic", "exists_vs_in_traps"],
+  "traps": ["null_not_in", "null_comparison", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A bank's HR operations team audits active staff in `employees`. When a manager leaves the company, their row is deleted from `employees`, but their former direct reports still keep the departed manager's ID in `manager_id`.\n\nWrite a query to return the `emp_id` of every employee whose:\n- `salary` is strictly **less than `30000`**, **AND**\n- assigned manager has **left the company** (their `manager_id` is non-`NULL` and does not match any `emp_id` in `employees`).\n\nReturn `emp_id` in any order.",
+  "constraintsMd": "- Employees with `manager_id` equal to `NULL` (no assigned manager) must **not** be included.\n- Employees with `salary` equal to **exactly `30000`** must **not** be included.",
+  "dialectNotes": {
+    "mysql": "`NOT EXISTS (SELECT 1 FROM employees m WHERE m.emp_id = e.manager_id)` paired with `e.manager_id IS NOT NULL` is NULL-safe and portable in MySQL 8.",
+    "postgres": "Identical `NOT EXISTS` anti-join with `e.manager_id IS NOT NULL` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — both engines collapse `NOT IN` to 0 rows whenever the subquery can produce `NULL`, so `NOT EXISTS` or `LEFT JOIN ... WHERE m.emp_id IS NULL AND e.manager_id IS NOT NULL` is safer."]
+  },
+  "hints": [
+    "How does an employee with no manager at all differ from an employee whose manager's record was deleted?",
+    "Require `e.salary < 30000 AND e.manager_id IS NOT NULL`, then check for a missing manager using `NOT EXISTS` (or `LEFT JOIN employees m ON m.emp_id = e.manager_id` with `m.emp_id IS NULL`). Avoid `NOT IN` over any subquery that can emit `NULL`.",
+    "SELECT e.emp_id\nFROM employees e\nWHERE e.salary < 30000\n  AND e.manager_id IS NOT NULL\n  AND NOT EXISTS (\n    SELECT 1 FROM employees m WHERE m.emp_id = e.manager_id\n  );"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "employees",
+        "description": "Active bank employees and their assigned manager IDs.",
+        "columns": [
+          { "name": "emp_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "manager_id", "type": "INT", "nullable": true },
+          { "name": "salary", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, manager_id INT, salary INT NOT NULL);",
+    "postgres": "CREATE TABLE employees (emp_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, manager_id INT, salary INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Departed Manager, Active Manager, NULL Manager, and 30000 Boundary",
+      "visibility": "public",
+      "trapsTested": ["null_comparison", "null_not_in"],
+      "description": "Emp 11 (salary 24000, manager 99 departed) qualifies; Emp 1 (manager NULL, salary 20000) excluded; Emp 12 (salary 30000, manager 99 departed) excluded; Emp 13 (manager 1 active) excluded.",
+      "seedMysql": "INSERT INTO employees VALUES (1, 'Linh', NULL, 20000), (11, 'Kien', 99, 24000), (12, 'Phuc', 99, 30000), (13, 'Nga', 1, 22000);",
+      "seedPostgres": "INSERT INTO employees VALUES (1, 'Linh', NULL, 20000), (11, 'Kien', 99, 24000), (12, 'Phuc', 99, 30000), (13, 'Nga', 1, 22000);"
+    },
+    {
+      "id": "tc_hidden_null_managers_only_and_departed",
+      "name": "Hidden: Multiple Departed Managers + Low-Salary Staff Without Manager",
+      "visibility": "hidden",
+      "trapsTested": ["null_comparison", "null_not_in"],
+      "description": "Emps 21 and 22 earn < 30000 with departed managers (88, 77) -> qualify; Emp 20 has NULL manager -> excluded; Emp 23 earns 29999 with active manager 20 -> excluded.",
+      "seedMysql": "INSERT INTO employees VALUES (20, 'Boss', NULL, 18000), (21, 'Staff A', 88, 25000), (22, 'Staff B', 77, 19500), (23, 'Staff C', 20, 29999);",
+      "seedPostgres": "INSERT INTO employees VALUES (20, 'Boss', NULL, 18000), (21, 'Staff A', 88, 25000), (22, 'Staff B', 77, 19500), (23, 'Staff C', 20, 29999);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Employees Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT e.emp_id\nFROM employees e\nWHERE e.salary < 30000\n  AND e.manager_id IS NOT NULL\n  AND NOT EXISTS (\n    SELECT 1 FROM employees m WHERE m.emp_id = e.manager_id\n  )",
+    "postgresSql": "SELECT e.emp_id\nFROM employees e\nWHERE e.salary < 30000\n  AND e.manager_id IS NOT NULL\n  AND NOT EXISTS (\n    SELECT 1 FROM employees m WHERE m.emp_id = e.manager_id\n  )",
+    "explanationMd": "Requiring `e.manager_id IS NOT NULL` excludes staff without a manager, `e.salary < 30000` excludes exact `30000`, and `NOT EXISTS` safely finds managers no longer present in `employees` without `NOT IN` NULL-collapse risks.",
+    "buggyQueries": [
+      {
+        "label": "Uses LEFT JOIN ... WHERE m.emp_id IS NULL without checking e.manager_id IS NOT NULL",
+        "dialect": "both",
+        "sql": "SELECT e.emp_id FROM employees e LEFT JOIN employees m ON m.emp_id = e.manager_id WHERE e.salary < 30000 AND m.emp_id IS NULL",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_null_managers_only_and_departed"]
+      },
+      {
+        "label": "Uses NOT IN over a subquery that produces NULL (collapses result to 0 rows)",
+        "dialect": "both",
+        "sql": "SELECT e.emp_id FROM employees e WHERE e.salary < 30000 AND e.manager_id IS NOT NULL AND e.manager_id NOT IN (SELECT m.emp_id FROM employees x LEFT JOIN employees m ON m.emp_id = x.manager_id)",
+        "trapTag": "null_not_in",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_null_managers_only_and_departed"]
+      },
+      {
+        "label": "Uses salary <= 30000 instead of strict < 30000",
+        "dialect": "both",
+        "sql": "SELECT e.emp_id FROM employees e WHERE e.salary <= 30000 AND e.manager_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM employees m WHERE m.emp_id = e.manager_id)",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": ["tc_public_basic"]
+      }
+    ]
+  }
+}

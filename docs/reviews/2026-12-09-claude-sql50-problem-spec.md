@@ -17,6 +17,12 @@ tại `docs/reviews/2026-12-09-claude-sql50-problem-spec.md`.
   về *kết quả* (vd "bonus đúng 1000 bị loại", "khách không có bonus vẫn hiện, bonus =
   NULL"). **Không** ghi cách giải, tên hàm, hay cơ chế của bẫy (UNKNOWN, chia nguyên,
   fan-out…). Phần "vì sao / dùng gì" đặt trong `hints` tier 1–2 và `explanationMd`.
+- **Hints khớp đúng nhãn trên UI Coach:**
+  - Hint 1 · Nudge: **chỉ 1 câu hỏi gợi mở**. Không code, không tên hàm SQL, không nói
+    luôn cơ chế. Vd: "What should happen to an employee who has no bonus row at all?"
+  - Hint 2 · Approach: chỉ ra chỗ hay sai + kỹ thuật nên dùng (được nêu tên hàm/mệnh đề),
+    chưa đưa query.
+  - Hint 3 · Near-Answer: khung SQL.
 - Mỗi bài: ≥ 1 test public + test ẩn phủ **mọi** trap ghi ở dưới; ≥ 2 `buggyQueries`
   (đã liệt kê sẵn, được thêm) và mỗi buggy phải trượt ≥ 1 test.
 - `orderSensitive: false` trừ khi đề yêu cầu thứ tự (đã ghi rõ ở bài cần).

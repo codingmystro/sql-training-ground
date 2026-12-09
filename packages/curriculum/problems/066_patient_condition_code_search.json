@@ -1,0 +1,93 @@
+{
+  "id": "cur_066_patient_condition_code_search",
+  "slug": "patient-condition-code-prefix-search",
+  "version": 1,
+  "source": "curated",
+  "title": "Clinic Patient Condition Code Prefix Search",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "primarySkill": "string_pattern_matching",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["case_sensitivity", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A local clinic stores each patient's diagnosis codes in `patients`, with multiple uppercase codes separated by single spaces inside `conditions`.\n\nWrite a query to return `patient_id`, `name`, and `conditions` for every patient who has at least one condition code **starting with `DIAB1`**. Return the result in any order.",
+  "constraintsMd": "- A code matches only if `DIAB1` appears at the **start of a code token** (either at the beginning of `conditions` or immediately after a space).\n- Codes where `DIAB1` appears in the middle (such as `'XDIAB100'` or `'PREDIAB100'`) must **not** match.\n- All condition codes in the dataset are uppercase ASCII.",
+  "dialectNotes": {
+    "mysql": "`WHERE conditions LIKE 'DIAB1%' OR conditions LIKE '% DIAB1%'` (or `REGEXP '(^| )DIAB1'`) works cleanly in MySQL 8.",
+    "postgres": "`WHERE conditions LIKE 'DIAB1%' OR conditions LIKE '% DIAB1%'` (or `conditions ~ '(^| )DIAB1'`) works identically in PostgreSQL 16.",
+    "keyDifferences": ["MySQL uses `REGEXP` while PostgreSQL uses `~`, whereas combining `LIKE 'DIAB1%' OR LIKE '% DIAB1%'` is 100% portable ANSI SQL."]
+  },
+  "hints": [
+    "Why is a patient with `'XDIAB100'` different from a patient whose `conditions` starts with `'DIAB100'` or contains `'HTN DIAB100'`?",
+    "A single `LIKE '%DIAB1%'` falsely matches substrings inside other codes, while `LIKE '% DIAB1%'` alone misses codes at the start of the string. Check both patterns: `conditions LIKE 'DIAB1%' OR conditions LIKE '% DIAB1%'`.",
+    "SELECT patient_id, name, conditions\nFROM patients\nWHERE conditions LIKE 'DIAB1%'\n   OR conditions LIKE '% DIAB1%';"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "patients",
+        "description": "Clinic patients and their space-separated uppercase condition codes.",
+        "columns": [
+          { "name": "patient_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(60)", "nullable": false },
+          { "name": "conditions", "type": "VARCHAR(200)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE patients (patient_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, conditions VARCHAR(200) NOT NULL);",
+    "postgres": "CREATE TABLE patients (patient_id INT PRIMARY KEY, name VARCHAR(60) NOT NULL, conditions VARCHAR(200) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Start-of-String, Mid-String, and Substring False Positive",
+      "visibility": "public",
+      "trapsTested": ["case_sensitivity"],
+      "description": "Patient 1 ('DIAB100 MYOP') and Patient 2 ('ACNE DIAB100') match; Patient 3 ('SADIAB100') and Patient 4 ('') must not match.",
+      "seedMysql": "INSERT INTO patients VALUES (1, 'Tuan', 'DIAB100 MYOP'), (2, 'Hoa', 'ACNE DIAB100'), (3, 'Binh', 'SADIAB100'), (4, 'Lan', '');",
+      "seedPostgres": "INSERT INTO patients VALUES (1, 'Tuan', 'DIAB100 MYOP'), (2, 'Hoa', 'ACNE DIAB100'), (3, 'Binh', 'SADIAB100'), (4, 'Lan', '');"
+    },
+    {
+      "id": "tc_hidden_prefix_vs_substring",
+      "name": "Hidden: XDIAB100 and PREDIAB100 vs Leading/Middle DIAB1 Tokens",
+      "visibility": "hidden",
+      "trapsTested": ["case_sensitivity"],
+      "description": "Patients 10 ('DIAB100') and 11 ('HTN DIAB105 ASTHMA') match; Patients 12 ('XDIAB100') and 13 ('PREDIAB100 COLD') must not match.",
+      "seedMysql": "INSERT INTO patients VALUES (10, 'P1', 'DIAB100'), (11, 'P2', 'HTN DIAB105 ASTHMA'), (12, 'P3', 'XDIAB100'), (13, 'P4', 'PREDIAB100 COLD');",
+      "seedPostgres": "INSERT INTO patients VALUES (10, 'P1', 'DIAB100'), (11, 'P2', 'HTN DIAB105 ASTHMA'), (12, 'P3', 'XDIAB100'), (13, 'P4', 'PREDIAB100 COLD');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Patients Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT patient_id, name, conditions\nFROM patients\nWHERE conditions LIKE 'DIAB1%'\n   OR conditions LIKE '% DIAB1%'",
+    "postgresSql": "SELECT patient_id, name, conditions\nFROM patients\nWHERE conditions LIKE 'DIAB1%'\n   OR conditions LIKE '% DIAB1%'",
+    "explanationMd": "Matching `LIKE 'DIAB1%' OR LIKE '% DIAB1%'` enforces a token boundary (start of string or preceded by a space), catching leading `DIAB1` codes while rejecting embedded substrings like `'XDIAB100'`.",
+    "buggyQueries": [
+      {
+        "label": "Uses LIKE '%DIAB1%' which falsely matches embedded codes like XDIAB100",
+        "dialect": "both",
+        "sql": "SELECT patient_id, name, conditions FROM patients WHERE conditions LIKE '%DIAB1%'",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_prefix_vs_substring"]
+      },
+      {
+        "label": "Uses only LIKE '% DIAB1%' (misses codes at the start of the string)",
+        "dialect": "both",
+        "sql": "SELECT patient_id, name, conditions FROM patients WHERE conditions LIKE '% DIAB1%'",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_prefix_vs_substring"]
+      }
+    ]
+  }
+}

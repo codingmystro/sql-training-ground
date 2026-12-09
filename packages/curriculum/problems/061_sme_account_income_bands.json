@@ -1,0 +1,92 @@
+{
+  "id": "cur_061_sme_account_income_bands",
+  "slug": "sme-account-income-bands",
+  "version": 1,
+  "source": "curated",
+  "title": "SME Bank Account Income Bands",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "primarySkill": "conditional_aggregation",
+  "secondarySkills": ["set_operations"],
+  "traps": ["zero_count_missing", "date_boundary", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A retail bank segments customer accounts in `accounts` into three monthly income bands:\n- `'Low'`: strictly less than `20000`\n- `'Average'`: from `20000` to `50000`, **inclusive** of both endpoints\n- `'High'`: strictly greater than `50000`\n\nWrite a query to return `category` and `accounts_count` for **all three** bands. If a band has no matching accounts, it must still appear with `accounts_count` equal to `0`. Return the result in any order.",
+  "constraintsMd": "- All three categories (`'Low'`, `'Average'`, `'High'`) must appear in every result, even when a category has `0` accounts (including when `accounts` is empty).\n- Exact boundary incomes of `20000` and `50000` both belong to `'Average'`.",
+  "dialectNotes": {
+    "mysql": "Combining three `UNION ALL` counts (or a derived 3-band table `LEFT JOIN accounts`) works identically in MySQL 8.",
+    "postgres": "Identical `UNION ALL` counts or `VALUES ('Low'), ('Average'), ('High')` `LEFT JOIN` works in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — `UNION ALL` across the three fixed bands is portable and guarantees zero-count bands never disappear."]
+  },
+  "hints": [
+    "What happens to the `'Average'` band if no customer in the table has an income between 20000 and 50000?",
+    "Grouping rows with `GROUP BY CASE ...` drops empty bands. Instead, construct all three fixed bands explicitly (via `UNION ALL` of three filtered counts, or a 3-row category table `LEFT JOIN`ed to `accounts`), and check inclusive boundaries `>= 20000` and `<= 50000`.",
+    "SELECT 'Low' AS category, COUNT(CASE WHEN income < 20000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'Average' AS category, COUNT(CASE WHEN income >= 20000 AND income <= 50000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'High' AS category, COUNT(CASE WHEN income > 50000 THEN 1 END) AS accounts_count FROM accounts;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "accounts",
+        "description": "Retail and SME customer bank accounts with declared monthly income.",
+        "columns": [
+          { "name": "account_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "income", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE accounts (account_id INT PRIMARY KEY, income INT NOT NULL);",
+    "postgres": "CREATE TABLE accounts (account_id INT PRIMARY KEY, income INT NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Zero Accounts in Average Band",
+      "visibility": "public",
+      "trapsTested": ["zero_count_missing"],
+      "description": "1 Low account and 3 High accounts; Average has 0 accounts and must still appear with 0.",
+      "seedMysql": "INSERT INTO accounts VALUES (1, 12500), (2, 74000), (3, 91000), (4, 62000);",
+      "seedPostgres": "INSERT INTO accounts VALUES (1, 12500), (2, 74000), (3, 91000), (4, 62000);"
+    },
+    {
+      "id": "tc_hidden_exact_boundaries",
+      "name": "Hidden: Exact 20000 and 50000 Boundary Incomes",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "19999 -> Low; 20000 and 50000 -> Average; 50001 -> High.",
+      "seedMysql": "INSERT INTO accounts VALUES (10, 19999), (11, 20000), (12, 50000), (13, 50001);",
+      "seedPostgres": "INSERT INTO accounts VALUES (10, 19999), (11, 20000), (12, 50000), (13, 50001);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Accounts Table (All 3 Bands Zero)",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table", "zero_count_missing"],
+      "description": "All 3 categories must still appear with accounts_count = 0.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT 'Low' AS category, COUNT(CASE WHEN income < 20000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'Average' AS category, COUNT(CASE WHEN income >= 20000 AND income <= 50000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'High' AS category, COUNT(CASE WHEN income > 50000 THEN 1 END) AS accounts_count FROM accounts",
+    "postgresSql": "SELECT 'Low' AS category, COUNT(CASE WHEN income < 20000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'Average' AS category, COUNT(CASE WHEN income >= 20000 AND income <= 50000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'High' AS category, COUNT(CASE WHEN income > 50000 THEN 1 END) AS accounts_count FROM accounts",
+    "explanationMd": "Using `UNION ALL` over the three fixed categories guarantees that empty bands (and even an empty `accounts` table) still appear with `0`, while `>= 20000 AND <= 50000` places both boundary values in `'Average'`.",
+    "buggyQueries": [
+      {
+        "label": "Uses GROUP BY CASE ... END which omits categories with 0 accounts",
+        "dialect": "both",
+        "sql": "SELECT CASE WHEN income < 20000 THEN 'Low' WHEN income <= 50000 THEN 'Average' ELSE 'High' END AS category, COUNT(*) AS accounts_count FROM accounts GROUP BY category",
+        "trapTag": "zero_count_missing",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_empty"]
+      },
+      {
+        "label": "Uses strict > 20000 and < 50000 for Average (misclassifies exact 20000 and 50000 boundaries)",
+        "dialect": "both",
+        "sql": "SELECT 'Low' AS category, COUNT(CASE WHEN income <= 20000 THEN 1 END) AS accounts_count FROM accounts UNION ALL SELECT 'Average' AS category, COUNT(CASE WHEN income > 20000 AND income < 50000 THEN 1 END) AS accounts_count FROM accounts UNION ALL SELECT 'High' AS category, COUNT(CASE WHEN income >= 50000 THEN 1 END) AS accounts_count FROM accounts",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_exact_boundaries"]
+      }
+    ]
+  }
+}
