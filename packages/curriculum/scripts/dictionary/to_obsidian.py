@@ -11,7 +11,7 @@ import sys, re, glob, os
 SRC, DST = sys.argv[1], sys.argv[2]
 M = {
 "How SQL runs a query":("Other","Basic",["Analytics"]),
-"How CTEs work":("Subquery / CTE","Intermediate",["Data prep"]),"How window functions work":("Window","Intermediate",["Analytics","Ranking"]),"Sample tables":("Other","Basic",["Data prep"]),
+"How CTEs work":("Subquery / CTE","Intermediate",["Data prep"]),"How subqueries work":("Subquery / CTE","Intermediate",["Filtering","Analytics"]),"How window functions work":("Window","Intermediate",["Analytics","Ranking"]),"Sample tables":("Other","Basic",["Data prep"]),
 "LIMIT and OFFSET":("Other","Basic",["Ranking"]),"AND, OR and NOT":("Logical/Conditional","Basic",["Filtering"]),
 "BETWEEN":("Logical/Conditional","Basic",["Filtering","Time analysis"]),"EXISTS":("Subquery / CTE","Intermediate",["Filtering"]),
 "IN and NOT IN":("Logical/Conditional","Basic",["Filtering"]),"LIKE and ILIKE":("String","Basic",["Filtering","Text cleaning"]),

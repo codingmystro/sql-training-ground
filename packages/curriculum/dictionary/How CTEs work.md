@@ -1,6 +1,6 @@
 ---
 name: How CTEs work
-group: Start here
+group: How it works
 works_in: MySQL 8.0+, PostgreSQL
 aliases: [CTE, CTEs, WITH clause, Common table expressions]
 from: DataCamp Course 4

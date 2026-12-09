@@ -1,6 +1,6 @@
 ---
 name: How window functions work
-group: Start here
+group: How it works
 works_in: MySQL 8.0+, PostgreSQL
 aliases: [Window functions, Window function, OVER clause, Analytic functions]
 from: DataCamp Course 4, Course 5
