@@ -155,6 +155,8 @@ export function SqlEditor({
             padding: { top: 10, bottom: 10 },
             suggestOnTriggerCharacters: true,
             quickSuggestions: { other: true, comments: false, strings: false },
+            acceptSuggestionOnEnter: "off",
+            acceptSuggestionOnCommitCharacter: false,
             renderLineHighlight: "line",
           }}
         />
