@@ -71,7 +71,7 @@ Dự án này có ba bên, chia việc theo **năng lực của môi trường**
 
 1. **Alex + Claude** bàn và chốt việc cần làm.
 2. **Claude** viết brief, kèm tiêu chuẩn verify bắt buộc.
-3. **Antigravity** viết code và verify trên MySQL/PG thật (chạy local, có Docker).
+3. **Antigravity** viết code và verify trên MySQL/PG thật (chạy trong Linux VM có Docker).
 4. **Claude** đọc pull request, soi lỗi, nói rõ giới hạn của mình.
 5. **Alex** merge, rồi bấm `Update Now` trong app.
 
@@ -129,15 +129,22 @@ Chạy trên **từng máy** (Windows PC, rồi MacBook), sau khi checkout nhán
 1. Ghi lại đang test commit nào: `git log -1 --oneline`
 2. Khởi động lại DB: `pnpm db:down` rồi `pnpm db:up`. Nếu PR sửa
    `docker/*/init.sql` thì dùng `pnpm db:reset` thay thế, vì `init.sql` chỉ chạy khi
-   volume trống. `db:reset` xoá dữ liệu trong container DB.
+   volume trống. `db:reset` xoá dữ liệu trong container DB, **không** đụng tới tiến
+   độ học (nằm ở `$DATA_DIR`, xem `apps/api/src/storage/data-dir.ts`).
 3. Xác nhận MySQL nhận đúng cấu hình (đây là chỗ Windows từng âm thầm bỏ qua):
-   `docker exec stg-mysql8 mysql -uroot -pstg_root_pass -N -e "SELECT @@sql_mode, @@character_set_server, @@time_zone"`
+   `docker exec stg-mysql8 mysql -uroot -pstg_root_pass -N -e "SELECT @@performance_schema, @@innodb_buffer_pool_size, @@secure_file_priv, @@time_zone, @@sql_mode"`
+   Phải ra `0`, `268435456`, `NULL`, `+00:00`. Bốn cờ đầu được chọn vì chúng **khác**
+   mặc định của MySQL: nếu config bị bỏ qua thì chúng lộ ra ngay, còn `sql_mode` thì
+   trùng mặc định nên không tự phát hiện được gì. Dòng
+   `[Warning] Using a password on the command line...` là bình thường.
 4. Xác nhận PostgreSQL: `docker exec stg-postgres16 psql -U postgres -d stg_sandbox -tAc "SHOW timezone"`
 5. Mở app bằng script thật (`Start-Windows.bat` / `Start-Mac.command`), vào
    `http://localhost:3000`, nộp đúng 1 bài và thấy chấm điểm, rồi tắt bằng
    `Stop-Windows.bat` / `Stop-Mac.command`.
 6. `git status` phải sạch. Script không được để lại file lạ trong repo, nếu không
    updater sẽ từ chối chạy.
+7. Quay về `main`: `git checkout main`. Updater chỉ chạy trên `main`, nên quên bước
+   này thì lần sau bấm **Update Now** sẽ bị từ chối.
 
 Dán vào PR một comment cho mỗi máy, dạng:
 
