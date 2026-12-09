@@ -18,6 +18,18 @@ export type StyleRuleId =
   | "distinct_over_join"
   | "much_longer_than_reference";
 
+export const STYLE_RULE_IDS: readonly StyleRuleId[] = [
+  "function_on_filtered_column",
+  "having_without_aggregate",
+  "case_for_null_default",
+  "comma_join",
+  "order_by_in_subquery",
+  "pass_through_subquery",
+  "repeated_expression",
+  "distinct_over_join",
+  "much_longer_than_reference",
+];
+
 export interface StyleNote {
   rule: StyleRuleId;
   title: string;
