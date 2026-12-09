@@ -4,6 +4,8 @@ All notable changes to **SQL Training Ground** are documented here.
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
+### Added
+- **Dictionary guides:** two step-by-step guides at the top of the Dictionary, **How CTEs work** (including recursive CTEs, round by round) and **How window functions work** (PARTITION BY, ORDER BY, frames, the three families). They show up first when you search "CTE", "WITH", "window" or "OVER", and the related entries link to them.
 
 ## [1.2.0] - 2026-12-09
 ### Added

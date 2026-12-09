@@ -7,6 +7,8 @@ tags: [sql, sql-dictionary]
 summary: Numbers the rows 1, 2, 3 … in each group. Never gives two rows the same number.
 ---
 
+New to this? Start with the step-by-step guide: [[How window functions work]].
+
 ## What it does
 
 Numbers the rows 1, 2, 3 … inside each group, in the order you choose. Rows are **never** given the same number, even when they tie.

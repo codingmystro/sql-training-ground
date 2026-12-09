@@ -10,7 +10,8 @@ Existing files are never replaced; delete a generated note first to regenerate i
 import sys, re, glob, os
 SRC, DST = sys.argv[1], sys.argv[2]
 M = {
-"How SQL runs a query":("Other","Basic",["Analytics"]),"Sample tables":("Other","Basic",["Data prep"]),
+"How SQL runs a query":("Other","Basic",["Analytics"]),
+"How CTEs work":("Subquery / CTE","Intermediate",["Data prep"]),"How window functions work":("Window","Intermediate",["Analytics","Ranking"]),"Sample tables":("Other","Basic",["Data prep"]),
 "LIMIT and OFFSET":("Other","Basic",["Ranking"]),"AND, OR and NOT":("Logical/Conditional","Basic",["Filtering"]),
 "BETWEEN":("Logical/Conditional","Basic",["Filtering","Time analysis"]),"EXISTS":("Subquery / CTE","Intermediate",["Filtering"]),
 "IN and NOT IN":("Logical/Conditional","Basic",["Filtering"]),"LIKE and ILIKE":("String","Basic",["Filtering","Text cleaning"]),
@@ -94,7 +95,8 @@ for path in sorted(glob.glob(os.path.join(SRC, "*.md"))):
         out += ["aliases:"] + [f"  - {yq(x)}" for x in al]
     out += ["tags:", "  - sql", "  - sql-dictionary", "---", "", head, "", body, ""]
     target = os.path.join(DST, name + ".md")
-    assert not os.path.exists(target), target
+    if os.path.exists(target):
+        continue  # never replace an existing note
     open(target, "w").write("\n".join(out)); done_new.append(name)
 print("new:", len(done_new), "appended:", len(done_app), sorted(done_app))
-missing = [k for k in M if k not in done_new]; print("unmapped/missing:", missing)
+missing = [k for k in M if not os.path.exists(os.path.join(DST, k + ".md"))]; print("still missing:", missing)
