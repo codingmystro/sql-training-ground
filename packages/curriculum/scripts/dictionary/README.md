@@ -22,3 +22,5 @@ python3 packages/curriculum/scripts/dictionary/run_examples.py packages/curricul
 ```
 
 `apps/api/src/dictionary/store.test.ts` checks that every `run` has an `out` and every `[[link]]` resolves.
+
+`to_obsidian.py` copies the entries into an Obsidian folder that uses the "SQL Functions" base (see the script header).
