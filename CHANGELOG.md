@@ -4,11 +4,17 @@ All notable changes to **SQL Training Ground** are documented here.
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-09
 ### Added
+- **Practice modes and Profile page (`/profile`) (#14):** Choose **Normal Practice** (everything counts, as before) or **Dragon Warrior Training**, which practices in rounds. Training Round 1 is a mistake round that never affects mastery, trap stats or the Weakness Report. Rounds 2 and later are measured, and a problem is **Mastered** after a clean solve (first submit correct, no hints, no solution) in its latest round. The Profile page shows round-by-round stats and each problem's growth. Leaving training and coming back resumes the same round. Existing history needs no migration.
 - **SQL Dictionary page (`/dictionary`):** 76 plain-English entries covering every function and building block in the DataCamp SQL track and the Course Path (functions, CASE, joins, CTEs, window frames). Each entry explains how it works, NULL and edge cases, MySQL vs PostgreSQL differences, what it combines with, and examples. Searchable by name and alias, with links between entries.
 - **Real example output:** every example result was produced by running it on MySQL 8 and PostgreSQL 16 (`packages/curriculum/scripts/dictionary/run_examples.py`), and differences between the two are shown side by side.
 ### Changed
 - `MarkdownView` renders Markdown tables and skips HTML comments.
+- **Profile menu (#14):** Database status, version/updates, Sync and light/dark mode moved into one Profile menu in the top bar. A status dot still signals an available update or a stopped engine.
+- **Course chapters (#14):** Course Path lessons are grouped into collapsible chapters by topic, with per-chapter progress. Only the chapter holding your next lesson opens by default.
+- Dashboard counter renamed from "mastered" to "solved", so "mastered" only means the training definition.
 
 ## [1.1.1] - 2026-12-09
 ### Fixed
