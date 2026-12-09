@@ -17,7 +17,7 @@ export function TrackBadge({ track }: { track: Track }) {
   const isAdv = track === "advanced";
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium ${
         isAdv
           ? "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300"
           : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
@@ -53,7 +53,7 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
   };
   const info = map[verdict];
   return (
-    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${info.cls}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold ${info.cls}`}>
       {info.label}
     </span>
   );
@@ -67,10 +67,10 @@ export function DialectBadges({
   postgresSolved: boolean;
 }) {
   return (
-    <div className="inline-flex items-center gap-1.5">
+    <div className="inline-flex shrink-0 items-center gap-1.5">
       <span
         title={mysqlSolved ? "Solved in MySQL 8" : "Not solved in MySQL 8"}
-        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
           mysqlSolved
             ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
             : "border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] opacity-60"
@@ -80,7 +80,7 @@ export function DialectBadges({
       </span>
       <span
         title={postgresSolved ? "Solved in PostgreSQL 16" : "Not solved in PostgreSQL 16"}
-        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold ${
           postgresSolved
             ? "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300"
             : "border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] opacity-60"
