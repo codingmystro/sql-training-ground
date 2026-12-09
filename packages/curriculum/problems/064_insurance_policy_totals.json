@@ -1,0 +1,95 @@
+{
+  "id": "cur_064_insurance_policy_totals",
+  "slug": "insurance-portfolio-2025-totals",
+  "version": 1,
+  "source": "curated",
+  "title": "Bancassurance 2025 Insured Value Totals",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "correlated_subquery",
+  "secondarySkills": ["window_frames_rows_range", "group_by_having"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A bank's insurance desk tracks active SME property policies in `policies`, recording each policy's 2024 insured value (`tiv_2024`), 2025 insured value (`tiv_2025`), and property coordinates (`lat, lon`).\n\nWrite a query to calculate the sum of `tiv_2025` (rounded to **2 decimal places**) across all policies that satisfy **both** conditions:\n1. The policy has the same `tiv_2024` value as **at least one other** policy.\n2. The policy's `(lat, lon)` coordinate pair is **unique** (no other policy shares the exact same `(lat, lon)` pair).\n\nReturn a single column `tiv_2025`.",
+  "constraintsMd": "- Location uniqueness applies to the combined `(lat, lon)` pair: two policies may share the same `lat` with different `lon` (or the same `lon` with different `lat`) and still count as unique locations.\n- Round the final `tiv_2025` sum to **2 decimal places**. If no policy qualifies (or `policies` is empty), return a single row with `0.00`.",
+  "dialectNotes": {
+    "mysql": "Window counts `COUNT(*) OVER (PARTITION BY tiv_2024)` and `COUNT(*) OVER (PARTITION BY lat, lon)` in a CTE compute both criteria in one pass in MySQL 8.",
+    "postgres": "Identical window CTE works in PostgreSQL 16; cast `::numeric` inside `ROUND(..., 2)`.",
+    "keyDifferences": ["No dialect differences — both engines support multi-column `PARTITION BY lat, lon`."]
+  },
+  "hints": [
+    "If Policy A is at `(10, 20)` and Policy B is at `(10, 30)`, are they at the same location or two different locations?",
+    "Compute two counts per row in a CTE using window functions (or `GROUP BY` subqueries): `COUNT(*) OVER (PARTITION BY tiv_2024)` must be `> 1`, and `COUNT(*) OVER (PARTITION BY lat, lon)` must be `= 1`, then sum `tiv_2025` with `COALESCE(..., 0)` and `ROUND(..., 2)`.",
+    "WITH stats AS (\n  SELECT tiv_2025,\n         COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt,\n         COUNT(*) OVER (PARTITION BY lat, lon) AS loc_cnt\n  FROM policies\n)\nSELECT ROUND(COALESCE(SUM(tiv_2025), 0), 2) AS tiv_2025\nFROM stats\nWHERE tiv_cnt > 1 AND loc_cnt = 1;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "policies",
+        "description": "SME property insurance policies with 2024/2025 insured values and coordinates.",
+        "columns": [
+          { "name": "pid", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "tiv_2024", "type": "DECIMAL(12,2)", "nullable": false },
+          { "name": "tiv_2025", "type": "DECIMAL(12,2)", "nullable": false },
+          { "name": "lat", "type": "DECIMAL(8,4)", "nullable": false },
+          { "name": "lon", "type": "DECIMAL(8,4)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE policies (pid INT PRIMARY KEY, tiv_2024 DECIMAL(12,2) NOT NULL, tiv_2025 DECIMAL(12,2) NOT NULL, lat DECIMAL(8,4) NOT NULL, lon DECIMAL(8,4) NOT NULL);",
+    "postgres": "CREATE TABLE policies (pid INT PRIMARY KEY, tiv_2024 DECIMAL(12,2) NOT NULL, tiv_2025 DECIMAL(12,2) NOT NULL, lat DECIMAL(8,4) NOT NULL, lon DECIMAL(8,4) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Duplicate tiv_2024 With One Colliding Location",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Policies 1 and 4 share tiv_2024 = 100.00 and have unique locations -> 50.00 + 400.00 = 450.00; Policy 3 shares location (20, 20) with Policy 2 and is excluded.",
+      "seedMysql": "INSERT INTO policies VALUES (1, 100.00, 50.00, 10.0000, 10.0000), (2, 200.00, 200.00, 20.0000, 20.0000), (3, 100.00, 300.00, 20.0000, 20.0000), (4, 100.00, 400.00, 40.0000, 40.0000);",
+      "seedPostgres": "INSERT INTO policies VALUES (1, 100.00, 50.00, 10.0000, 10.0000), (2, 200.00, 200.00, 20.0000, 20.0000), (3, 100.00, 300.00, 20.0000, 20.0000), (4, 100.00, 400.00, 40.0000, 40.0000);"
+    },
+    {
+      "id": "tc_hidden_separate_lat_lon",
+      "name": "Hidden: Policies Sharing Only Lat or Only Lon (Distinct Pairs)",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Policies 10 (10,20) and 11 (10,30) share lat=10 but differ in lon; Policy 12 (20,30) shares lon=30 with Policy 11 — all three pairs are unique and qualify (12.55 + 25.45 + 10.00 = 48.00). Policy 13 shares exact (20,20) with Policy 14 and is excluded.",
+      "seedMysql": "INSERT INTO policies VALUES (10, 500.00, 12.55, 10.0000, 20.0000), (11, 500.00, 25.45, 10.0000, 30.0000), (12, 500.00, 10.00, 20.0000, 30.0000), (13, 500.00, 99.00, 20.0000, 20.0000), (14, 999.00, 88.00, 20.0000, 20.0000);",
+      "seedPostgres": "INSERT INTO policies VALUES (10, 500.00, 12.55, 10.0000, 20.0000), (11, 500.00, 25.45, 10.0000, 30.0000), (12, 500.00, 10.00, 20.0000, 30.0000), (13, 500.00, 99.00, 20.0000, 20.0000), (14, 999.00, 88.00, 20.0000, 20.0000);"
+    },
+    {
+      "id": "tc_hidden_no_match",
+      "name": "Hidden: No Qualifying Policies",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Every policy has a unique tiv_2024 -> returns 0.00.",
+      "seedMysql": "INSERT INTO policies VALUES (1, 10.00, 50.00, 1.0000, 1.0000), (2, 20.00, 60.00, 2.0000, 2.0000);",
+      "seedPostgres": "INSERT INTO policies VALUES (1, 10.00, 50.00, 1.0000, 1.0000), (2, 20.00, 60.00, 2.0000, 2.0000);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH stats AS (\n  SELECT tiv_2025,\n         COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt,\n         COUNT(*) OVER (PARTITION BY lat, lon) AS loc_cnt\n  FROM policies\n)\nSELECT ROUND(COALESCE(SUM(tiv_2025), 0), 2) AS tiv_2025\nFROM stats\nWHERE tiv_cnt > 1 AND loc_cnt = 1",
+    "postgresSql": "WITH stats AS (\n  SELECT tiv_2025,\n         COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt,\n         COUNT(*) OVER (PARTITION BY lat, lon) AS loc_cnt\n  FROM policies\n)\nSELECT ROUND(COALESCE(SUM(tiv_2025), 0)::numeric, 2) AS tiv_2025\nFROM stats\nWHERE tiv_cnt > 1 AND loc_cnt = 1",
+    "explanationMd": "Partitioning by `(lat, lon)` as a composite pair ensures policies sharing only `lat` or only `lon` remain unique, while `PARTITION BY tiv_2024` identifies shared 2024 insured values.",
+    "buggyQueries": [
+      {
+        "label": "Omits the unique (lat, lon) location condition",
+        "dialect": "both",
+        "sql": "WITH stats AS (SELECT tiv_2025, COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt FROM policies) SELECT ROUND(COALESCE(SUM(tiv_2025), 0), 2) AS tiv_2025 FROM stats WHERE tiv_cnt > 1",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_separate_lat_lon"]
+      },
+      {
+        "label": "Checks uniqueness of lat and lon separately instead of as a (lat, lon) pair",
+        "dialect": "both",
+        "sql": "WITH stats AS (SELECT tiv_2025, COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt, COUNT(*) OVER (PARTITION BY lat) AS lat_cnt, COUNT(*) OVER (PARTITION BY lon) AS lon_cnt FROM policies) SELECT ROUND(COALESCE(SUM(tiv_2025), 0), 2) AS tiv_2025 FROM stats WHERE tiv_cnt > 1 AND lat_cnt = 1 AND lon_cnt = 1",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_separate_lat_lon"]
+      }
+    ]
+  }
+}

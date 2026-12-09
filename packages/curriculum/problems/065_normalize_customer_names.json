@@ -1,0 +1,92 @@
+{
+  "id": "cur_065_normalize_customer_names",
+  "slug": "fix-customer-name-casing",
+  "version": 1,
+  "source": "curated",
+  "title": "Coffee Loyalty CRM Name Casing Cleanup",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "primarySkill": "string_pattern_matching",
+  "secondarySkills": [],
+  "traps": ["case_sensitivity", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A coffee chain's loyalty database `customers` contains inconsistent ASCII customer names (such as `'aLICE'` or `'mai anh'`).\n\nWrite a query to return `cust_id` and normalized `name` where **only the very first character** of the entire string is uppercase and **all remaining characters** are lowercase. Return the result in any order.",
+  "constraintsMd": "- Multi-word names must capitalize **only the first letter of the whole string** (for example, `'mai anh'` becomes `'Mai anh'`, **not** `'Mai Anh'`).\n- All input names are non-empty ASCII strings (including single-character names like `'a'`).",
+  "dialectNotes": {
+    "mysql": "`CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2)))` works cleanly in MySQL 8, including for 1-character names.",
+    "postgres": "Avoid `INITCAP(name)` because it capitalizes every word after a space! Use `CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2)))` (or `UPPER(LEFT(name, 1)) || LOWER(SUBSTRING(name FROM 2))`).",
+    "keyDifferences": ["PostgreSQL's `INITCAP()` capitalizes every word (turning `'mai anh'` into `'Mai Anh'`), which violates the single-initial-letter rule; `UPPER(LEFT(name, 1))` + `LOWER(SUBSTRING(name, 2))` matches identically on both engines."]
+  },
+  "hints": [
+    "For a two-word name like `'mai anh'`, should the second word start with an uppercase or lowercase letter?",
+    "Do not use PostgreSQL's `INITCAP()` (it capitalizes every word). Instead, split the string into its first character with `UPPER(LEFT(name, 1))` and the rest with `LOWER(SUBSTRING(name, 2))`, then concatenate them with `CONCAT`.",
+    "SELECT cust_id,\n       CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2))) AS name\nFROM customers;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "customers",
+        "description": "Loyalty program customer profiles with unnormalized ASCII names.",
+        "columns": [
+          { "name": "cust_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "name", "type": "VARCHAR(80)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE customers (cust_id INT PRIMARY KEY, name VARCHAR(80) NOT NULL);",
+    "postgres": "CREATE TABLE customers (cust_id INT PRIMARY KEY, name VARCHAR(80) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Single-Word and Two-Word Names",
+      "visibility": "public",
+      "trapsTested": ["case_sensitivity"],
+      "description": "'aLICE' -> 'Alice', 'bOB' -> 'Bob', 'mai anh' -> 'Mai anh'.",
+      "seedMysql": "INSERT INTO customers VALUES (1, 'aLICE'), (2, 'bOB'), (3, 'mai anh');",
+      "seedPostgres": "INSERT INTO customers VALUES (1, 'aLICE'), (2, 'bOB'), (3, 'mai anh');"
+    },
+    {
+      "id": "tc_hidden_all_caps_and_single_char",
+      "name": "Hidden: ALL CAPS Two-Word Name + Single-Letter Name",
+      "visibility": "hidden",
+      "trapsTested": ["case_sensitivity"],
+      "description": "'MINH TUAN' -> 'Minh tuan', 'ngoc ha' -> 'Ngoc ha', 'a' -> 'A'.",
+      "seedMysql": "INSERT INTO customers VALUES (10, 'MINH TUAN'), (11, 'ngoc ha'), (12, 'a');",
+      "seedPostgres": "INSERT INTO customers VALUES (10, 'MINH TUAN'), (11, 'ngoc ha'), (12, 'a');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Customers Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT cust_id,\n       CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2))) AS name\nFROM customers",
+    "postgresSql": "SELECT cust_id,\n       CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2))) AS name\nFROM customers",
+    "explanationMd": "`CONCAT(UPPER(LEFT(name, 1)), LOWER(SUBSTRING(name, 2)))` uppercases only index 1 and lowercases characters from index 2 onward (leaving the second word lowercase in `'Mai anh'`, unlike PostgreSQL `INITCAP`).",
+    "buggyQueries": [
+      {
+        "label": "Uses PostgreSQL INITCAP(name) which capitalizes every word ('Mai Anh' instead of 'Mai anh')",
+        "dialect": "postgres",
+        "sql": "SELECT cust_id, INITCAP(name) AS name FROM customers",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_all_caps_and_single_char"]
+      },
+      {
+        "label": "Uppercases only the first letter without lowercasing the remaining characters",
+        "dialect": "both",
+        "sql": "SELECT cust_id, CONCAT(UPPER(LEFT(name, 1)), SUBSTRING(name, 2)) AS name FROM customers",
+        "trapTag": "case_sensitivity",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_all_caps_and_single_char"]
+      }
+    ]
+  }
+}

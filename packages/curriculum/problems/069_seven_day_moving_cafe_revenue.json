@@ -1,0 +1,93 @@
+{
+  "id": "cur_069_seven_day_moving_cafe_revenue",
+  "slug": "seven-day-moving-cafe-revenue",
+  "version": 1,
+  "source": "curated",
+  "title": "Cafe 7-Day Moving Revenue & Daily Average",
+  "difficulty": "medium",
+  "estimatedMinutes": 12,
+  "primarySkill": "window_frames_rows_range",
+  "secondarySkills": ["cte_multi_step", "group_by_having"],
+  "traps": ["duplicate_rows", "window_frame_default", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A specialty cafe records customer receipts in `bills`. Multiple customers may visit on the same day, and every calendar day between the first and last recorded date has at least one bill (no missing dates).\n\nStarting from the **7th calendar day** (the first day that has 6 preceding days of history), compute for each `visited_on`:\n- `amount`: the **7-day rolling total** revenue (current day + 6 preceding days)\n- `average_amount`: the **7-day rolling daily average** (`amount / 7`), rounded to **2 decimal places**\n\nReturn `visited_on, amount, average_amount` ordered by `visited_on ASC`.",
+  "constraintsMd": "- Each `visited_on` must appear **once** in the output, even when multiple customers visited on that day.\n- Include only dates that have a full 7-day window (if fewer than 7 distinct dates exist, return 0 rows).\n- Round `average_amount` to **2 decimal places** and order by `visited_on` ascending.",
+  "dialectNotes": {
+    "mysql": "Pre-aggregate daily totals in a CTE (`GROUP BY visited_on`), then apply `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` in MySQL 8.",
+    "postgres": "Identical daily CTE + `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` works in PostgreSQL 16; cast `AVG(...)::numeric` inside `ROUND(..., 2)`.",
+    "keyDifferences": ["No dialect differences once daily totals are pre-aggregated in a CTE and an explicit `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` frame is declared."]
+  },
+  "hints": [
+    "If two customers visit on the same day, how many rows does that single day occupy in `bills` before you sum across 7 days?",
+    "First aggregate `bills` to one row per day (`GROUP BY visited_on` with `SUM(amount)`). Then apply `SUM(...)` and `ROUND(AVG(...), 2)` over an explicit `ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` frame (not the default cumulative frame), and keep only rows from day 7 onward (`ROW_NUMBER() >= 7`).",
+    "WITH daily AS (\n  SELECT visited_on, SUM(amount) AS day_amount\n  FROM bills\n  GROUP BY visited_on\n),\nwindowed AS (\n  SELECT visited_on,\n         SUM(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS amount,\n         ROUND(AVG(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS average_amount,\n         ROW_NUMBER() OVER (ORDER BY visited_on) AS day_num\n  FROM daily\n)\nSELECT visited_on, amount, average_amount\nFROM windowed\nWHERE day_num >= 7\nORDER BY visited_on ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "bills",
+        "description": "Customer cafe bills by visit date (multiple customers per day, no date gaps).",
+        "columns": [
+          { "name": "customer_id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "visited_on", "type": "DATE", "nullable": false, "isPrimaryKey": true },
+          { "name": "amount", "type": "INT", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE bills (customer_id INT NOT NULL, visited_on DATE NOT NULL, amount INT NOT NULL, PRIMARY KEY (customer_id, visited_on));",
+    "postgres": "CREATE TABLE bills (customer_id INT NOT NULL, visited_on DATE NOT NULL, amount INT NOT NULL, PRIMARY KEY (customer_id, visited_on));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Ten Consecutive Days With Multi-Customer Days",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows", "window_frame_default"],
+      "description": "Days Jan 1..Jan 10 with 2 bills on Jan 4 and 2 bills on Jan 10 -> outputs 4 rows (Jan 7..Jan 10).",
+      "seedMysql": "INSERT INTO bills VALUES (1, '2026-01-01', 100), (2, '2026-01-02', 110), (3, '2026-01-03', 120), (4, '2026-01-04', 80), (5, '2026-01-04', 50), (6, '2026-01-05', 110), (7, '2026-01-06', 140), (8, '2026-01-07', 150), (9, '2026-01-08', 80), (10, '2026-01-09', 110), (1, '2026-01-10', 130), (3, '2026-01-10', 150);",
+      "seedPostgres": "INSERT INTO bills VALUES (1, '2026-01-01', 100), (2, '2026-01-02', 110), (3, '2026-01-03', 120), (4, '2026-01-04', 80), (5, '2026-01-04', 50), (6, '2026-01-05', 110), (7, '2026-01-06', 140), (8, '2026-01-07', 150), (9, '2026-01-08', 80), (10, '2026-01-09', 110), (1, '2026-01-10', 130), (3, '2026-01-10', 150);"
+    },
+    {
+      "id": "tc_hidden_multi_bills_every_day",
+      "name": "Hidden: Multiple Bills Every Day Across 9 Consecutive Days",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows", "window_frame_default"],
+      "description": "Every day from Mar 1..Mar 9 has 2 customers — running a window over raw rows or omitting ROWS BETWEEN 6 PRECEDING fails sharply.",
+      "seedMysql": "INSERT INTO bills VALUES (1, '2026-03-01', 40), (2, '2026-03-01', 60), (1, '2026-03-02', 50), (2, '2026-03-02', 70), (1, '2026-03-03', 30), (2, '2026-03-03', 50), (1, '2026-03-04', 90), (2, '2026-03-04', 20), (1, '2026-03-05', 45), (2, '2026-03-05', 55), (1, '2026-03-06', 80), (2, '2026-03-06', 40), (1, '2026-03-07', 60), (2, '2026-03-07', 65), (1, '2026-03-08', 100), (2, '2026-03-08', 110), (1, '2026-03-09', 75), (2, '2026-03-09', 85);",
+      "seedPostgres": "INSERT INTO bills VALUES (1, '2026-03-01', 40), (2, '2026-03-01', 60), (1, '2026-03-02', 50), (2, '2026-03-02', 70), (1, '2026-03-03', 30), (2, '2026-03-03', 50), (1, '2026-03-04', 90), (2, '2026-03-04', 20), (1, '2026-03-05', 45), (2, '2026-03-05', 55), (1, '2026-03-06', 80), (2, '2026-03-06', 40), (1, '2026-03-07', 60), (2, '2026-03-07', 65), (1, '2026-03-08', 100), (2, '2026-03-08', 110), (1, '2026-03-09', 75), (2, '2026-03-09', 85);"
+    },
+    {
+      "id": "tc_hidden_fewer_than_7_days",
+      "name": "Hidden: Fewer Than 7 Calendar Days",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Only 5 days exist -> no full 7-day window -> returns 0 rows.",
+      "seedMysql": "INSERT INTO bills VALUES (1, '2026-04-01', 50), (1, '2026-04-02', 60), (1, '2026-04-03', 70), (1, '2026-04-04', 80), (1, '2026-04-05', 90);",
+      "seedPostgres": "INSERT INTO bills VALUES (1, '2026-04-01', 50), (1, '2026-04-02', 60), (1, '2026-04-03', 70), (1, '2026-04-04', 80), (1, '2026-04-05', 90);"
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-4, "allowDml": false },
+  "reference": {
+    "mysqlSql": "WITH daily AS (\n  SELECT visited_on, SUM(amount) AS day_amount\n  FROM bills\n  GROUP BY visited_on\n),\nwindowed AS (\n  SELECT visited_on,\n         SUM(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS amount,\n         ROUND(AVG(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS average_amount,\n         ROW_NUMBER() OVER (ORDER BY visited_on) AS day_num\n  FROM daily\n)\nSELECT visited_on, amount, average_amount\nFROM windowed\nWHERE day_num >= 7\nORDER BY visited_on ASC",
+    "postgresSql": "WITH daily AS (\n  SELECT visited_on, SUM(amount) AS day_amount\n  FROM bills\n  GROUP BY visited_on\n),\nwindowed AS (\n  SELECT visited_on,\n         SUM(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS amount,\n         ROUND((AVG(day_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW))::numeric, 2) AS average_amount,\n         ROW_NUMBER() OVER (ORDER BY visited_on) AS day_num\n  FROM daily\n)\nSELECT visited_on, amount, average_amount\nFROM windowed\nWHERE day_num >= 7\nORDER BY visited_on ASC",
+    "explanationMd": "Pre-aggregating `bills` by `visited_on` produces one row per calendar day, `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` bounds the rolling sum/average to exactly 7 days instead of accumulating from the start, and `day_num >= 7` emits only complete 7-day windows.",
+    "buggyQueries": [
+      {
+        "label": "Runs ROWS BETWEEN 6 PRECEDING directly over unaggregated bills rows (breaks on multi-bill days)",
+        "dialect": "both",
+        "sql": "WITH w AS (SELECT visited_on, SUM(amount) OVER (ORDER BY visited_on, customer_id ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS amount, ROUND(AVG(amount) OVER (ORDER BY visited_on, customer_id ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS average_amount, ROW_NUMBER() OVER (ORDER BY visited_on, customer_id) AS rn FROM bills) SELECT visited_on, amount, average_amount FROM w WHERE rn >= 7 ORDER BY visited_on ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_multi_bills_every_day"]
+      },
+      {
+        "label": "Uses default window frame (UNBOUNDED PRECEDING) instead of 6 PRECEDING (cumulative sum from day 1)",
+        "dialect": "both",
+        "sql": "WITH daily AS (SELECT visited_on, SUM(amount) AS day_amount FROM bills GROUP BY visited_on), windowed AS (SELECT visited_on, SUM(day_amount) OVER (ORDER BY visited_on) AS amount, ROUND(AVG(day_amount) OVER (ORDER BY visited_on), 2) AS average_amount, ROW_NUMBER() OVER (ORDER BY visited_on) AS day_num FROM daily) SELECT visited_on, amount, average_amount FROM windowed WHERE day_num >= 7 ORDER BY visited_on ASC",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_multi_bills_every_day"]
+      }
+    ]
+  }
+}

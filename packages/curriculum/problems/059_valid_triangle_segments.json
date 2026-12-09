@@ -1,0 +1,93 @@
+{
+  "id": "cur_059_valid_triangle_segments",
+  "slug": "valid-triangle-segments-check",
+  "version": 1,
+  "source": "curated",
+  "title": "Packaging Frame Valid Triangle Check",
+  "difficulty": "medium",
+  "estimatedMinutes": 6,
+  "primarySkill": "conditional_aggregation",
+  "secondarySkills": ["select_filter_basics"],
+  "traps": ["single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "A courier packaging workshop tests whether three support rods of lengths `x`, `y`, and `z` (stored in `segments`) can form a valid, non-degenerate triangle.\n\nWrite a query to return `x`, `y`, `z`, and a new column `is_triangle` containing `'Yes'` if the three lengths can form a triangle, or `'No'` otherwise. Return the result in any order.",
+  "constraintsMd": "- A triangle is valid only when the sum of **any** two sides is strictly greater than the third side.\n- If the sum of two sides equals the third side (a flat degenerate line), `is_triangle` must be `'No'`.\n- Output `'Yes'` or `'No'` with exact capitalization.",
+  "dialectNotes": {
+    "mysql": "`CASE WHEN x + y > z AND x + z > y AND y + z > x THEN 'Yes' ELSE 'No' END` works identically in MySQL 8.",
+    "postgres": "Identical ANSI `CASE WHEN` expression works in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — tests strict triangle inequality across all three pairs of sides."]
+  },
+  "hints": [
+    "What happens geometrically if two rods laid end-to-end have the exact same length as the third rod, or if the longest rod happens to be in the first column?",
+    "Use a `CASE WHEN` expression checking all three strict inequalities: `x + y > z`, `x + z > y`, and `y + z > x` (using `>`, not `>=`).",
+    "SELECT x, y, z,\n       CASE\n         WHEN x + y > z AND x + z > y AND y + z > x THEN 'Yes'\n         ELSE 'No'\n       END AS is_triangle\nFROM segments;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "segments",
+        "description": "Candidate rod length triples for triangular corner supports.",
+        "columns": [
+          { "name": "x", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "y", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "z", "type": "INT", "nullable": false, "isPrimaryKey": true }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE segments (x INT NOT NULL, y INT NOT NULL, z INT NOT NULL, PRIMARY KEY (x, y, z));",
+    "postgres": "CREATE TABLE segments (x INT NOT NULL, y INT NOT NULL, z INT NOT NULL, PRIMARY KEY (x, y, z));"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Valid, Invalid, and Degenerate Triples",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "(13, 15, 30) -> No; (10, 20, 15) -> Yes; (5, 5, 10) -> No (degenerate sum equals third side).",
+      "seedMysql": "INSERT INTO segments VALUES (13, 15, 30), (10, 20, 15), (5, 5, 10);",
+      "seedPostgres": "INSERT INTO segments VALUES (13, 15, 30), (10, 20, 15), (5, 5, 10);"
+    },
+    {
+      "id": "tc_hidden_all_three_permutations",
+      "name": "Hidden: Degenerate and Failing Permutations Across x, y, z",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Tests longest side in each position (x, y, and z) plus degenerate equal sums and an equilateral triangle (6, 6, 6).",
+      "seedMysql": "INSERT INTO segments VALUES (3, 4, 7), (7, 3, 4), (4, 7, 3), (12, 3, 4), (6, 6, 6);",
+      "seedPostgres": "INSERT INTO segments VALUES (3, 4, 7), (7, 3, 4), (4, 7, 3), (12, 3, 4), (6, 6, 6);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Segments Table",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT x, y, z,\n       CASE\n         WHEN x + y > z AND x + z > y AND y + z > x THEN 'Yes'\n         ELSE 'No'\n       END AS is_triangle\nFROM segments",
+    "postgresSql": "SELECT x, y, z,\n       CASE\n         WHEN x + y > z AND x + z > y AND y + z > x THEN 'Yes'\n         ELSE 'No'\n       END AS is_triangle\nFROM segments",
+    "explanationMd": "A non-degenerate triangle requires all three strict inequalities (`x + y > z`, `x + z > y`, and `y + z > x`). Checking only one pair misses cases where `x` or `y` is the longest side, and using `>=` wrongly accepts flat degenerate segments.",
+    "buggyQueries": [
+      {
+        "label": "Uses inclusive >= instead of strict > (accepts degenerate triangles where two sides equal the third)",
+        "dialect": "both",
+        "sql": "SELECT x, y, z, CASE WHEN x + y >= z AND x + z >= y AND y + z >= x THEN 'Yes' ELSE 'No' END AS is_triangle FROM segments",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_all_three_permutations"]
+      },
+      {
+        "label": "Checks only x + y > z without checking the other two inequalities",
+        "dialect": "both",
+        "sql": "SELECT x, y, z, CASE WHEN x + y > z THEN 'Yes' ELSE 'No' END AS is_triangle FROM segments",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_hidden_all_three_permutations"]
+      }
+    ]
+  }
+}

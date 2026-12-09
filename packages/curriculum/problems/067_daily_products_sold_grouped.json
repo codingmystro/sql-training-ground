@@ -1,0 +1,122 @@
+{
+  "id": "cur_067_daily_products_sold_grouped",
+  "slug": "daily-unique-products-sold-list",
+  "version": 1,
+  "source": "curated",
+  "title": "Warehouse Daily Unique Products Sold Summary",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "primarySkill": "string_pattern_matching",
+  "secondarySkills": ["group_by_having"],
+  "traps": ["duplicate_rows", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An electronics warehouse logs every dispatched item in `daily_sales` (the same product can appear multiple times on the same date).\n\nWrite a query to report for each `sell_date`:\n- `num_sold`: the number of **distinct** products sold on that date\n- `products`: the distinct product names sold on that date, sorted **alphabetically** and joined by a single comma (`,`, with no spaces around the comma)\n\nReturn `sell_date, num_sold, products` in any row order.",
+  "constraintsMd": "- Each product must appear at most once per `sell_date` in both `num_sold` and the comma-separated `products` list.\n- Inside `products`, names must be sorted alphabetically ascending and separated by `,` with no spaces.\n- All product names use consistent ASCII capitalization.",
+  "dialectNotes": {
+    "mysql": "Use `GROUP_CONCAT(DISTINCT product ORDER BY product ASC SEPARATOR ',')` in MySQL 8.",
+    "postgres": "Use `STRING_AGG(DISTINCT product, ',' ORDER BY product ASC)` in PostgreSQL 16.",
+    "keyDifferences": ["MySQL aggregates strings with `GROUP_CONCAT(DISTINCT col ORDER BY col SEPARATOR ',')`, whereas PostgreSQL uses `STRING_AGG(DISTINCT col, ',' ORDER BY col)`."]
+  },
+  "hints": [
+    "If the same product is dispatched twice on the same day and items arrive in reverse alphabetical order, what two things must happen before joining the names into one string?",
+    "Group by `sell_date` with `COUNT(DISTINCT product)` and concatenate distinct, sorted product names: `GROUP_CONCAT(DISTINCT product ORDER BY product ASC SEPARATOR ',')` in MySQL or `STRING_AGG(DISTINCT product, ',' ORDER BY product ASC)` in PostgreSQL.",
+    "-- MySQL 8:\nSELECT sell_date, COUNT(DISTINCT product) AS num_sold,\n       GROUP_CONCAT(DISTINCT product ORDER BY product ASC SEPARATOR ',') AS products\nFROM daily_sales\nGROUP BY sell_date;\n\n-- PostgreSQL 16:\nSELECT sell_date, COUNT(DISTINCT product) AS num_sold,\n       STRING_AGG(DISTINCT product, ',' ORDER BY product ASC) AS products\nFROM daily_sales\nGROUP BY sell_date;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "daily_sales",
+        "description": "Warehouse daily dispatch log (duplicate date/product rows allowed).",
+        "columns": [
+          { "name": "sell_date", "type": "DATE", "nullable": false },
+          { "name": "product", "type": "VARCHAR(60)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE daily_sales (sell_date DATE NOT NULL, product VARCHAR(60) NOT NULL);",
+    "postgres": "CREATE TABLE daily_sales (sell_date DATE NOT NULL, product VARCHAR(60) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Multiple Days With Duplicates and Unsorted Inserts",
+      "visibility": "public",
+      "trapsTested": ["duplicate_rows"],
+      "description": "2026-05-30 has Blender, Kettle, Toaster (inserted unsorted); 2026-06-01 has Fan, Lamp; 2026-06-02 has Mixer twice -> num_sold = 1, products = 'Mixer'.",
+      "seedMysql": "INSERT INTO daily_sales VALUES ('2026-05-30', 'Toaster'), ('2026-06-01', 'Lamp'), ('2026-06-02', 'Mixer'), ('2026-05-30', 'Blender'), ('2026-06-01', 'Fan'), ('2026-06-02', 'Mixer'), ('2026-05-30', 'Kettle');",
+      "seedPostgres": "INSERT INTO daily_sales VALUES ('2026-05-30', 'Toaster'), ('2026-06-01', 'Lamp'), ('2026-06-02', 'Mixer'), ('2026-05-30', 'Blender'), ('2026-06-01', 'Fan'), ('2026-06-02', 'Mixer'), ('2026-05-30', 'Kettle');"
+    },
+    {
+      "id": "tc_hidden_reverse_order_and_dups",
+      "name": "Hidden: Reverse Alphabetical Order With Repeated Products",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Single day with Toaster, Mixer, Blender inserted in reverse alphabetical order with duplicates -> must produce 'Blender,Mixer,Toaster'.",
+      "seedMysql": "INSERT INTO daily_sales VALUES ('2026-07-04', 'Toaster'), ('2026-07-04', 'Mixer'), ('2026-07-04', 'Blender'), ('2026-07-04', 'Mixer'), ('2026-07-04', 'Toaster');",
+      "seedPostgres": "INSERT INTO daily_sales VALUES ('2026-07-04', 'Toaster'), ('2026-07-04', 'Mixer'), ('2026-07-04', 'Blender'), ('2026-07-04', 'Mixer'), ('2026-07-04', 'Toaster');"
+    },
+    {
+      "id": "tc_hidden_unsorted_no_dups",
+      "name": "Hidden: Reverse Alphabetical Order Without Duplicates",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Single day with three distinct products inserted in reverse order (Toaster, Mixer, Blender) and zero duplicates -> must still produce 'Blender,Mixer,Toaster'.",
+      "seedMysql": "INSERT INTO daily_sales VALUES ('2026-07-05', 'Toaster'), ('2026-07-05', 'Mixer'), ('2026-07-05', 'Blender');",
+      "seedPostgres": "INSERT INTO daily_sales VALUES ('2026-07-05', 'Toaster'), ('2026-07-05', 'Mixer'), ('2026-07-05', 'Blender');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Daily Sales",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": false, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT sell_date,\n       COUNT(DISTINCT product) AS num_sold,\n       GROUP_CONCAT(DISTINCT product ORDER BY product ASC SEPARATOR ',') AS products\nFROM daily_sales\nGROUP BY sell_date",
+    "postgresSql": "SELECT sell_date,\n       COUNT(DISTINCT product) AS num_sold,\n       STRING_AGG(DISTINCT product, ',' ORDER BY product ASC) AS products\nFROM daily_sales\nGROUP BY sell_date",
+    "explanationMd": "Grouping by `sell_date` with `COUNT(DISTINCT product)` and `GROUP_CONCAT(DISTINCT product ORDER BY product ASC SEPARATOR ',')` (MySQL) / `STRING_AGG(DISTINCT product, ',' ORDER BY product ASC)` (PostgreSQL) deduplicates products and enforces alphabetical order inside the aggregated string.",
+    "buggyQueries": [
+      {
+        "label": "MySQL omits DISTINCT inside GROUP_CONCAT (repeats duplicate products)",
+        "dialect": "mysql",
+        "sql": "SELECT sell_date, COUNT(DISTINCT product) AS num_sold, GROUP_CONCAT(product ORDER BY product ASC SEPARATOR ',') AS products FROM daily_sales GROUP BY sell_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_reverse_order_and_dups"]
+      },
+      {
+        "label": "PostgreSQL omits DISTINCT inside STRING_AGG (repeats duplicate products)",
+        "dialect": "postgres",
+        "sql": "SELECT sell_date, COUNT(DISTINCT product) AS num_sold, STRING_AGG(product, ',' ORDER BY product ASC) AS products FROM daily_sales GROUP BY sell_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_reverse_order_and_dups"]
+      },
+      {
+        "label": "MySQL omits ORDER BY inside GROUP_CONCAT (unsorted product list)",
+        "dialect": "mysql",
+        "sql": "SELECT sell_date, COUNT(DISTINCT product) AS num_sold, GROUP_CONCAT(product SEPARATOR ',') AS products FROM daily_sales GROUP BY sell_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_unsorted_no_dups", "tc_hidden_reverse_order_and_dups"]
+      },
+      {
+        "label": "PostgreSQL omits ORDER BY inside STRING_AGG (unsorted product list)",
+        "dialect": "postgres",
+        "sql": "SELECT sell_date, COUNT(product) AS num_sold, STRING_AGG(product, ',') AS products FROM daily_sales GROUP BY sell_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_unsorted_no_dups", "tc_hidden_reverse_order_and_dups"]
+      },
+      {
+        "label": "PostgreSQL sorts descending instead of ascending inside STRING_AGG",
+        "dialect": "postgres",
+        "sql": "SELECT sell_date, COUNT(DISTINCT product) AS num_sold, STRING_AGG(DISTINCT product, ',' ORDER BY product DESC) AS products FROM daily_sales GROUP BY sell_date",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_unsorted_no_dups", "tc_hidden_reverse_order_and_dups"]
+      }
+    ]
+  }
+}

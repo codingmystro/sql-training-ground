@@ -1,0 +1,101 @@
+{
+  "id": "cur_063_swap_adjacent_classroom_seats",
+  "slug": "swap-adjacent-classroom-seats",
+  "version": 1,
+  "source": "curated",
+  "title": "English Classroom Adjacent Seat Swap",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "primarySkill": "lead_lag_sessionization",
+  "secondarySkills": ["conditional_aggregation"],
+  "traps": ["single_row_or_all_same", "empty_table"],
+  "track": "sql50_core",
+  "statementMd": "An English speaking club rotates conversation partners by swapping every two consecutive seats in `seats` (`1 ↔ 2`, `3 ↔ 4`, `5 ↔ 6`, and so on). If the total number of students is **odd**, the student in the last seat stays in place.\n\nWrite a query to return the updated seating chart (`id, student`), ordered by `id ASC`.",
+  "constraintsMd": "- Seat `id` values are consecutive integers starting at `1` (`1, 2, ..., N`).\n- If `N` is odd (including `N = 1`), the last student remains at seat `N` with their original name.\n- Order the result by `id` ascending.",
+  "dialectNotes": {
+    "mysql": "`LEAD(student)` / `LAG(student)` with `COALESCE(LEAD(student) OVER (ORDER BY id), student)` or swapping `id` via `CASE` both work identically in MySQL 8.",
+    "postgres": "Identical window `LEAD` / `LAG` + `COALESCE` works cleanly in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — both MySQL 8 and PostgreSQL 16 support `LEAD()` / `LAG()` and `MOD(id, 2)`."]
+  },
+  "hints": [
+    "When the total number of seats is odd (or there is only one student), who should sit in the final seat after swapping?",
+    "Use `CASE` on `MOD(id, 2)`: for odd `id`, pull the next student with `COALESCE(LEAD(student) OVER (ORDER BY id), student)` so the last row falls back to itself; for even `id`, pull `LAG(student) OVER (ORDER BY id)`. (Or adjust `id` with a check against `MAX(id)`.)",
+    "SELECT id,\n       CASE\n         WHEN MOD(id, 2) = 1 THEN COALESCE(LEAD(student) OVER (ORDER BY id), student)\n         ELSE LAG(student) OVER (ORDER BY id)\n       END AS student\nFROM seats\nORDER BY id ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "seats",
+        "description": "Consecutive classroom seat assignments.",
+        "columns": [
+          { "name": "id", "type": "INT", "nullable": false, "isPrimaryKey": true },
+          { "name": "student", "type": "VARCHAR(60)", "nullable": false }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE seats (id INT PRIMARY KEY, student VARCHAR(60) NOT NULL);",
+    "postgres": "CREATE TABLE seats (id INT PRIMARY KEY, student VARCHAR(60) NOT NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Odd Number of Students (5 Seats)",
+      "visibility": "public",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Seats 1<->2 and 3<->4 swap; seat 5 (Khanh) stays at seat 5.",
+      "seedMysql": "INSERT INTO seats VALUES (1, 'An'), (2, 'Binh'), (3, 'Chi'), (4, 'Dung'), (5, 'Khanh');",
+      "seedPostgres": "INSERT INTO seats VALUES (1, 'An'), (2, 'Binh'), (3, 'Chi'), (4, 'Dung'), (5, 'Khanh');"
+    },
+    {
+      "id": "tc_hidden_single_student",
+      "name": "Hidden: Single Student (1 Seat)",
+      "visibility": "hidden",
+      "trapsTested": ["single_row_or_all_same"],
+      "description": "Only 1 seat exists -> student stays at seat 1 without turning NULL or shifting to seat 2.",
+      "seedMysql": "INSERT INTO seats VALUES (1, 'Solo');",
+      "seedPostgres": "INSERT INTO seats VALUES (1, 'Solo');"
+    },
+    {
+      "id": "tc_hidden_even_students",
+      "name": "Hidden: Even Number of Students (4 Seats)",
+      "visibility": "hidden",
+      "trapsTested": [],
+      "description": "All 4 seats swap in pairs: 1<->2 and 3<->4.",
+      "seedMysql": "INSERT INTO seats VALUES (1, 'Ha'), (2, 'Linh'), (3, 'Minh'), (4, 'Nam');",
+      "seedPostgres": "INSERT INTO seats VALUES (1, 'Ha'), (2, 'Linh'), (3, 'Minh'), (4, 'Nam');"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "Hidden: Empty Classroom",
+      "visibility": "hidden",
+      "trapsTested": ["empty_table"],
+      "description": "Empty table returns 0 rows.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
+  "reference": {
+    "mysqlSql": "SELECT id,\n       CASE\n         WHEN MOD(id, 2) = 1 THEN COALESCE(LEAD(student) OVER (ORDER BY id), student)\n         ELSE LAG(student) OVER (ORDER BY id)\n       END AS student\nFROM seats\nORDER BY id ASC",
+    "postgresSql": "SELECT id,\n       CASE\n         WHEN MOD(id, 2) = 1 THEN COALESCE(LEAD(student) OVER (ORDER BY id), student)\n         ELSE LAG(student) OVER (ORDER BY id)\n       END AS student\nFROM seats\nORDER BY id ASC",
+    "explanationMd": "For odd seats, `LEAD(student) OVER (ORDER BY id)` fetches the next partner and `COALESCE(..., student)` preserves the final student when no next seat exists; for even seats, `LAG(student)` fetches the previous partner.",
+    "buggyQueries": [
+      {
+        "label": "Always increments odd id by 1 (shifts the last odd student to id N+1)",
+        "dialect": "both",
+        "sql": "SELECT CASE WHEN MOD(id, 2) = 1 THEN id + 1 ELSE id - 1 END AS id, student FROM seats ORDER BY id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_student"]
+      },
+      {
+        "label": "Uses LEAD(student) without COALESCE fallback (outputs NULL for the last odd seat)",
+        "dialect": "both",
+        "sql": "SELECT id, CASE WHEN MOD(id, 2) = 1 THEN LEAD(student) OVER (ORDER BY id) ELSE LAG(student) OVER (ORDER BY id) END AS student FROM seats ORDER BY id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_student"]
+      }
+    ]
+  }
+}
