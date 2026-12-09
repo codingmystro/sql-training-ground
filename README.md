@@ -7,7 +7,7 @@ Offline-first, adaptive SQL training platform running on **real MySQL 8.0 and Po
 ## Features (All 4 Phases Complete)
 
 - **Real Dual-Engine Sandbox (MySQL 8.0 & PostgreSQL 16):** Executes every query in ephemeral namespaces with 2-role least-privilege isolation (`runner_admin` + strictly read-only `runner_student`), strict `sql_mode`, raw type/date parsers (zero timezone shift), and 3-second query timeouts.
-- **36 Strict Curated Problems Covering 34/34 Micro-Skills:** 20 **SQL 50 Core** micro-skills (`NOT IN` NULL collapse, 3-valued logic, `LEFT JOIN` ON-vs-WHERE, Join Fan-Out, PG Integer Division, Division by Zero, Timestamp `BETWEEN` boundaries, `DENSE_RANK` ties, Scalar `NULL`, `UNION ALL` duplicates) + 14 **Advanced SQL** micro-skills (Window Frames `ROWS` vs `RANGE`, `LAST_VALUE` frame trap, Exact Window Median, Gaps & Islands, Nested Overlapping Intervals, Sweep-Line Peak Concurrency, Date Spine Gap Filling, Cohorts & Ordered 3-Step Funnels, Recursive Org Charts, Cyclic Graph Traversal with Cycle Guard, Pivoting, JSON Extraction & MySQL JSON `null` trap, `EXPLAIN` Sargability).
+- **40 Strict Curated Problems Covering 34/34 Micro-Skills:** 20 **SQL 50 Core** micro-skills (`NOT IN` NULL collapse, 3-valued logic, `LEFT JOIN` ON-vs-WHERE, Join Fan-Out, PG Integer Division, Division by Zero, Timestamp `BETWEEN` boundaries, `DENSE_RANK` ties, Scalar `NULL`, `UNION ALL` duplicates) + 14 **Advanced SQL** micro-skills (Window Frames `ROWS` vs `RANGE`, `LAST_VALUE` frame trap, Exact Window Median, Gaps & Islands, Nested Overlapping Intervals, Sweep-Line Peak Concurrency, Date Spine Gap Filling, Cohorts & Ordered 3-Step Funnels, Recursive Org Charts, Cyclic Graph Traversal with Cycle Guard, Pivoting, JSON Extraction & MySQL JSON `null` trap, `EXPLAIN` Sargability).
 - **3-Stage Auto-Verification Pipeline (`pnpm verify:curriculum`):** Verifies DDL/seed on both real engines, 100% cross-dialect output parity (`ref_mysql == ref_postgres`), and mutation checks (every `buggy_query` must fail hidden traps).
 - **Adaptive Engine, SM-2 Spaced Repetition & 34-Skill Roadmap:**
   - Interactive **Start Adaptive Session** launcher (4 modes: *Balanced*, *Weakness Drill*, *Spaced Review*, *Topic Focus*) with a Workspace session navigation strip (`Prev` / `Next` / `Skip` / `Finish`).
@@ -55,7 +55,7 @@ pnpm install
 pnpm db:up
 ```
 
-### 3. (Optional) Run Unit Tests & Verify All 36 Curated Problems on Real Engines
+### 3. (Optional) Run Unit Tests & Verify All 40 Curated Problems on Real Engines
 ```bash
 pnpm test
 pnpm verify:curriculum
