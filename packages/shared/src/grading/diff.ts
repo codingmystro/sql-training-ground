@@ -303,7 +303,9 @@ export function matchRows(
     const pos = list.findIndex((a) => actOwner[a] === -1 && eq(e, a));
     if (pos === -1) return;
     const a = list[pos]!;
-    list.splice(pos, 1);
+    // Remove in O(1): order inside a bucket does not matter.
+    list[pos] = list[list.length - 1]!;
+    list.pop();
     actOwner[a] = e;
     expMatch[e] = a;
   });
@@ -334,23 +336,48 @@ export function matchRows(
     }
     return list;
   };
-  const tryAugment = (e: number, visited: boolean[]): boolean => {
-    for (const a of neighboursOf(e)) {
+  // Iterative depth-first search, not recursion: a chain of re-pairings can be as long as
+  // the result (MAX_RESULT_ROWS = 5000), and a recursive version overflowed the call stack
+  // just above that. pathExp[k] is the expected row at depth k; pathAct[k] is the actual
+  // row it would take, currently owned by pathExp[k + 1].
+  const tryAugment = (root: number): boolean => {
+    const visited = new Array<boolean>(act.length).fill(false);
+    const pathExp: number[] = [root];
+    const nextNeighbour: number[] = [0];
+    const pathAct: number[] = [];
+    while (pathExp.length > 0) {
+      const depth = pathExp.length - 1;
+      const e = pathExp[depth]!;
+      const list = neighboursOf(e);
+      const i = nextNeighbour[depth]!;
+      if (i >= list.length) {
+        // Dead end: back up one level.
+        pathExp.pop();
+        nextNeighbour.pop();
+        pathAct.pop();
+        continue;
+      }
+      nextNeighbour[depth] = i + 1;
+      const a = list[i]!;
       if (visited[a]) continue;
       visited[a] = true;
+      pathAct.push(a);
       const owner = actOwner[a]!;
-      if (owner === -1 || tryAugment(owner, visited)) {
-        actOwner[a] = e;
-        expMatch[e] = a;
+      if (owner === -1) {
+        // Free row found: shift every row on the path to its new partner.
+        for (let k = 0; k < pathExp.length; k++) {
+          actOwner[pathAct[k]!] = pathExp[k]!;
+          expMatch[pathExp[k]!] = pathAct[k]!;
+        }
         return true;
       }
+      pathExp.push(owner);
+      nextNeighbour.push(0);
     }
     return false;
   };
   for (let e = 0; e < exp.length; e++) {
-    if (expMatch[e] === -1 && hasCandidate[e]) {
-      tryAugment(e, new Array<boolean>(act.length).fill(false));
-    }
+    if (expMatch[e] === -1 && hasCandidate[e]) tryAugment(e);
   }
 
   const pairs: Array<[number, number]> = [];

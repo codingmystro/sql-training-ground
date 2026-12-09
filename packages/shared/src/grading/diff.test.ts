@@ -191,6 +191,48 @@ describe("compareTables", () => {
       expect(res.reason).toBe("cell_value_mismatch");
     });
 
+    it("fails when re-pairing is attempted but no full pairing exists", () => {
+      // Every expected row has a candidate, so the repair pass really runs and must give up:
+      // two expected 0.000006 rows both need the single actual 0.
+      const norm = (rows: unknown[][]) => rows.map((r) => r.map(normalizeCell));
+      const m = matchRows(norm([[0], [0.000006], [0.000006]]), norm([[0], [-0.000006], [-0.000006]]), 1e-5, false);
+      expect(m.pairs).toHaveLength(2);
+      expect(m.unmatchedExp).toHaveLength(1);
+      expect(m.unmatchedAct).toHaveLength(1);
+    });
+
+    it("re-pairs along a long chain without overflowing the stack", () => {
+      // exp[i] is within tolerance of act[i] and act[i + 1] only; greedy pairing leaves the last
+      // row stranded and the only fix shifts every pair by one. Longer than MAX_RESULT_ROWS.
+      const n = 8000;
+      const step = 0.000006;
+      const norm = (rows: unknown[][]) => rows.map((r) => r.map(normalizeCell));
+      const exp = norm(Array.from({ length: n }, (_, i) => [i * step]));
+      const act = norm(Array.from({ length: n }, (_, i) => [(i - 1) * step]));
+      const m = matchRows(exp, act, 1e-5, false);
+      expect(m.unmatchedExp).toEqual([]);
+      expect(m.unmatchedAct).toEqual([]);
+    });
+
+    it("matches boolean against tinyint rows in unordered mode when crossDialectBool is on", () => {
+      // true/1 have different sort keys, so this goes through the scan pass, not the key pass.
+      const input = {
+        expectedColumns: ["id", "active"],
+        expectedRows: [
+          [2, false],
+          [1, true],
+        ],
+        actualColumns: ["id", "active"],
+        actualRows: [
+          [1, 1],
+          [2, 0],
+        ],
+        rules,
+      };
+      expect(compareTables({ ...input, crossDialectBool: true }).passed).toBe(true);
+      expect(compareTables({ ...input, crossDialectBool: false }).passed).toBe(false);
+    });
+
     it("keeps NULL distinct from empty string in unordered comparison", () => {
       const res = compareTables({
         expectedColumns: ["v"],
