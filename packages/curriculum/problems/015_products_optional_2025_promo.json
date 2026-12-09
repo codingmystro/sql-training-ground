@@ -11,7 +11,7 @@
   "traps": ["left_join_where_trap", "zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "List **every product** in `catalog_products` along with its **2025 active promo discount percentage** (`discount_pct`).\n\n- A product may have promo rows from other years (e.g., `2024`) or inactive promos (`is_active = 0`).\n- If a product has **no active promo in 2025**, it **must still appear** with `discount_pct = 0`.\n- Each product has at most 1 active promo in 2025.\n\nReturn `product_id`, `product_name`, and `discount_pct`, ordered by `product_id ASC`.",
-  "constraintsMd": "- Placing `p.promo_year = 2025 AND p.is_active = 1` in `WHERE` silently converts your `LEFT JOIN` into an `INNER JOIN` and drops products without a 2025 promo!",
+  "constraintsMd": "- A product whose only promos are from another year, or are inactive, still appears with `discount_pct = 0`.",
   "dialectNotes": {
     "mysql": "Put `p.promo_year = 2025 AND p.is_active = 1` directly inside the `LEFT JOIN ... ON` clause.",
     "postgres": "Identical ANSI SQL behavior: right-table filters belong in `ON`, not `WHERE`.",

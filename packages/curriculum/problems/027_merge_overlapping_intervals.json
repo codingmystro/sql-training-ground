@@ -10,7 +10,7 @@
   "secondarySkills": ["gaps_and_islands", "window_frames_rows_range"],
   "traps": ["date_boundary", "single_row_or_all_same", "empty_table"],
   "track": "advanced",
-  "statementMd": "Given scheduled server maintenance intervals `(service_id, start_ts, end_ts)`, **merge all overlapping OR immediately touching intervals** for the same `service_id`.\n\nTwo intervals `[s1, e1]` and `[s2, e2]` (with `s1 <= s2`) merge if **`s2 <= e1`**.\n\n**Tricky Nested Interval Trap:** An outer interval `[10:00, 15:00]` can completely enclose `[11:00, 12:00]`, followed by `[13:00, 16:00]`. Comparing `start_ts` ONLY to `LAG(end_ts)` fails here because `13:00 > 12:00`, even though `13:00 <= 15:00`! You must track the **running `MAX(end_ts)`** over all preceding rows!\n\nReturn `service_id`, `merged_start`, and `merged_end`, ordered by `service_id ASC, merged_start ASC`.",
+  "statementMd": "Given scheduled server maintenance intervals `(service_id, start_ts, end_ts)`, **merge all overlapping OR immediately touching intervals** for the same `service_id`.\n\nTwo intervals `[s1, e1]` and `[s2, e2]` (with `s1 <= s2`) merge if **`s2 <= e1`**.\n\nIntervals can be nested: `[10:00, 15:00]`, `[11:00, 12:00]` and `[13:00, 16:00]` all merge into one interval `[10:00, 16:00]`.\n\nReturn `service_id`, `merged_start`, and `merged_end`, ordered by `service_id ASC, merged_start ASC`.",
   "constraintsMd": "- `start_ts <= end_ts` for every row.\n- Touching boundaries (`e1 = s2`) MUST be merged into one interval.",
   "dialectNotes": {
     "mysql": "Compute `prev_max_end = MAX(end_ts) OVER (PARTITION BY service_id ORDER BY start_ts, end_ts, win_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`.",

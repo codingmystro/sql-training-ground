@@ -10,8 +10,8 @@
   "secondarySkills": ["date_range_boundaries"],
   "traps": ["date_boundary", "empty_table"],
   "track": "advanced",
-  "statementMd": "The `ledger_orders` table has a composite B-Tree index `idx_status_created (status, created_at)`.\n\nWrite a **sargable (index-friendly)** query to return `order_id`, `customer_id`, and `amount` for all orders where:\n- `status = 'paid'`\n- `created_at` falls in **Q1 2025** (`2025-01-01 00:00:00` through `2025-03-31 23:59:59`, inclusive)\n- `amount >= 500.00`\n\nOrder by `created_at ASC, order_id ASC`.\n\n**Optimization Tip:** Avoid wrapping `created_at` in functions like `YEAR(created_at) = 2025` or `EXTRACT(QUARTER FROM created_at) = 1` — that disables B-Tree range scans on `idx_status_created`! Use the **EXPLAIN** tab to compare your query plan!",
-  "constraintsMd": "- Half-open range `created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00'` both avoids the March 31 timestamp `BETWEEN` bug AND enables an index range scan on `idx_status_created`.",
+  "statementMd": "The `ledger_orders` table has a composite B-Tree index `idx_status_created (status, created_at)`.\n\nWrite a **sargable (index-friendly)** query to return `order_id`, `customer_id`, and `amount` for all orders where:\n- `status = 'paid'`\n- `created_at` falls in **Q1 2025** (`2025-01-01 00:00:00` through `2025-03-31 23:59:59`, inclusive)\n- `amount >= 500.00`\n\nOrder by `created_at ASC, order_id ASC`.\n\nYou can check your query plan in the **EXPLAIN** tab.",
+  "constraintsMd": "- Orders at **any time** on `2025-03-31` (up to `23:59:59`) are in Q1; orders at `2025-04-01 00:00:00` are not.\n- An `amount` of exactly `500.00` qualifies.",
   "dialectNotes": {
     "mysql": "Use `WHERE status = 'paid' AND created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00' AND amount >= 500`. In `EXPLAIN`, notice `key: idx_status_created` (range scan) vs full scan when wrapping `YEAR(created_at)`.",
     "postgres": "Use `WHERE status = 'paid' AND created_at >= TIMESTAMP '2025-01-01 00:00:00' AND created_at < TIMESTAMP '2025-04-01 00:00:00' AND amount >= 500`.",

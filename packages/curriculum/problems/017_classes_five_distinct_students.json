@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Find all `class_name` values that have **at least 5 distinct active students** (`status = 'active'`).\n\nA student may have duplicate enrollment rows in the same class — count each student **only once per class**.\n\nReturn `class_name` and `active_student_count`, ordered by `active_student_count DESC, class_name ASC`.",
-  "constraintsMd": "- Filter `status = 'active'` **before** grouping (`WHERE`), and filter `COUNT(DISTINCT student_id) >= 5` **after** grouping (`HAVING`).",
+  "constraintsMd": "- Only enrollments with `status = 'active'` count.\n- A class with **exactly 5** distinct active students is included.",
   "dialectNotes": {
     "mysql": "MySQL 8 allows referencing the `SELECT` alias in `HAVING`, but repeating `COUNT(DISTINCT student_id) >= 5` is portable to PostgreSQL.",
     "postgres": "PostgreSQL does **not** allow `SELECT` column aliases inside `HAVING` — always write `HAVING COUNT(DISTINCT student_id) >= 5`.",

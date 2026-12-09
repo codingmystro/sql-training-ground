@@ -10,7 +10,7 @@
   "secondarySkills": ["recursive_hierarchy"],
   "traps": ["duplicate_rows", "empty_table"],
   "track": "advanced",
-  "statementMd": "Given a directed microservice dependency graph in `service_edges(src_service, dst_service)`, find **all distinct services reachable from `'gateway'`** (excluding `'gateway'` itself) along with the **minimum hop distance (`min_hops`)** from `'gateway'`.\n\n**Critical Trap:** The dependency graph **may contain cycles** (e.g., `gateway -> auth -> billing -> auth` or `A -> B -> gateway`)! A recursive CTE without cycle protection will hit infinite recursion / timeout.\n\nReturn `service_name` and `min_hops`, ordered by `min_hops ASC, service_name ASC`.",
+  "statementMd": "Given a directed microservice dependency graph in `service_edges(src_service, dst_service)`, find **all distinct services reachable from `'gateway'`** (excluding `'gateway'` itself) along with the **minimum hop distance (`min_hops`)** from `'gateway'`.\n\nThe dependency graph **may contain cycles** (e.g., `gateway -> auth -> billing -> auth` or `A -> B -> gateway`), and your query must still finish.\n\nReturn `service_name` and `min_hops`, ordered by `min_hops ASC, service_name ASC`.",
   "constraintsMd": "- Exclude `'gateway'` from the final output even if a cycle loops back to `'gateway'`.\n- If `'gateway'` has multiple paths to a service (e.g., 1 hop and 3 hops), return the **minimum** hop count.",
   "dialectNotes": {
     "mysql": "Track visited nodes in a delimited path string `CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000))` and check `LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0` to prevent revisiting any node in a cycle.",

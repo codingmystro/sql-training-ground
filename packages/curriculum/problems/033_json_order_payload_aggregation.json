@@ -11,7 +11,7 @@
   "traps": ["null_comparison", "empty_table"],
   "track": "advanced",
   "statementMd": "Each row in `webhook_orders` stores a JSON `payload` with structure:\n```json\n{\"shipping\": {\"region\": \"APAC\", \"express\": true}, \"total_cents\": 4500}\n```\n\nFor all orders where `shipping.express` is **`true`** and `shipping.region` is **present (not null)**, aggregate by `region`:\n- `region` (plain unquoted string, e.g. `APAC`, NOT `\"APAC\"`!)\n- `express_orders`: count of qualifying orders\n- `total_cents`: sum of `total_cents` as an integer\n\nOrder by `total_cents DESC, region ASC`.",
-  "constraintsMd": "- **Major MySQL 8 vs PostgreSQL 16 Trap:**\n  - In MySQL 8, `payload->'$.shipping.region'` keeps literal double quotes (`\"APAC\"`)! Use `->>` (`JSON_UNQUOTE(JSON_EXTRACT(...))`).\n  - In PostgreSQL 16, `payload->'shipping'->>'region'` extracts unquoted text, and `(payload->'shipping'->>'express')::boolean = true` parses boolean cleanly.\n- Some payloads omit the `shipping` key or set `region: null` — exclude those safely.",
+  "constraintsMd": "- `region` must be plain text (`APAC`), not a quoted JSON string (`\"APAC\"`), on both engines.\n- Some payloads omit the `shipping` key or set `region` to `null`: exclude those.",
   "dialectNotes": {
     "mysql": "Use `payload->>'$.shipping.region'` for unquoted text, `CAST(payload->>'$.total_cents' AS SIGNED)` for integer total, and `JSON_EXTRACT(payload, '$.shipping.express') = true`.",
     "postgres": "Use `payload->'shipping'->>'region'` for unquoted text, `(payload->>'total_cents')::int` for integer total, and `(payload->'shipping'->>'express')::boolean = true`.",

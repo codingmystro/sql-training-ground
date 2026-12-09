@@ -10,7 +10,7 @@
   "secondarySkills": ["select_filter_basics"],
   "traps": ["null_comparison", "empty_table"],
   "track": "sql50_core",
-  "statementMd": "Return the `user_id` and `username` of all **active** users (`is_active = 1` / `TRUE`? Here stored as `status = 'active'`) who were **NOT referred by user `id = 2`**.\n\nUsers who signed up organically have `referred_by IS NULL` and **must be included**.\n\nOrder the result by `user_id ASC`.",
+  "statementMd": "Return the `user_id` and `username` of all **active** users (`status = 'active'`) who were **NOT referred by user `id = 2`**.\n\nUsers who signed up organically have `referred_by IS NULL` and **must be included**.\n\nOrder the result by `user_id ASC`.",
   "constraintsMd": "- `referred_by` is nullable.\n- Only users with `status = 'active'` qualify (`status` can also be `NULL` for unverified accounts — those must be excluded).",
   "dialectNotes": {
     "mysql": "MySQL supports the NULL-safe equality operator `<=>`, so `NOT (referred_by <=> 2)` works alongside `referred_by IS NULL OR referred_by <> 2`.",

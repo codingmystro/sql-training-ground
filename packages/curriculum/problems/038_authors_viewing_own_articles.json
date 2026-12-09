@@ -11,7 +11,7 @@
   "traps": ["empty_table", "single_row_or_all_same"],
   "track": "sql50_core",
   "statementMd": "Find all authors who viewed **at least one of their own articles** (`author_id = viewer_id`).\n\nReturn a single column named `id`, with **no duplicates**, ordered by `id ASC`.",
-  "constraintsMd": "- The table has **no primary key** and may contain completely identical duplicate rows.\n- Rename the output column to `id` using `AS id`.",
+  "constraintsMd": "- The table has **no primary key** and may contain completely identical duplicate rows.\n- The output column must be named `id`.",
   "dialectNotes": {
     "mysql": "Use `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",
     "postgres": "Identical ANSI SQL: `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",

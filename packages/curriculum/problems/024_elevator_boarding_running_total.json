@@ -11,7 +11,7 @@
   "traps": ["window_frame_default", "single_row_or_all_same", "tie_breaking"],
   "track": "sql50_core",
   "statementMd": "Passengers board an elevator one by one according to `turn_order` (starting at `1`), with tie-breaker `person_id ASC` if two people share the same `turn_order`.\n\nThe elevator has a maximum weight limit of **`1000` kg**. Find the `person_name` of the **last person** who can board without the cumulative weight exceeding `1000` kg.\n\nReturn a single column `person_name` (and 0 rows if even the first person exceeds `1000` kg).",
-  "constraintsMd": "- **Subtle Window Frame Trap:** If two passengers share the same `turn_order`, `SUM(weight) OVER (ORDER BY turn_order)` defaults to `RANGE` and adds BOTH weights together on both rows! Always include deterministic tie-breaker `ORDER BY turn_order, person_id` with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+  "constraintsMd": "- Passengers who share a `turn_order` board **one at a time**, in `person_id ASC` order.\n- A cumulative weight of **exactly `1000` kg** is allowed.",
   "dialectNotes": {
     "mysql": "Use `SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` in a CTE, filter `<= 1000`, and take the last passenger (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
     "postgres": "Identical ANSI window syntax in PostgreSQL 16.",

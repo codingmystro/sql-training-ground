@@ -10,8 +10,8 @@
   "secondarySkills": ["set_operations", "date_range_boundaries"],
   "traps": ["tie_breaking", "duplicate_rows", "date_boundary"],
   "track": "sql50_core",
-  "statementMd": "Return **2 rows** in a single column named `results`:\n1. First row: the `user_name` of the user who has rated the **greatest number of movies**. In case of a tie, pick the **lexicographically smaller** `user_name`.\n2. Second row: the `title` of the movie with the **highest average rating in February 2025** (`2025-02-01` to `2025-02-28`). In case of a tie, pick the **lexicographically smaller** `title`.\n\n**Trap:** What if the winning user's name and the winning movie's title are the **exact same string** (e.g., `'Rebecca'`)? You MUST still return **2 rows** — use `UNION ALL`, NOT `UNION`!",
-  "constraintsMd": "- Each test case is guaranteed to have at least 1 user rating and at least 1 February 2025 movie rating.\n- Output order is not checked, or keep `top_user` then `top_movie` (here `orderSensitive: false` with multiset duplicate preservation!).",
+  "statementMd": "Return **2 rows** in a single column named `results` (row order is not checked):\n- the `user_name` of the user who has rated the **greatest number of movies**. In case of a tie, pick the **lexicographically smaller** `user_name`.\n- the `title` of the movie with the **highest average rating in February 2025** (`2025-02-01` to `2025-02-28`). In case of a tie, pick the **lexicographically smaller** `title`.\n\nIf the winning user's name and the winning movie's title are the **exact same string** (e.g., `'Rebecca'`), the result still has **2 rows**.",
+  "constraintsMd": "- Each test case is guaranteed to have at least 1 user rating and at least 1 February 2025 movie rating.\n- Row order is not checked, but both rows must be present.",
   "dialectNotes": {
     "mysql": "Wrap each `ORDER BY ... LIMIT 1` branch in parentheses `(SELECT ... LIMIT 1) UNION ALL (SELECT ... LIMIT 1)`, or use two CTEs and `UNION ALL`.",
     "postgres": "Same rule: `ORDER BY ... LIMIT 1` inside a `UNION ALL` requires parentheses or separate CTEs.",

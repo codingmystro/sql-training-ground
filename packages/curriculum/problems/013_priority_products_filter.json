@@ -11,7 +11,7 @@
   "traps": ["empty_table", "single_row_or_all_same"],
   "track": "sql50_core",
   "statementMd": "Return `product_id` and `sku` for products that are **in stock** (`stock_qty > 0`) AND satisfy **at least one** of the following:\n- `is_recyclable = 'Y'` AND `is_low_fat = 'Y'`, OR\n- `priority_tier = 1`.\n\nOrder the result by `product_id ASC`.",
-  "constraintsMd": "- Watch SQL operator precedence: `AND` binds tighter than `OR`, so missing parentheses around the `OR` branch leaks out-of-stock `priority_tier = 1` items!",
+  "constraintsMd": "- An out-of-stock product (`stock_qty = 0`) is never returned, even when `priority_tier = 1`.",
   "dialectNotes": {
     "mysql": "Standard ANSI boolean precedence (`AND` before `OR`). Always wrap mixed `OR` clauses in parentheses.",
     "postgres": "Identical ANSI boolean precedence.",

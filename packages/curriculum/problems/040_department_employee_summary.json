@@ -11,7 +11,7 @@
   "traps": ["zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "For **every department**, report:\n- `dept_name`\n- `headcount`: number of employees in that department (`0` if the department has no employees)\n- `avg_salary`: average salary rounded to 2 decimal places (`0.00` if the department has no employees)\n\nOrder the result by `dept_name ASC`.",
-  "constraintsMd": "- Departments with **0 employees** MUST still appear in the output.\n- Use `COUNT(e.emp_id)` — NOT `COUNT(*)` — after `LEFT JOIN` so empty departments report `0` instead of `1`!",
+  "constraintsMd": "- Departments with **0 employees** MUST still appear in the output.\n- A department with no employees shows `headcount = 0` and `avg_salary = 0.00`.",
   "dialectNotes": {
     "mysql": "`ROUND(COALESCE(AVG(e.salary), 0), 2)` returns clean 2-decimal precision.",
     "postgres": "Cast to numeric before rounding if needed: `ROUND(COALESCE(AVG(e.salary), 0)::numeric, 2)`.",

@@ -11,7 +11,7 @@
   "traps": ["empty_table", "single_row_or_all_same"],
   "track": "sql50_core",
   "statementMd": "Find all customers whose **total `paid` spending** is **at least `500`** (`SUM(amount) >= 500`).\n\nIgnore any rows with `status` other than `'paid'` (such as `'refunded'` or `'pending'`).\n\nReturn `customer_id`, `paid_orders` (count of paid purchases), and `total_spent` (sum of paid amounts), ordered by `total_spent DESC, customer_id ASC`.",
-  "constraintsMd": "- Filter row status (`status = 'paid'`) in `WHERE` **before** grouping, and filter the aggregated sum (`SUM(amount) >= 500`) in `HAVING`.",
+  "constraintsMd": "- Only `paid` rows count toward both `paid_orders` and `total_spent`.\n- A customer with exactly `500` in paid spending is included.",
   "dialectNotes": {
     "mysql": "Both `HAVING SUM(amount) >= 500` and alias `HAVING total_spent >= 500` work in MySQL, but `HAVING SUM(amount) >= 500` is portable across both engines.",
     "postgres": "PostgreSQL does NOT allow referencing a `SELECT` alias inside `HAVING` — always write `HAVING SUM(amount) >= 500`.",

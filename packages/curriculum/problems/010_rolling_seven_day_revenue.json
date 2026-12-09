@@ -10,8 +10,8 @@
   "secondarySkills": ["running_totals_basic", "cte_multi_step"],
   "traps": ["window_frame_default", "date_boundary", "duplicate_rows", "empty_table"],
   "track": "advanced",
-  "statementMd": "For every calendar date present in `daily_orders`, compute the **rolling 7-calendar-day total revenue** (the current date plus the preceding **6 calendar days**, i.e., `[order_date - 6 days, order_date]`).\n\n**Important:**\n- Multiple orders can occur on the **same `order_date`** — aggregate daily revenue first.\n- There may be **gaps in calendar dates** (days with zero orders). You must sum over the **7 calendar days**, NOT the previous 7 rows!\n\nReturn `order_date`, `daily_revenue`, and `rolling_7d_revenue` (both rounded to 2 decimal places), ordered by `order_date ASC`.",
-  "constraintsMd": "- Using `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` will **fail** whenever dates have gaps!\n- Use `RANGE BETWEEN INTERVAL ... PRECEDING AND CURRENT ROW` on aggregated daily dates.",
+  "statementMd": "For every calendar date present in `daily_orders`, compute the **rolling 7-calendar-day total revenue** (the current date plus the preceding **6 calendar days**, i.e., `[order_date - 6 days, order_date]`).\n\n**Important:**\n- Multiple orders can occur on the **same `order_date`** — aggregate daily revenue first.\n- There may be **gaps in calendar dates** (days with zero orders). The window always covers **7 calendar days**; days with no orders simply add nothing.\n\nReturn `order_date`, `daily_revenue`, and `rolling_7d_revenue` (both rounded to 2 decimal places), ordered by `order_date ASC`.",
+  "constraintsMd": "- `order_date` values can have gaps (days with no orders).\n- A date can have several orders.",
   "dialectNotes": {
     "mysql": "MySQL 8 supports `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW)` directly on `DATE` columns.",
     "postgres": "PostgreSQL 16 supports `SUM(daily_revenue) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW)` directly on `DATE` columns.",

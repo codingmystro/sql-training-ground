@@ -11,7 +11,7 @@
   "traps": ["tie_breaking", "date_boundary", "empty_table"],
   "track": "advanced",
   "statementMd": "Each row in `call_sessions` records a half-open call interval `[start_ts, end_ts)` (`start_ts < end_ts`).\n\nBecause intervals are **half-open**, if Call A ends at `10:05:00` and Call B starts at `10:05:00`, they do **NOT** overlap (peak concurrency = `1`, not `2`!).\n\nFind the **maximum number of simultaneous active calls** (`peak_concurrent`). If `call_sessions` is empty, return `0`.\n\nReturn a single row with column `peak_concurrent`.",
-  "constraintsMd": "- **Sweep-Line Tie-Breaking Trap:** When converting calls into `(event_ts, delta)` events (`+1` at `start_ts`, `-1` at `end_ts`), you MUST sort **`delta ASC` (`-1` BEFORE `+1`)** at identical timestamps so ended calls release capacity before new calls start!\n- Also remember `UNION ALL` (never `UNION`) so two calls starting at the exact same second both contribute `+1`!",
+  "constraintsMd": "- A call that ends at the same second another call starts does **not** overlap it.\n- Two calls that start at the same second both count.",
   "dialectNotes": {
     "mysql": "Unpivot via `UNION ALL` into `(ts, delta)`, compute cumulative `SUM(delta) OVER (ORDER BY ts ASC, delta ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`, then `COALESCE(MAX(active), 0)`.",
     "postgres": "Identical ANSI SQL sweep-line pattern in PostgreSQL 16.",

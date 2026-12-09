@@ -11,7 +11,7 @@
   "traps": ["join_fanout", "zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "For every store, compute:\n- `gross_sales`: total `amount` from `sales`\n- `total_refunds`: total `refund_amount` from `refunds`\n- `net_revenue`: `gross_sales - total_refunds`\n\nStores with no sales or no refunds must still appear with `0.00` for the missing side.\n\nReturn `store_id`, `store_name`, `gross_sales`, `total_refunds`, `net_revenue` (rounded to 2 decimal places), ordered by `store_id ASC`.",
-  "constraintsMd": "- A single store can have **many sales** AND **many refunds** independently (joining `stores -> sales -> refunds` directly causes a Cartesian fan-out!).\n- `sales` or `refunds` may be empty.",
+  "constraintsMd": "- A single store can have **many sales** AND **many refunds**, independently of each other.\n- `sales` or `refunds` may be empty.",
   "dialectNotes": {
     "mysql": "Pre-aggregate `sales` and `refunds` by `store_id` in separate CTEs before `LEFT JOIN`ing onto `stores`.",
     "postgres": "Identical CTE pre-aggregation pattern works cleanly and avoids `SUM()` inflation.",

@@ -11,7 +11,7 @@
   "traps": ["case_sensitivity", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Find all users with a **valid corporate email** matching these rules:\n1. Prefix starts with an **ASCII letter** (`A-Z` or `a-z`).\n2. Remaining prefix characters may only contain letters, digits (`0-9`), underscores (`_`), dots (`.`), or hyphens (`-`).\n3. Domain must be **exact lowercase** `@acme.com` (e.g., `@ACME.COM` or `@acme.com.org` are **invalid**!).\n\nReturn `user_id`, `full_name`, and `email`, ordered by `user_id ASC`.",
-  "constraintsMd": "- **Major MySQL 8 vs PostgreSQL 16 Trap:** MySQL's default `utf8mb4_0900_ai_ci` collation makes `REGEXP` and `LIKE` **case-insensitive**! Use `REGEXP_LIKE(email, '...', 'c')` in MySQL 8 to enforce case-sensitive domain matching.\n- In PostgreSQL 16, `~` is case-sensitive by default (while `~*` is case-insensitive).",
+  "constraintsMd": "- The domain check is **case-sensitive on both engines**: `bob@ACME.COM` must be rejected on MySQL 8 and on PostgreSQL 16.",
   "dialectNotes": {
     "mysql": "Use `REGEXP_LIKE(email, '^[A-Za-z][A-Za-z0-9_.-]*@acme\\\\.com$', 'c')`. The `'c'` match-type flag enforces case-sensitivity so `@ACME.COM` is rejected!",
     "postgres": "Use `email ~ '^[A-Za-z][A-Za-z0-9_.-]*@acme\\.com$'`. Remember to escape `.` as `\\.` so `@acmeXcom` doesn't match!",

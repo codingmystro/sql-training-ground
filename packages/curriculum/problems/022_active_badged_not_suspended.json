@@ -11,7 +11,7 @@
   "traps": ["null_not_in", "duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Find all employees who:\n1. Have **at least one** active badge (`status = 'active'`) in `badges`, AND\n2. Do **NOT** appear in `suspensions`.\n\n**Watch out:** An employee may hold **multiple active badges** (do not duplicate the employee in the output!), and `suspensions.emp_id` can contain **`NULL`** values (external contractor holds).\n\nReturn `emp_id` and `emp_name`, ordered by `emp_id ASC`.",
-  "constraintsMd": "- Joining `staff JOIN badges` without deduplication duplicates employees with 2+ active badges.\n- Using `emp_id NOT IN (SELECT emp_id FROM suspensions)` returns **0 rows** whenever `suspensions` contains a `NULL` `emp_id`!",
+  "constraintsMd": "- Each qualifying employee appears **once**, however many active badges they hold.\n- A `NULL` in `suspensions.emp_id` does not suspend anyone.",
   "dialectNotes": {
     "mysql": "Semi-join (`EXISTS`) + Anti-join (`NOT EXISTS`) avoids both duplicate row fan-out and `NOT IN` NULL collapse.",
     "postgres": "Identical semi-join and anti-join optimization in PostgreSQL 16.",

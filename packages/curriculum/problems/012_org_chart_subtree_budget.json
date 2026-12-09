@@ -11,7 +11,7 @@
   "traps": ["empty_table", "single_row_or_all_same", "null_comparison"],
   "track": "advanced",
   "statementMd": "Given an organization hierarchy in `org_employees` (where the CEO / root has `manager_id IS NULL`), compute for **every employee**:\n- `emp_id`\n- `emp_name`\n- `subordinate_count`: total number of **direct and indirect** reports under them (excluding themselves; `0` for leaf employees)\n- `total_subtree_salary`: sum of their **own salary** plus the salaries of all their direct and indirect reports\n\nOrder the result by `emp_id ASC`.",
-  "constraintsMd": "- The hierarchy can have **arbitrary depth** (not just 2 levels — a single self-join will fail!).\n- There may be multiple disconnected roots (`manager_id IS NULL`) or a single employee.\n- No cycles exist in the org tree.",
+  "constraintsMd": "- The hierarchy can have **any depth** (not just 2 levels).\n- There may be multiple disconnected roots (`manager_id IS NULL`) or a single employee.\n- No cycles exist in the org tree.",
   "dialectNotes": {
     "mysql": "MySQL 8 supports `WITH RECURSIVE`. Build the `(ancestor_id, descendant_id)` closure table starting from `(emp_id, emp_id)` and recursively expanding children.",
     "postgres": "PostgreSQL 16 supports identical ANSI `WITH RECURSIVE` syntax.",

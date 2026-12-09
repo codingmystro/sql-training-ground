@@ -11,7 +11,7 @@
   "traps": ["empty_table", "single_row_or_all_same"],
   "track": "advanced",
   "statementMd": "Find all **missing integer invoice numbers** between `1` and `MAX(invoice_id)` (inclusive) that do **not** exist in `invoices`.\n\nIf `invoices` is empty or has no gaps from `1..MAX(invoice_id)`, return 0 rows.\n\nReturn a single column `missing_id`, ordered by `missing_id ASC`.",
-  "constraintsMd": "- `MAX(invoice_id)` is guaranteed to be `<= 500`.\n- Watch out when `invoices` is empty (`MAX(invoice_id)` is `NULL` — make sure your recursive CTE terminates with 0 rows!).",
+  "constraintsMd": "- `MAX(invoice_id)` is guaranteed to be `<= 500`.\n- When `invoices` is empty, return 0 rows.",
   "dialectNotes": {
     "mysql": "Use `WITH RECURSIVE seq AS (SELECT 1 AS n, (SELECT MAX(invoice_id) FROM invoices) AS max_id WHERE EXISTS (SELECT 1 FROM invoices) UNION ALL SELECT n + 1, max_id FROM seq WHERE n < max_id)`.",
     "postgres": "Either use the portable `WITH RECURSIVE` CTE or `GENERATE_SERIES(1, COALESCE((SELECT MAX(invoice_id) FROM invoices), 0))`.",

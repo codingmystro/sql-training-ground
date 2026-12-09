@@ -11,7 +11,7 @@
   "traps": ["window_frame_default", "single_row_or_all_same", "tie_breaking", "empty_table"],
   "track": "advanced",
   "statementMd": "For every `customer_id` present in `customer_orders`, return:\n- `customer_id`\n- `first_order_amount`: `amount` of their **earliest** order\n- `latest_order_amount`: `amount` of their **latest** order\n- `amount_delta`: `latest_order_amount - first_order_amount`\n\nUse `(order_date ASC, order_id ASC)` to break same-day ties.\n\nOrder by `customer_id ASC`.",
-  "constraintsMd": "- **Classic `LAST_VALUE` Trap:** `LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id)` defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` — meaning `LAST_VALUE` returns the **current row's** amount instead of the partition's last row unless you specify `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`!",
+  "constraintsMd": "- Several orders can share the same `order_date`.\n- A customer with a single order has the same first and latest amount (`amount_delta = 0`).",
   "dialectNotes": {
     "mysql": "Declare the full partition frame `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING` for `LAST_VALUE`, or use `ROW_NUMBER()` ASC/DESC with conditional aggregation.",
     "postgres": "Identical ANSI SQL window frame rule in PostgreSQL 16.",
