@@ -345,3 +345,18 @@ export type {
   TrapTag,
   Verdict,
 };
+
+// SQL function dictionary (packages/curriculum/dictionary/*.md)
+export interface DictionaryEntrySummary {
+  slug: string;
+  name: string;
+  group: string;
+  worksIn: string;
+  from: string | null;
+  summary: string;
+  aliases: string[];
+}
+
+export interface DictionaryEntry extends DictionaryEntrySummary {
+  bodyMd: string;
+}

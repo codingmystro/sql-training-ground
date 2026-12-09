@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowUpCircle,
+  BookOpen,
   Database,
   LayoutDashboard,
   ListChecks,
@@ -133,6 +134,10 @@ export function TopNav() {
               <Link href="/problems" className={navLinkClass(pathname.startsWith("/problems"))}>
                 <ListChecks className="h-4 w-4" />
                 <span>Problems</span>
+              </Link>
+              <Link href="/dictionary" className={navLinkClass(pathname.startsWith("/dictionary"))}>
+                <BookOpen className="h-4 w-4" />
+                <span>Dictionary</span>
               </Link>
             </nav>
           </div>
