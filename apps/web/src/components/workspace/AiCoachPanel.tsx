@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Bot, CheckCircle2, Loader2, Sparkles, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, CheckCircle2, Loader2, Lock, Sparkles, WifiOff } from "lucide-react";
+import { formatHintPenaltyLabel, type HintTier } from "@stg/shared";
 import { api } from "@/lib/api";
 import type { CoachResponse, Dialect, GradingResponse, PublicProblemDetail } from "@/lib/types";
 import { MarkdownView } from "../MarkdownView";
@@ -11,26 +12,74 @@ interface AiCoachPanelProps {
   dialect: Dialect;
   currentSql: string;
   lastResult: GradingResponse | null;
+  unlockedHintTier: HintTier;
   onHintTierUsed?: (tier: 1 | 2 | 3) => void;
 }
+
+const HINT_LEVELS: ReadonlyArray<{
+  tier: 1 | 2 | 3;
+  label: string;
+  summary: string;
+}> = [
+  {
+    tier: 1,
+    label: "Hint 1 · Nudge",
+    summary: "A guiding question to get you unstuck. No SQL.",
+  },
+  {
+    tier: 2,
+    label: "Hint 2 · Approach",
+    summary: "What's wrong with your query and which technique to use.",
+  },
+  {
+    tier: 3,
+    label: "Hint 3 · Near-Answer",
+    summary: "The exact clause to fix plus an SQL outline.",
+  },
+];
+
+const OFFLINE_BADGE_TEXT = "Offline — showing pre-written hints (no AI key)";
+const OFFLINE_TIP_TITLE = "Add GEMINI_API_KEY to .env to enable AI coaching.";
 
 export function AiCoachPanel({
   problem,
   dialect,
   currentSql,
   lastResult,
+  unlockedHintTier,
   onHintTierUsed,
 }: AiCoachPanelProps) {
   const [loadingTier, setLoadingTier] = useState<1 | 2 | 3 | "review" | null>(null);
   const [hintsByTier, setHintsByTier] = useState<Partial<Record<1 | 2 | 3, CoachResponse>>>({});
   const [review, setReview] = useState<CoachResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
 
-  const isSolvedCurrent =
-    lastResult?.verdict === "AC" ||
-    (dialect === "mysql" ? problem.status.mysqlSolved : problem.status.postgresSolved);
+  useEffect(() => {
+    let active = true;
+    api
+      .getHealth()
+      .then((h) => {
+        if (active) setAiConfigured(h.ai.apiKeyConfigured);
+      })
+      .catch(() => {
+        // Keep unknown if health endpoint is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setHintsByTier({});
+    setReview(null);
+    setError(null);
+  }, [problem.id]);
 
   const handleAskHint = async (tier: 1 | 2 | 3) => {
+    if (tier > unlockedHintTier + 1) {
+      return;
+    }
     setLoadingTier(tier);
     setError(null);
     try {
@@ -73,13 +122,30 @@ export function AiCoachPanel({
   return (
     <div className="space-y-4 text-xs">
       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-        <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-          <Bot className="h-4 w-4 text-emerald-500" />
-          <span>SQL Coach ({dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"})</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+            <Bot className="h-4 w-4 text-emerald-500" />
+            <span>SQL Coach ({dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"})</span>
+          </div>
+          {aiConfigured === false && (
+            <span
+              title={OFFLINE_TIP_TITLE}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)]"
+            >
+              <WifiOff className="h-2.5 w-2.5" /> {OFFLINE_BADGE_TEXT}
+            </span>
+          )}
         </div>
         <p className="mt-1 text-[var(--text-secondary)]">
-          Inspects your live SQL in the editor, latest verdict, and triggered edge-case traps — without revealing raw hidden data. Works online via Gemini/OpenAI/Ollama and degrades cleanly offline.
+          Stuck? Open hints one level at a time. Each level reveals more and lowers this problem&apos;s mastery score.
         </p>
+        {aiConfigured === false && (
+          <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+            Add <code className="rounded bg-[var(--bg-panel)] px-1 py-0.5 font-mono text-[10px]">GEMINI_API_KEY</code>{" "}
+            to <code className="rounded bg-[var(--bg-panel)] px-1 py-0.5 font-mono text-[10px]">.env</code> to enable
+            AI coaching.
+          </p>
+        )}
       </div>
 
       {error && (
@@ -88,45 +154,53 @@ export function AiCoachPanel({
         </div>
       )}
 
-      {/* 3-Tier Contextual Hint Buttons */}
+      {/* 3-Level Progressive Hints */}
       <div className="space-y-2.5">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Progressive Query-Aware Hints
+          Progressive Hints
         </div>
 
-        {(
-          [
-            { tier: 1 as const, label: "Tier 1 · Edge-Case Nudge", desc: "Guiding questions only — zero SQL spoilers" },
-            { tier: 2 as const, label: "Tier 2 · Query Strategy", desc: "Diagnose logic flaw + CTE/JOIN/Window approach" },
-            { tier: 3 as const, label: "Tier 3 · Debug Fix & Skeleton", desc: "Concrete clause fix + SQL structure" },
-          ] as const
-        ).map((item) => {
+        {HINT_LEVELS.map((item) => {
           const reply = hintsByTier[item.tier];
           const busy = loadingTier === item.tier;
+          const isLocked = item.tier > unlockedHintTier + 1;
+          const lockReason = `Open Hint ${item.tier - 1} first`;
+          const desc = `${item.summary} (${formatHintPenaltyLabel(item.tier)})`;
+
           return (
             <div
               key={item.tier}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3"
+              className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 ${
+                isLocked ? "opacity-75" : ""
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="font-semibold text-[var(--text-primary)]">{item.label}</div>
-                  <div className="text-[11px] text-[var(--text-muted)]">{item.desc}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{desc}</div>
                 </div>
                 <button
                   type="button"
-                  disabled={loadingTier !== null}
+                  data-testid={`coach-hint-${item.tier}`}
+                  disabled={loadingTier !== null || isLocked}
+                  title={isLocked ? lockReason : undefined}
                   onClick={() => void handleAskHint(item.tier)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50 disabled:opacity-40"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3 text-emerald-500" />}
-                  <span>{reply ? "Refresh" : "Ask Coach"}</span>
+                  {busy ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : isLocked ? (
+                    <Lock className="h-3 w-3 text-[var(--text-muted)]" />
+                  ) : (
+                    <Sparkles className="h-3 w-3 text-emerald-500" />
+                  )}
+                  <span>{isLocked ? lockReason : reply ? "Refresh" : `Open Hint ${item.tier}`}</span>
                 </button>
               </div>
 
               {reply && (
                 <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
-                  <CoachSourceBadge response={reply} />
+                  <CoachSourceBadge response={reply} showInlineTip={aiConfigured !== false} />
                   <div className="mt-2">
                     <MarkdownView content={reply.contentMd} />
                   </div>
@@ -137,34 +211,32 @@ export function AiCoachPanel({
         })}
       </div>
 
-      {/* Post-AC Cross-Dialect Code Review */}
+      {/* Review My Solution */}
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              <span>Post-AC Code Review &amp; Dialect Porting</span>
+              <span>Review My Solution</span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              {isSolvedCurrent
-                ? "Compare your accepted query with the verified reference & see exact changes to port between MySQL 8 ↔ PostgreSQL 16."
-                : "Available anytime — best used right after getting Accepted (AC) on your solution."}
+              Best after you pass: style feedback and the MySQL ↔ PostgreSQL version. No penalty.
             </p>
           </div>
           <button
             type="button"
             disabled={loadingTier !== null}
             onClick={() => void handleAskReview()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
             {loadingTier === "review" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            <span>Review My SQL</span>
+            <span>Review My Solution</span>
           </button>
         </div>
 
         {review && (
           <div className="mt-3 border-t border-emerald-500/20 pt-3">
-            <CoachSourceBadge response={review} />
+            <CoachSourceBadge response={review} showInlineTip={aiConfigured !== false} />
             <div className="mt-2">
               <MarkdownView content={review.contentMd} />
             </div>
@@ -175,7 +247,13 @@ export function AiCoachPanel({
   );
 }
 
-function CoachSourceBadge({ response }: { response: CoachResponse }) {
+function CoachSourceBadge({
+  response,
+  showInlineTip,
+}: {
+  response: CoachResponse;
+  showInlineTip: boolean;
+}) {
   if (response.mode === "ai") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
@@ -184,8 +262,20 @@ function CoachSourceBadge({ response }: { response: CoachResponse }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)]">
-      <WifiOff className="h-2.5 w-2.5" /> Offline Diagnostic Mode
-    </span>
+    <div className="space-y-1">
+      <span
+        title={OFFLINE_TIP_TITLE}
+        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)]"
+      >
+        <WifiOff className="h-2.5 w-2.5" /> {OFFLINE_BADGE_TEXT}
+      </span>
+      {showInlineTip && (
+        <p className="text-[11px] text-[var(--text-muted)]">
+          Add <code className="rounded bg-[var(--bg-panel)] px-1 py-0.5 font-mono text-[10px]">GEMINI_API_KEY</code> to{" "}
+          <code className="rounded bg-[var(--bg-panel)] px-1 py-0.5 font-mono text-[10px]">.env</code> to enable AI
+          coaching.
+        </p>
+      )}
+    </div>
   );
 }

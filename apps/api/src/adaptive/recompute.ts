@@ -1,4 +1,5 @@
 import {
+  HINT_PENALTIES,
   SKILL_MAP,
   SKILLS,
   TRAPS,
@@ -259,9 +260,8 @@ export function recomputeUserState(
     // Compute attempt quality Q in [0, 1]
     let quality = 0;
     if (sub.verdict === "AC") {
-      const hintPenalties: Record<number, number> = { 0: 0, 1: 0.1, 2: 0.25, 3: 0.45 };
       const waPenalty = 0.08 * Math.min(priorWa, 4);
-      const hintPenalty = hintPenalties[sub.hintsUsedMaxTier] ?? 0;
+      const hintPenalty = HINT_PENALTIES[sub.hintsUsedMaxTier] ?? 0;
       quality = Math.max(0.3, 1.0 - waPenalty - hintPenalty);
       if (wasSolutionAssisted) {
         quality = Math.min(quality, 0.35);

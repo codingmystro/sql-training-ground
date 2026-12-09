@@ -171,7 +171,7 @@ function buildOfflineHint(req: CoachHintRequest): string {
   const { problem, dialect, tier, triggeredTraps = [], lastError } = req;
   const lines: string[] = [];
 
-  lines.push(`### Tier ${tier} Hint *(Offline Diagnostic Coach)*`);
+  lines.push(`### Hint ${tier}`);
   if (tier === 3) {
     lines.push("```sql\n" + (problem.hints[2] ?? "") + "\n```");
   } else {

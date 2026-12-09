@@ -721,10 +721,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   </div>
                 ) : (
                   <AiCoachPanel
+                    key={problem.id}
                     problem={problem}
                     dialect={dialect}
                     currentSql={sqlByDialect[dialect]}
                     lastResult={gradeResult}
+                    unlockedHintTier={unlockedHintTier}
                     onHintTierUsed={(tier) => setUnlockedHintTier((prev) => (tier > prev ? tier : prev))}
                   />
                 )

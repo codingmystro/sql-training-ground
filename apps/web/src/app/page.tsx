@@ -9,7 +9,10 @@ import {
   Award,
   BookOpen,
   CalendarClock,
+  Check,
   CheckCircle2,
+  Copy,
+  Download,
   Eye,
   Flame,
   GraduationCap,
@@ -130,6 +133,9 @@ export default function DashboardPage() {
   const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPIC_BUCKETS[0]!.id);
   const [mockMix, setMockMix] = useState<"full" | "foundation" | "advanced">("full");
   const [startingMock, setStartingMock] = useState(false);
+  const [exportingReport, setExportingReport] = useState<"download" | "copy" | null>(null);
+  const [copiedReport, setCopiedReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([api.getDashboard(), api.getProblems()])
@@ -176,6 +182,54 @@ export default function DashboardPage() {
       }
     } finally {
       setStartingMock(false);
+    }
+  };
+
+  const handleDownloadWeaknessReport = async () => {
+    setExportingReport("download");
+    setReportError(null);
+    try {
+      const { markdown, filename } = await api.getWeaknessReportMd();
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setReportError((err as Error).message);
+    } finally {
+      setExportingReport(null);
+    }
+  };
+
+  const handleCopyWeaknessReport = async () => {
+    setExportingReport("copy");
+    setReportError(null);
+    try {
+      const { markdown } = await api.getWeaknessReportMd();
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(markdown);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = markdown;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      setCopiedReport(true);
+      setTimeout(() => setCopiedReport(false), 2000);
+    } catch (err) {
+      setReportError((err as Error).message);
+    } finally {
+      setExportingReport(null);
     }
   };
 
@@ -262,8 +316,50 @@ export default function DashboardPage() {
             <Flame className="h-3.5 w-3.5 text-amber-500" />
             <strong className="text-[var(--text-primary)]">{data.kpis.streakDays}d</strong>
           </span>
+
+          <span className="hidden h-4 w-px bg-[var(--border-subtle)] sm:inline-block" />
+
+          <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+            <button
+              type="button"
+              disabled={exportingReport !== null}
+              onClick={() => void handleDownloadWeaknessReport()}
+              title="Download Markdown weakness report (.md)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--bg-panel)] disabled:opacity-50"
+            >
+              {exportingReport === "download" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-500" />
+              ) : (
+                <Download className="h-3.5 w-3.5 text-emerald-500" />
+              )}
+              <span>Export Weakness Report</span>
+            </button>
+            <span className="h-4 w-px bg-[var(--border-subtle)]" />
+            <button
+              type="button"
+              disabled={exportingReport !== null}
+              onClick={() => void handleCopyWeaknessReport()}
+              title="Copy Markdown weakness report to clipboard"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              {exportingReport === "copy" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : copiedReport ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              <span>{copiedReport ? "Copied" : "Copy"}</span>
+            </button>
+          </div>
         </div>
       </section>
+
+      {reportError && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+          Failed to export weakness report: {reportError}
+        </div>
+      )}
 
       {/* MODE 1: COURSE PATH (Beginner -> Intermediate -> Advanced) */}
       {mode === "courses" && (
