@@ -111,6 +111,32 @@
     "floatTolerance": 1e-5,
     "allowDml": false
   },
+  "performance": {
+    "description": "2,000 customers and 20,000 orders; about one order in ten is a guest checkout or not completed.",
+    "datasetRows": 20000,
+    "maxRowsReadRatio": 5,
+    "seedPostgres": "INSERT INTO customers SELECT g, 'Customer ' || g FROM generate_series(1, 2000) AS g;\nINSERT INTO orders SELECT g, CASE WHEN g % 50 = 0 THEN NULL ELSE 1 + (g * 7) % 2400 END, CASE WHEN g % 3 = 0 THEN 'completed' WHEN g % 3 = 1 THEN 'cancelled' ELSE 'pending' END FROM generate_series(1, 20000) AS g;\nANALYZE customers; ANALYZE orders;",
+    "seedMysql": "INSERT INTO customers WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Customer ', n) FROM g WHERE n <= 2000;\nINSERT INTO orders WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CASE WHEN n % 50 = 0 THEN NULL ELSE 1 + (n * 7) % 2400 END, CASE WHEN n % 3 = 0 THEN 'completed' WHEN n % 3 = 1 THEN 'cancelled' ELSE 'pending' END FROM g WHERE n <= 20000;\nANALYZE TABLE customers, orders;",
+    "slowQueries": [
+      {
+        "label": "Counts each customer's completed orders with a subquery per customer",
+        "dialect": "both",
+        "sql": "SELECT c.customer_id, c.customer_name FROM customers c WHERE (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.customer_id AND o.status = 'completed') = 0 ORDER BY c.customer_id ASC"
+      }
+    ],
+    "fastQueries": [
+      {
+        "label": "LEFT JOIN completed orders and keep the unmatched",
+        "dialect": "both",
+        "sql": "SELECT c.customer_id, c.customer_name FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id AND o.status = 'completed' WHERE o.order_id IS NULL ORDER BY c.customer_id"
+      },
+      {
+        "label": "NOT IN with the NULLs filtered out",
+        "dialect": "both",
+        "sql": "SELECT customer_id, customer_name FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders WHERE status = 'completed' AND customer_id IS NOT NULL) ORDER BY customer_id"
+      }
+    ]
+  },
   "reference": {
     "mysqlSql": "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.customer_id\n    AND o.status = 'completed'\n)\nORDER BY c.customer_id ASC",
     "postgresSql": "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.customer_id\n    AND o.status = 'completed'\n)\nORDER BY c.customer_id ASC",

@@ -68,6 +68,8 @@ export const PerformanceSpecSchema = z.object({
   datasetRows: z.number().int().positive(),
   maxRowsReadRatio: z.number().positive().default(5),
   slowQueries: z.array(SlowQuerySchema).min(1),
+  /** Other correct, reasonable answers that must NOT be flagged (guards against a budget that is too tight). */
+  fastQueries: z.array(SlowQuerySchema).default([]),
 });
 export type PerformanceSpec = z.infer<typeof PerformanceSpecSchema>;
 

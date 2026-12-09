@@ -244,7 +244,8 @@ export async function verifyProblem(
  * - the big dataset loads on both engines and the reference gives the same rows on both;
  * - the reference is judged "fast" against itself (sanity check of the measurement);
  * - every slowQuery is CORRECT on all normal tests (otherwise it would be a buggy query)
- *   and is judged "slow" on the big dataset, on every dialect it targets.
+ *   and is judged "slow" on the big dataset, on every dialect it targets;
+ * - every fastQuery (another reasonable right answer) is correct and judged "fast".
  */
 async function verifyPerformance(
   problem: ProblemDefinition,
@@ -298,7 +299,12 @@ async function verifyPerformance(
   }
   if (!stage.passed) return stage;
 
-  for (const slow of spec.slowQueries) {
+  const candidates = [
+    ...spec.slowQueries.map((q) => ({ ...q, expect: "slow" as const })),
+    ...spec.fastQueries.map((q) => ({ ...q, expect: "fast" as const })),
+  ];
+  for (const slow of candidates) {
+    const kind = slow.expect === "slow" ? "Slow" : "Fast";
     const dialects: Dialect[] = slow.dialect === "both" ? ["mysql", "postgres"] : [slow.dialect];
     for (const dialect of dialects) {
       const runner = dialect === "mysql" ? runners.mysql : runners.postgres;
@@ -327,7 +333,7 @@ async function verifyPerformance(
           correct = false;
           stage.passed = false;
           stage.errors.push(
-            `Slow query "${slow.label}" (${dialect}) is not correct on "${tc.id}" (${out?.errorMessage ?? "wrong rows"}); a slow query must be a right answer.`
+            `${kind} query "${slow.label}" (${dialect}) is not correct on "${tc.id}" (${out?.errorMessage ?? "wrong rows"}); it must be a right answer.`
           );
           break;
         }
@@ -343,12 +349,12 @@ async function verifyPerformance(
       });
       if (perf.wrongOnBigData) {
         stage.passed = false;
-        stage.errors.push(`Slow query "${slow.label}" (${dialect}) gives different rows on the big dataset.`);
-      } else if (perf.result.status !== "slow") {
+        stage.errors.push(`${kind} query "${slow.label}" (${dialect}) gives different rows on the big dataset.`);
+      } else if (perf.result.status !== slow.expect) {
         stage.passed = false;
-        stage.errors.push(`Slow query "${slow.label}" (${dialect}) was NOT flagged: ${perf.result.message}`);
+        stage.errors.push(`${kind} query "${slow.label}" (${dialect}) was judged "${perf.result.status}": ${perf.result.message}`);
       } else {
-        stage.details.push(`Slow "${slow.label}" (${dialect}) flagged: ${perf.result.message}`);
+        stage.details.push(`${kind} "${slow.label}" (${dialect}) judged ${slow.expect}: ${perf.result.message}`);
       }
     }
   }

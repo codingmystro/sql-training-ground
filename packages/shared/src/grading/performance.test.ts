@@ -21,6 +21,14 @@ describe("mysqlRowsRead", () => {
     -> Table scan on x  (cost=1 rows=50) (never executed)`;
     expect(mysqlRowsRead(tree)).toBe(200);
   });
+  it("counts the pairs a hash join without a condition builds", () => {
+    const tree = `-> Filter: (d2.order_date between (d1.order_date - interval 6 day) and d1.order_date)  (cost=3571 rows=0) (actual time=18.1..143 rows=6252 loops=1)
+    -> Inner hash join (no condition)  (cost=3571 rows=0) (actual time=18..68.6 rows=980100 loops=1)
+        -> Table scan on d2  (cost=2.5..2.5 rows=0) (actual time=0.00292..0.113 rows=990 loops=1)
+        -> Hash
+            -> Table scan on d1  (cost=2.5..2.5 rows=0) (actual time=17.9..18 rows=990 loops=1)`;
+    expect(mysqlRowsRead(tree)).toBe(980100 + 990 + 990);
+  });
   it("returns undefined when there is no access line", () => {
     expect(mysqlRowsRead("")).toBeUndefined();
     expect(mysqlRowsRead("-> Rows fetched before")).toBeUndefined();

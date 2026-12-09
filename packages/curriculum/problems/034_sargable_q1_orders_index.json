@@ -100,6 +100,13 @@
         "dialect": "both",
         "sql": "SELECT order_id, customer_id, amount FROM ledger_orders WHERE status = 'paid' AND CAST(created_at AS DATE) BETWEEN '2025-01-01' AND '2025-03-31' AND amount >= 500.00 ORDER BY created_at ASC, order_id ASC"
       }
+    ],
+    "fastQueries": [
+      {
+        "label": "BETWEEN the first and last second of the quarter",
+        "dialect": "both",
+        "sql": "SELECT order_id, customer_id, amount FROM ledger_orders WHERE status = 'paid' AND created_at BETWEEN '2025-01-01 00:00:00' AND '2025-03-31 23:59:59' AND amount >= 500 ORDER BY created_at, order_id"
+      }
     ]
   },
   "reference": {

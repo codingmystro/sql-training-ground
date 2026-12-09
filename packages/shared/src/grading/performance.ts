@@ -88,6 +88,8 @@ export function pgRowsRead(plan: unknown): number | undefined {
 const MYSQL_ACCESS =
   /^\s*->\s*(?:Table scan|Index scan|Index range scan|Index lookup|Single-row index lookup|Covering index scan|Covering index lookup|Covering index range scan|Covering index skip scan|Index skip scan|Full-text index search|Multi-range index scan|Constant row from|Rows fetched before execution)\b/i;
 
+const MYSQL_CROSS_PRODUCT = /^\s*->\s*\w+ (?:semi|anti|outer )?hash join \(no condition\)/i;
+
 const MYSQL_ESTIMATE = /\(cost=[^)]*?rows=([0-9.eE+]+)\)/;
 const MYSQL_ACTUAL = /\(actual time=[^)]*?rows=([0-9.eE+]+)\s+loops=([0-9.eE+]+)\)/;
 
@@ -96,6 +98,14 @@ export function mysqlRowsRead(treeText: string): number | undefined {
   let total = 0;
   let sawAccess = false;
   for (const line of treeText.split(/\r?\n/)) {
+    if (MYSQL_CROSS_PRODUCT.test(line)) {
+      // A hash join without an equality condition builds every pair of rows and filters
+      // them afterwards (MySQL's plan for range joins). Each pair is a row examined;
+      // PostgreSQL shows the same work as an inner scan repeated per outer row.
+      const m = MYSQL_ACTUAL.exec(line);
+      if (m) total += Number(m[1]) * Number(m[2]);
+      continue;
+    }
     if (!MYSQL_ACCESS.test(line)) continue;
     sawAccess = true;
     if (/\(never executed\)/.test(line)) continue;
