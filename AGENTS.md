@@ -197,9 +197,12 @@ PR có sửa `packages/curriculum` thì chạy thêm `pnpm verify:curriculum`.
   **khả năng nhớ sau một khoảng thời gian**, không phải đếm số lần giải. Giải lại
   trong cùng buổi không được phép đẩy lịch. Sửa ở đây là sửa thứ đang được *đo*,
   không phải chỉnh tham số.
-- **`packages/shared/src/grading/diff.ts`** — so sánh không quan tâm thứ tự đang
-  sort bằng `localeCompare`, mà ICU **bỏ qua hoàn toàn** ký tự separator `\u001f`.
-  Kết luận đúng/sai không nên phụ thuộc vào chất lượng sort key.
+- **`packages/shared/src/grading/diff.ts`** — so sánh không quan tâm thứ tự lấy
+  kết luận đúng/sai từ `matchRows` (ghép từng dòng expected với một dòng actual),
+  **không** từ việc sort rồi so theo vị trí. Có `floatTolerance` thì "bằng nhau"
+  không bắc cầu, và key làm tròn không khớp với `cellsEqual`, nên sort không bao
+  giờ đủ để chấm. Sort chỉ để hiển thị. Đừng đưa `localeCompare` quay lại: ICU bỏ
+  qua hẳn ký tự separator `\u001f`.
 - **`apps/api/src/grading/guardrail.ts`** — chỉ là lớp phòng thủ *thêm*, nằm trên
   role read-only của DB. Đừng coi nó là lớp bảo vệ duy nhất, cũng đừng nới nó ra
   cho tiện.

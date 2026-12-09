@@ -116,37 +116,21 @@ export function compareTables(input: CompareTablesInput): TableDiffResult {
   }
 
   // 5. Order-insensitive multiset comparison (preserves duplicate row multiplicities!)
-  const sortedExp = [...normExpected].sort((a, b) =>
-    rowSortKey(a, rules.floatTolerance).localeCompare(rowSortKey(b, rules.floatTolerance))
-  );
-  const sortedAct = [...normActual].sort((a, b) =>
-    rowSortKey(a, rules.floatTolerance).localeCompare(rowSortKey(b, rules.floatTolerance))
-  );
+  //
+  // The verdict comes from actually pairing rows (see matchRows), never from sorting both
+  // sides and comparing by position. Positional comparison after a sort is only sound if the
+  // sort order agrees exactly with cellsEqual, and it cannot: floatTolerance makes two rows
+  // "equal" even when their rounded sort keys differ. Sorting below is for display only.
+  const tol = rules.floatTolerance;
+  const sortedExp = sortForDisplay(normExpected, tol);
+  const sortedAct = sortForDisplay(normActual, tol);
+  const match = matchRows(sortedExp, sortedAct, tol, crossDialectBool);
+  const passed = match.unmatchedExp.length === 0 && match.unmatchedAct.length === 0;
 
-  // Fast exact multiset match check
-  let multisetEqual = sortedExp.length === sortedAct.length;
-  if (multisetEqual) {
-    for (let i = 0; i < sortedExp.length; i++) {
-      const expRow = sortedExp[i]!;
-      const actRow = sortedAct[i]!;
-      if (!rowsEqual(expRow, actRow, rules.floatTolerance, crossDialectBool)) {
-        multisetEqual = false;
-        break;
-      }
-    }
-  }
-
-  if (multisetEqual) {
-    const matchedRows: RowDiff[] = sortedExp.slice(0, MAX_DIFF_ROWS).map((row, idx) => ({
-      rowIndex: idx,
-      status: "matched",
-      cells: expectedColumns.map((col, colIdx) => ({
-        column: col,
-        expected: row[colIdx]?.raw ?? null,
-        actual: sortedAct[idx]?.[colIdx]?.raw ?? null,
-        status: "match",
-      })),
-    }));
+  if (passed) {
+    const matchedRows: RowDiff[] = match.pairs.slice(0, MAX_DIFF_ROWS).map(([e, a], idx) =>
+      matchedRowDiff(idx, expectedColumns, sortedExp[e]!, sortedAct[a]!)
+    );
 
     return {
       ...baseResult,
@@ -156,13 +140,12 @@ export function compareTables(input: CompareTablesInput): TableDiffResult {
     };
   }
 
-  // Build informative diff for order-insensitive mismatch:
-  // First consume exact multiset matches, then pair remaining expected vs actual rows to show cell-level diffs
   const diffRows = buildUnorderedDiffRows(
     expectedColumns,
     sortedExp,
     sortedAct,
-    rules.floatTolerance,
+    match,
+    tol,
     crossDialectBool
   );
 
@@ -265,43 +248,182 @@ function buildPositionalDiffRows(
   return { rows, allMatched };
 }
 
+/**
+ * Sorts rows into a stable, deterministic order for DISPLAY. Uses plain code-unit comparison
+ * (`<`), not localeCompare: ICU collation ignores control characters such as the \u001f
+ * separator in rowSortKey, so two different keys could compare as 0. Correctness of the
+ * verdict does not depend on this order (see matchRows).
+ */
+function sortForDisplay(rows: NormalizedCell[][], floatTolerance: number): NormalizedCell[][] {
+  const keyed = rows.map((row) => ({ row, key: rowSortKey(row, floatTolerance) }));
+  keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return keyed.map((k) => k.row);
+}
+
+export interface RowMatching {
+  /** [expectedIndex, actualIndex] pairs whose rows are equal under rowsEqual. */
+  pairs: Array<[number, number]>;
+  unmatchedExp: number[];
+  unmatchedAct: number[];
+}
+
+/**
+ * Pairs each expected row with a distinct, equal actual row, maximising the number of pairs.
+ * The tables are equal as multisets exactly when every row on both sides is paired.
+ *
+ * 1. Exact-key pass: rows with the same rowSortKey are tried first (O(n) for the usual case
+ *    where the answer is right). A key hit is only a candidate; rowsEqual still decides.
+ * 2. Scan pass: remaining expected rows try every free actual row.
+ * 3. Repair pass: with floatTolerance, "equal" is not transitive, so a greedy choice can take
+ *    a row another expected row needed. For any expected row still unpaired that IS equal to
+ *    some actual row, search for a chain of re-pairings that frees one (augmenting path).
+ *    Expected rows equal to no actual row at all skip this pass, so wrong answers stay cheap.
+ */
+export function matchRows(
+  exp: NormalizedCell[][],
+  act: NormalizedCell[][],
+  floatTolerance: number,
+  crossDialectBool: boolean
+): RowMatching {
+  const eq = (e: number, a: number) => rowsEqual(exp[e]!, act[a]!, floatTolerance, crossDialectBool);
+  const actOwner = new Array<number>(act.length).fill(-1); // actual index -> expected index
+  const expMatch = new Array<number>(exp.length).fill(-1); // expected index -> actual index
+
+  // 1. Exact-key pass
+  const buckets = new Map<string, number[]>();
+  act.forEach((row, a) => {
+    const key = rowSortKey(row, floatTolerance);
+    const list = buckets.get(key);
+    if (list) list.push(a);
+    else buckets.set(key, [a]);
+  });
+  exp.forEach((row, e) => {
+    const list = buckets.get(rowSortKey(row, floatTolerance));
+    if (!list) return;
+    const pos = list.findIndex((a) => actOwner[a] === -1 && eq(e, a));
+    if (pos === -1) return;
+    const a = list[pos]!;
+    // Remove in O(1): order inside a bucket does not matter.
+    list[pos] = list[list.length - 1]!;
+    list.pop();
+    actOwner[a] = e;
+    expMatch[e] = a;
+  });
+
+  // 2. Scan pass (also records which expected rows have any equal actual row at all)
+  const hasCandidate = new Array<boolean>(exp.length).fill(false);
+  for (let e = 0; e < exp.length; e++) {
+    if (expMatch[e] !== -1) continue;
+    for (let a = 0; a < act.length; a++) {
+      if (!eq(e, a)) continue;
+      hasCandidate[e] = true;
+      if (actOwner[a] === -1) {
+        actOwner[a] = e;
+        expMatch[e] = a;
+        break;
+      }
+    }
+  }
+
+  // 3. Repair pass (augmenting paths, Kuhn's algorithm). Neighbour lists are built lazily.
+  const neighbours = new Map<number, number[]>();
+  const neighboursOf = (e: number): number[] => {
+    let list = neighbours.get(e);
+    if (!list) {
+      list = [];
+      for (let a = 0; a < act.length; a++) if (eq(e, a)) list.push(a);
+      neighbours.set(e, list);
+    }
+    return list;
+  };
+  // Iterative depth-first search, not recursion: a chain of re-pairings can be as long as
+  // the result (MAX_RESULT_ROWS = 5000), and a recursive version overflowed the call stack
+  // just above that. pathExp[k] is the expected row at depth k; pathAct[k] is the actual
+  // row it would take, currently owned by pathExp[k + 1].
+  const tryAugment = (root: number): boolean => {
+    const visited = new Array<boolean>(act.length).fill(false);
+    const pathExp: number[] = [root];
+    const nextNeighbour: number[] = [0];
+    const pathAct: number[] = [];
+    while (pathExp.length > 0) {
+      const depth = pathExp.length - 1;
+      const e = pathExp[depth]!;
+      const list = neighboursOf(e);
+      const i = nextNeighbour[depth]!;
+      if (i >= list.length) {
+        // Dead end: back up one level.
+        pathExp.pop();
+        nextNeighbour.pop();
+        pathAct.pop();
+        continue;
+      }
+      nextNeighbour[depth] = i + 1;
+      const a = list[i]!;
+      if (visited[a]) continue;
+      visited[a] = true;
+      pathAct.push(a);
+      const owner = actOwner[a]!;
+      if (owner === -1) {
+        // Free row found: shift every row on the path to its new partner.
+        for (let k = 0; k < pathExp.length; k++) {
+          actOwner[pathAct[k]!] = pathExp[k]!;
+          expMatch[pathExp[k]!] = pathAct[k]!;
+        }
+        return true;
+      }
+      pathExp.push(owner);
+      nextNeighbour.push(0);
+    }
+    return false;
+  };
+  for (let e = 0; e < exp.length; e++) {
+    if (expMatch[e] === -1 && hasCandidate[e]) tryAugment(e);
+  }
+
+  const pairs: Array<[number, number]> = [];
+  const unmatchedExp: number[] = [];
+  expMatch.forEach((a, e) => (a === -1 ? unmatchedExp.push(e) : pairs.push([e, a])));
+  const unmatchedAct: number[] = [];
+  actOwner.forEach((e, a) => {
+    if (e === -1) unmatchedAct.push(a);
+  });
+  return { pairs, unmatchedExp, unmatchedAct };
+}
+
+function matchedRowDiff(
+  rowIndex: number,
+  columns: string[],
+  exp: NormalizedCell[],
+  act: NormalizedCell[]
+): RowDiff {
+  return {
+    rowIndex,
+    status: "matched",
+    cells: columns.map((col, cIdx) => ({
+      column: col,
+      expected: exp[cIdx]?.raw ?? null,
+      actual: act[cIdx]?.raw ?? null,
+      status: "match",
+    })),
+  };
+}
+
 function buildUnorderedDiffRows(
   columns: string[],
   sortedExp: NormalizedCell[][],
   sortedAct: NormalizedCell[][],
+  match: RowMatching,
   floatTolerance: number,
   crossDialectBool: boolean
 ): RowDiff[] {
-  const usedAct = new Array<boolean>(sortedAct.length).fill(false);
-  const matchedPairs: Array<{ exp: NormalizedCell[]; act: NormalizedCell[] }> = [];
-  const unmatchedExp: NormalizedCell[][] = [];
-
-  // Greedy exact match pass
-  for (const expRow of sortedExp) {
-    let foundIdx = -1;
-    for (let j = 0; j < sortedAct.length; j++) {
-      if (!usedAct[j] && rowsEqual(expRow, sortedAct[j]!, floatTolerance, crossDialectBool)) {
-        foundIdx = j;
-        break;
-      }
-    }
-    if (foundIdx !== -1) {
-      usedAct[foundIdx] = true;
-      matchedPairs.push({ exp: expRow, act: sortedAct[foundIdx]! });
-    } else {
-      unmatchedExp.push(expRow);
-    }
-  }
-
-  const unmatchedAct: NormalizedCell[][] = [];
-  for (let j = 0; j < sortedAct.length; j++) {
-    if (!usedAct[j]) unmatchedAct.push(sortedAct[j]!);
-  }
+  const unmatchedExp = match.unmatchedExp.map((e) => sortedExp[e]!);
+  const unmatchedAct = match.unmatchedAct.map((a) => sortedAct[a]!);
 
   const result: RowDiff[] = [];
   let rowIndex = 0;
 
-  // Show mismatched/missing/extra rows FIRST so users immediately see what broke
+  // Show mismatched/missing/extra rows FIRST so users immediately see what broke.
+  // Pairing leftovers side by side is a display hint only; the verdict is already decided.
   const pairCount = Math.min(unmatchedExp.length, unmatchedAct.length);
   for (let i = 0; i < pairCount; i++) {
     const expRow = unmatchedExp[i]!;
@@ -348,17 +470,8 @@ function buildUnorderedDiffRows(
     });
   }
 
-  for (const pair of matchedPairs) {
-    result.push({
-      rowIndex: rowIndex++,
-      status: "matched",
-      cells: columns.map((col, cIdx) => ({
-        column: col,
-        expected: pair.exp[cIdx]?.raw ?? null,
-        actual: pair.act[cIdx]?.raw ?? null,
-        status: "match",
-      })),
-    });
+  for (const [e, a] of match.pairs) {
+    result.push(matchedRowDiff(rowIndex++, columns, sortedExp[e]!, sortedAct[a]!));
   }
 
   return result;
