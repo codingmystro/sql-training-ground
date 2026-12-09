@@ -112,6 +112,10 @@
     "allowDml": false
   },
   "performance": {
+    "lesson": {
+      "order": 2,
+      "title": "Find what is missing in one pass"
+    },
     "description": "2,000 customers and 20,000 orders; about one order in ten is a guest checkout or not completed.",
     "datasetRows": 20000,
     "maxRowsReadRatio": 5,

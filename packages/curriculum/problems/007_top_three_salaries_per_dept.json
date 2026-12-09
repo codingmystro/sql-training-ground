@@ -98,6 +98,10 @@
     "allowDml": false
   },
   "performance": {
+    "lesson": {
+      "order": 4,
+      "title": "Top rows per group in one pass"
+    },
     "description": "25 departments and 5,000 employees, with repeated salaries inside each department.",
     "datasetRows": 5000,
     "maxRowsReadRatio": 5,

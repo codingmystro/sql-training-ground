@@ -74,9 +74,13 @@ export interface ProblemListItem {
   traps: TrapTag[];
   publicTestCount: number;
   hiddenTestCount: number;
+  hasSpeedCheck?: boolean;
+  speedLesson?: { order: number; title: string };
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;
+    mysqlFast?: boolean;
+    postgresFast?: boolean;
     attempts: number;
     lastAttemptAt?: string;
     viewedSolution?: boolean;

@@ -30,7 +30,7 @@ import type { DashboardResponse, Difficulty, ProblemListItem, SkillGroupId } fro
 import { DifficultyBadge, VerdictBadge } from "@/components/Badges";
 
 type DashboardMode = "courses" | "mock_test" | "topics";
-type CourseLevel = "easy" | "medium" | "hard";
+type CourseLevel = "easy" | "medium" | "hard" | "faster";
 
 const COURSE_META: Array<{
   level: CourseLevel;
@@ -64,7 +64,33 @@ const COURSE_META: Array<{
     accent: "border-rose-500/40 bg-rose-500/[0.06]",
     barColor: "bg-rose-500",
   },
+  {
+    level: "faster",
+    step: "Course 4",
+    name: "Faster & Cleaner",
+    tagline:
+      "Same answer, less work: index-friendly filters, one-pass joins and windows on big hidden data. A lesson counts only when your answer is also fast.",
+    accent: "border-sky-500/40 bg-sky-500/[0.06]",
+    barColor: "bg-sky-500",
+  },
 ];
+
+/** Lessons of a course, in teaching order. Course 4 is the problems that have a speed check. */
+function courseItems(problems: ProblemListItem[], level: CourseLevel): ProblemListItem[] {
+  if (level === "faster") {
+    return problems
+      .filter((p) => p.speedLesson)
+      .sort((a, b) => (a.speedLesson?.order ?? 0) - (b.speedLesson?.order ?? 0));
+  }
+  return problems.filter((p) => p.difficulty === level);
+}
+
+/** A lesson is done when solved without peeking; in Course 4 the answer must also be fast. */
+function lessonDone(p: ProblemListItem, level: CourseLevel): boolean {
+  if (p.status.needsIndependentRetry) return false;
+  if (level === "faster") return Boolean(p.status.mysqlFast || p.status.postgresFast);
+  return p.status.mysqlSolved || p.status.postgresSolved;
+}
 
 const TOPIC_BUCKETS: Array<{
   id: string;
@@ -277,14 +303,17 @@ export default function DashboardPage() {
       (!(p.status.mysqlSolved || p.status.postgresSolved) && p.status.attempts >= 2)
   );
 
-  const courseProblems = problems.filter((p) => p.difficulty === selectedCourse);
+  const courseProblems = courseItems(problems, selectedCourse);
 
   // Chapters = one per skill group, in the order the course first reaches it. Groups with a
   // single lesson are pooled into a final "More topics" chapter so the list stays short.
-  const isDone = (p: ProblemListItem) =>
-    (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry;
+  const isDone = (p: ProblemListItem) => lessonDone(p, selectedCourse);
   const byGroup = new Map<string, ProblemListItem[]>();
-  for (const p of courseProblems) {
+  if (selectedCourse === "faster") {
+    // One chapter, in lesson order (grouping by skill would scramble it).
+    byGroup.set("faster_speed", courseProblems);
+  }
+  for (const p of selectedCourse === "faster" ? [] : courseProblems) {
     const group = skillMetaById.get(p.primarySkill)?.group ?? "other";
     const list = byGroup.get(group) ?? [];
     list.push(p);
@@ -293,13 +322,16 @@ export default function DashboardPage() {
   const courseChapters: Array<{ key: string; title: string; problems: ProblemListItem[]; done: number }> = [];
   const leftovers: ProblemListItem[] = [];
   for (const [group, list] of byGroup) {
-    if (list.length < 2) {
+    if (list.length < 2 && group !== "faster_speed") {
       leftovers.push(...list);
       continue;
     }
     courseChapters.push({
       key: group,
-      title: (groupLabelById.get(group) ?? group).replace(/^[A-Z]\.\s*/, ""),
+      title:
+        group === "faster_speed"
+          ? "Speed: read less data"
+          : (groupLabelById.get(group) ?? group).replace(/^[A-Z]\.\s*/, ""),
       problems: list,
       done: 0,
     });
@@ -455,16 +487,12 @@ export default function DashboardPage() {
       {mode === "courses" && (
         <div className="space-y-6">
           {/* 3 Course Cards */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             {COURSE_META.map((c) => {
-              const items = problems.filter((p) => p.difficulty === c.level && p.source === "curated");
-              const done = items.filter(
-                (p) => (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry
-              ).length;
+              const items = courseItems(problems, c.level).filter((p) => p.source === "curated");
+              const done = items.filter((p) => lessonDone(p, c.level)).length;
               const pct = items.length > 0 ? Math.round((done / items.length) * 100) : 0;
-              const nextLesson =
-                items.find((p) => !(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry) ??
-                items[0];
+              const nextLesson = items.find((p) => !lessonDone(p, c.level)) ?? items[0];
               const isSelected = selectedCourse === c.level;
 
               return (
@@ -584,7 +612,12 @@ export default function DashboardPage() {
                             <ProblemRow
                               key={p.id}
                               problem={p}
-                              skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
+                              skillName={
+                                selectedCourse === "faster" && p.speedLesson
+                                  ? `Lesson ${p.speedLesson.order}: ${p.speedLesson.title}`
+                                  : (skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill)
+                              }
+                              speedCourse={selectedCourse === "faster"}
                             />
                           ))}
                         </div>
@@ -868,10 +901,20 @@ function ModeTab({
   );
 }
 
-function ProblemRow({ problem, skillName }: { problem: ProblemListItem; skillName: string }) {
+function ProblemRow({
+  problem,
+  skillName,
+  speedCourse = false,
+}: {
+  problem: ProblemListItem;
+  skillName: string;
+  speedCourse?: boolean;
+}) {
   const solvedAny = problem.status.mysqlSolved || problem.status.postgresSolved;
   const needsRetry = Boolean(problem.status.needsIndependentRetry);
-  const solvedCleanly = solvedAny && !needsRetry;
+  const fastAny = Boolean(problem.status.mysqlFast || problem.status.postgresFast);
+  const solvedCleanly = (speedCourse ? fastAny : solvedAny) && !needsRetry;
+  const solvedButSlow = speedCourse && solvedAny && !fastAny && !needsRetry;
 
   return (
     <Link
@@ -898,6 +941,11 @@ function ProblemRow({ problem, skillName }: { problem: ProblemListItem; skillNam
             {needsRetry && (
               <span className="shrink-0 rounded-full border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
                 Viewed Solution · Retry
+              </span>
+            )}
+            {solvedButSlow && (
+              <span className="shrink-0 rounded-full border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-sky-800 dark:text-sky-300">
+                Correct · make it faster
               </span>
             )}
           </div>

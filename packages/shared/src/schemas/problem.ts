@@ -61,6 +61,8 @@ export const SlowQuerySchema = z.object({
 export type SlowQuery = z.infer<typeof SlowQuerySchema>;
 
 export const PerformanceSpecSchema = z.object({
+  /** Place in the "Faster and Cleaner SQL" course (Course Path). */
+  lesson: z.object({ order: z.number().int().positive(), title: z.string().min(1) }).optional(),
   description: z.string().min(1),
   seedMysql: z.string().min(1),
   seedPostgres: z.string().min(1),
@@ -172,6 +174,7 @@ export interface PublicProblemDetail {
   hiddenTestCount: number;
   /** True when submits also run the big-data speed check. */
   hasSpeedCheck?: boolean;
+  speedLesson?: { order: number; title: string };
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;
@@ -179,5 +182,7 @@ export interface PublicProblemDetail {
     lastAttemptAt?: string;
     viewedSolution?: boolean;
     needsIndependentRetry?: boolean;
+    mysqlFast?: boolean;
+    postgresFast?: boolean;
   };
 }

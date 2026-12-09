@@ -163,3 +163,38 @@ describe("recomputeUserState", () => {
     expect(masteredState.problemProgress["cur_001"]?.needsIndependentRetry).toBe(false);
   });
 });
+
+describe("speed check progress", () => {
+  const base = {
+    type: "submission_evaluated" as const,
+    machineId: "mac",
+    problemId: "cur_001",
+    sql: "SELECT 1",
+    passedTests: 2,
+    totalTests: 2,
+    failedTestIds: [],
+    triggeredTraps: [],
+    execTimeMs: 1,
+    hintsUsedMaxTier: 0 as const,
+    durationSec: 0,
+  };
+  it("counts a slow AC as solved but not fast; only a fast AC sets the fast flag for that dialect", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "a", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC", performanceStatus: "slow" },
+      { ...base, eventId: "b", ts: "2026-12-09T10:01:00.000Z", dialect: "postgres", verdict: "AC", performanceStatus: "fast" },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlSolved).toBe(true);
+    expect(prog.mysqlFast).toBe(false);
+    expect(prog.postgresSolved).toBe(true);
+    expect(prog.postgresFast).toBe(true);
+  });
+  it("old events without a speed result never count as fast", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "c", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC" },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlSolved).toBe(true);
+    expect(prog.mysqlFast).toBe(false);
+  });
+});

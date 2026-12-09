@@ -48,6 +48,7 @@ import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
+import { QualityFeedback } from "./QualityFeedback";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
@@ -1084,6 +1085,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-muted)]">
                       <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
                       Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox...
+                      {gradingMode === "submit" && problem.hasSpeedCheck && " Then the speed check on big data (a few seconds)."}
                     </div>
                   ) : gradeError ? (
                     <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
@@ -1127,6 +1129,10 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             )}
                           </div>
                         </div>
+                      )}
+
+                      {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
+                        <QualityFeedback result={gradeResult} />
                       )}
 
                       {/* Test Case Pills */}

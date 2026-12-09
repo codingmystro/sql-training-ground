@@ -79,6 +79,10 @@
   ],
   "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
   "performance": {
+    "lesson": {
+      "order": 1,
+      "title": "Keep the column bare"
+    },
     "description": "100,000 ledger orders from 2023 to mid-2025, a quarter of them paid in any month.",
     "datasetRows": 100000,
     "maxRowsReadRatio": 5,

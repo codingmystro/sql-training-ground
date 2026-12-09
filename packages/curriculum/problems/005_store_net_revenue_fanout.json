@@ -105,6 +105,10 @@
     "allowDml": false
   },
   "performance": {
+    "lesson": {
+      "order": 3,
+      "title": "Total each table before you join"
+    },
     "description": "200 stores with 60,000 sales and 20,000 refunds; a few stores have no sales or no refunds.",
     "datasetRows": 60000,
     "maxRowsReadRatio": 5,

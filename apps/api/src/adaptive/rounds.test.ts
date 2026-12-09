@@ -46,7 +46,7 @@ function sub(
   problemId: string,
   ts: string,
   verdict: "AC" | "WA",
-  opts: { hint?: 0 | 1 | 2 | 3; traps?: TrapTag[] } = {}
+  opts: { hint?: 0 | 1 | 2 | 3; traps?: TrapTag[]; perf?: "fast" | "slow" | "not_measured" } = {}
 ): SubmissionEvaluatedEvent {
   seq++;
   return {
@@ -65,6 +65,7 @@ function sub(
     execTimeMs: 1,
     hintsUsedMaxTier: opts.hint ?? 0,
     durationSec: 0,
+    ...(opts.perf ? { performanceStatus: opts.perf } : {}),
   };
 }
 
@@ -149,6 +150,16 @@ describe("evaluateRound", () => {
     const r = evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC")]);
     expect(r?.status).toBe("clean");
     expect(r?.wrongBeforeAc).toBe(0);
+  });
+
+  it("a correct but slow first submit is solved, not clean; fast or unmeasured stays clean", () => {
+    const slow = evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "slow" })]);
+    expect(slow?.status).toBe("solved");
+    expect(slow?.wrongBeforeAc).toBe(0);
+    expect(evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "fast" })])?.status).toBe("clean");
+    expect(evaluateRound(2, [sub("p", "2026-12-10T08:00:00.000Z", "AC", { perf: "not_measured" })])?.status).toBe(
+      "clean"
+    );
   });
 
   it("a wrong first submit is solved, not clean, and counts wrong tries", () => {

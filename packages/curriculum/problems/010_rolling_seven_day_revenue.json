@@ -90,6 +90,10 @@
     "allowDml": false
   },
   "performance": {
+    "lesson": {
+      "order": 5,
+      "title": "Rolling totals without re-reading the table"
+    },
     "description": "50,000 orders over three years, with several orders per day and regular days without orders.",
     "datasetRows": 50000,
     "maxRowsReadRatio": 5,
