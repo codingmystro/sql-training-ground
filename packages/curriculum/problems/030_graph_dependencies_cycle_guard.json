@@ -52,7 +52,7 @@
       "id": "tc_public_shortcut",
       "name": "Multiple Paths With Different Hop Counts",
       "visibility": "public",
-      "trapsTested": [],
+      "trapsTested": ["duplicate_rows"],
       "seedMysql": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');",
       "seedPostgres": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');"
     },

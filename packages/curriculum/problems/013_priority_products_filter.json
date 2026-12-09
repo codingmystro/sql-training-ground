@@ -8,7 +8,7 @@
   "estimatedMinutes": 8,
   "primarySkill": "select_filter_basics",
   "secondarySkills": [],
-  "traps": ["empty_table", "single_row_or_all_same"],
+  "traps": ["empty_table"],
   "track": "sql50_core",
   "statementMd": "Return `product_id` and `sku` for products that are **in stock** (`stock_qty > 0`) AND satisfy **at least one** of the following:\n- `is_recyclable = 'Y'` AND `is_low_fat = 'Y'`, OR\n- `priority_tier = 1`.\n\nOrder the result by `product_id ASC`.",
   "constraintsMd": "- An out-of-stock product (`stock_qty = 0`) is never returned, even when `priority_tier = 1`.",
@@ -62,7 +62,7 @@
       "id": "tc_hidden_precedence_trap",
       "name": "Hidden: Out-of-Stock Priority Tier 1 (Precedence Trap)",
       "visibility": "hidden",
-      "trapsTested": ["single_row_or_all_same"],
+      "trapsTested": [],
       "description": "Missing parentheses around OR leaks priority_tier = 1 items with stock_qty = 0.",
       "seedMysql": "INSERT INTO products VALUES (10, 'OOS-P1', 'N', 'N', 1, 0), (11, 'IN-P1', 'N', 'N', 1, 3), (12, 'OOS-ECO', 'Y', 'Y', 3, 0);",
       "seedPostgres": "INSERT INTO products VALUES (10, 'OOS-P1', 'N', 'N', 1, 0), (11, 'IN-P1', 'N', 'N', 1, 3), (12, 'OOS-ECO', 'Y', 'Y', 3, 0);"
