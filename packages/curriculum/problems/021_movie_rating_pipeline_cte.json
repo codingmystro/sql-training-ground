@@ -102,6 +102,13 @@
         "sql": "WITH top_user AS (SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1), top_movie AS (SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01' GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1) SELECT results FROM top_user UNION SELECT results FROM top_movie",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_same_name_union_trap"]
+      },
+      {
+        "label": "Breaks the reviewer tie by user_id instead of user_name",
+        "dialect": "both",
+        "sql": "WITH top_user AS (SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_id ASC LIMIT 1), top_movie AS (SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01' GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1) SELECT results FROM top_user UNION ALL SELECT results FROM top_movie",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_lex_tie"]
       }
     ]
   }

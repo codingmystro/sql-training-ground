@@ -88,6 +88,13 @@
         "sql": "SELECT product_id, sku FROM products WHERE stock_qty > 0 AND is_recyclable = 'Y' AND is_low_fat = 'Y' OR priority_tier = 1 ORDER BY product_id",
         "trapTag": "single_row_or_all_same",
         "mustFailTestIds": ["tc_hidden_precedence_trap"]
+      },
+      {
+        "label": "Reads 'both flags' as 'either flag' (OR instead of AND between the two Y flags)",
+        "dialect": "both",
+        "sql": "SELECT product_id, sku FROM products WHERE stock_qty > 0 AND ((is_recyclable = 'Y' OR is_low_fat = 'Y') OR priority_tier = 1) ORDER BY product_id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

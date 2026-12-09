@@ -93,6 +93,13 @@
         "sql": "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct FROM catalog_products c LEFT JOIN promos p ON p.product_id = c.product_id WHERE (p.promo_year = 2025 AND p.is_active = 1) OR p.promo_id IS NULL ORDER BY c.product_id",
         "trapTag": "left_join_where_trap",
         "mustFailTestIds": ["tc_hidden_inactive_and_prior"]
+      },
+      {
+        "label": "Moves promo_year into ON but forgets is_active = 1 (inactive 2025 promo leaks in)",
+        "dialect": "both",
+        "sql": "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct FROM catalog_products c LEFT JOIN promos p ON p.product_id = c.product_id AND p.promo_year = 2025 ORDER BY c.product_id ASC",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_hidden_inactive_and_prior"]
       }
     ]
   }

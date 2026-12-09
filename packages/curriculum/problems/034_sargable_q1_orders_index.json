@@ -89,6 +89,13 @@
         "sql": "SELECT order_id, customer_id, amount FROM ledger_orders WHERE status = 'paid' AND created_at BETWEEN '2025-01-01' AND '2025-03-31' AND amount >= 500.00 ORDER BY created_at ASC, order_id ASC",
         "trapTag": "date_boundary",
         "mustFailTestIds": ["tc_hidden_mar31_end_of_day"]
+      },
+      {
+        "label": "Uses amount > 500.00 (drops an order of exactly 500.00)",
+        "dialect": "both",
+        "sql": "SELECT order_id, customer_id, amount FROM ledger_orders WHERE status = 'paid' AND created_at >= '2025-01-01 00:00:00' AND created_at < '2025-04-01 00:00:00' AND amount > 500.00 ORDER BY created_at ASC, order_id ASC",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic", "tc_hidden_mar31_end_of_day"]
       }
     ]
   }

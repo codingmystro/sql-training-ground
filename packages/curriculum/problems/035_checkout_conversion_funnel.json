@@ -86,6 +86,13 @@
         "sql": "SELECT COUNT(DISTINCT CASE WHEN step_name='view' THEN user_id END) AS viewed_users, COUNT(DISTINCT CASE WHEN step_name='cart' THEN user_id END) AS carted_users, COUNT(DISTINCT CASE WHEN step_name='purchase' THEN user_id END) AS purchased_users, ROUND(COALESCE(1.0 * COUNT(DISTINCT CASE WHEN step_name='purchase' THEN user_id END) / NULLIF(COUNT(DISTINCT CASE WHEN step_name='view' THEN user_id END), 0), 0), 2) AS overall_conv_rate FROM funnel_events",
         "trapTag": "date_boundary",
         "mustFailTestIds": ["tc_public_out_of_order", "tc_hidden_early_cart_then_valid_cart"]
+      },
+      {
+        "label": "Integer division: COUNT / COUNT without a cast truncates the rate to 0",
+        "dialect": "postgres",
+        "sql": "WITH v AS (SELECT user_id, MIN(event_ts) AS v_ts FROM funnel_events WHERE step_name = 'view' GROUP BY user_id), c AS (SELECT f.user_id, MIN(f.event_ts) AS c_ts FROM funnel_events f JOIN v ON v.user_id = f.user_id WHERE f.step_name = 'cart' AND f.event_ts >= v.v_ts GROUP BY f.user_id), p AS (SELECT f.user_id, MIN(f.event_ts) AS p_ts FROM funnel_events f JOIN c ON c.user_id = f.user_id WHERE f.step_name = 'purchase' AND f.event_ts >= c.c_ts GROUP BY f.user_id) SELECT COUNT(v.user_id) AS viewed_users, COUNT(c.user_id) AS carted_users, COUNT(p.user_id) AS purchased_users, ROUND(COALESCE(COUNT(p.user_id) / NULLIF(COUNT(v.user_id), 0), 0), 2) AS overall_conv_rate FROM v LEFT JOIN c ON c.user_id = v.user_id LEFT JOIN p ON p.user_id = c.user_id",
+        "trapTag": "integer_division",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

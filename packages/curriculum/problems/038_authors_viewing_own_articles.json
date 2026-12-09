@@ -90,6 +90,13 @@
         "sql": "SELECT author_id AS id FROM article_views WHERE author_id = viewer_id ORDER BY id ASC",
         "trapTag": "single_row_or_all_same",
         "mustFailTestIds": ["tc_hidden_many_dups"]
+      },
+      {
+        "label": "Self-join: returns authors who viewed any article, not necessarily their own",
+        "dialect": "both",
+        "sql": "SELECT DISTINCT a.author_id AS id FROM article_views a JOIN article_views v ON v.viewer_id = a.author_id ORDER BY id ASC",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_hidden_no_self_views"]
       }
     ]
   }

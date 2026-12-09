@@ -73,6 +73,15 @@
       "trapsTested": ["single_row_or_all_same", "empty_table"],
       "seedMysql": "INSERT INTO weather VALUES (1, '2025-05-01', 20);",
       "seedPostgres": "INSERT INTO weather VALUES (1, '2025-05-01', 20);"
+    },
+    {
+      "id": "tc_hidden_ids_not_date_order",
+      "name": "Hidden: IDs Not in Date Order",
+      "visibility": "hidden",
+      "trapsTested": ["date_boundary"],
+      "description": "weather_id order differs from record_date order, so comparing to id - 1 picks the wrong previous day.",
+      "seedMysql": "INSERT INTO weather VALUES (1, '2025-03-03', 15), (2, '2025-03-01', 20), (3, '2025-03-02', 10), (4, '2025-03-04', 25);",
+      "seedPostgres": "INSERT INTO weather VALUES (1, '2025-03-03', 15), (2, '2025-03-01', 20), (3, '2025-03-02', 10), (4, '2025-03-04', 25);"
     }
   ],
   "gradingRules": { "orderSensitive": true, "columnNameSensitive": true, "floatTolerance": 1e-5, "allowDml": false },
@@ -87,6 +96,13 @@
         "sql": "WITH t AS (SELECT weather_id, temperature, LAG(temperature) OVER (ORDER BY record_date) AS prev_t FROM weather) SELECT weather_id FROM t WHERE temperature > prev_t ORDER BY weather_id",
         "trapTag": "date_boundary",
         "mustFailTestIds": ["tc_hidden_calendar_gap"]
+      },
+      {
+        "label": "Joins on weather_id + 1 instead of the previous calendar day",
+        "dialect": "both",
+        "sql": "SELECT cur.weather_id FROM weather cur JOIN weather prev ON cur.weather_id = prev.weather_id + 1 WHERE cur.temperature > prev.temperature ORDER BY cur.weather_id ASC",
+        "trapTag": "date_boundary",
+        "mustFailTestIds": ["tc_hidden_ids_not_date_order"]
       }
     ]
   }

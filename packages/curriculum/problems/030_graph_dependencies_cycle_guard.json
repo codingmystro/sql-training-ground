@@ -86,6 +86,13 @@
         "sql": "WITH RECURSIVE reach AS (SELECT dst_service AS svc, 1 AS hops FROM service_edges WHERE src_service = 'gateway' UNION ALL SELECT e.dst_service, r.hops + 1 FROM reach r JOIN service_edges e ON e.src_service = r.svc) SELECT svc AS service_name, MIN(hops) AS min_hops FROM reach WHERE svc <> 'gateway' GROUP BY svc ORDER BY min_hops, service_name",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_cycle_back_to_gateway"]
+      },
+      {
+        "label": "Cycle guard present but returns DISTINCT (service, hops) instead of MIN(hops) per service",
+        "dialect": "postgres",
+        "sql": "WITH RECURSIVE reach AS (SELECT dst_service AS svc, 1 AS hops, ARRAY[src_service::text, dst_service::text] AS path FROM service_edges WHERE src_service = 'gateway' UNION ALL SELECT e.dst_service, r.hops + 1, r.path || e.dst_service::text FROM reach r JOIN service_edges e ON e.src_service = r.svc WHERE NOT (e.dst_service::text = ANY(r.path))) SELECT DISTINCT svc AS service_name, hops AS min_hops FROM reach WHERE svc <> 'gateway' ORDER BY min_hops ASC, service_name ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_shortcut"]
       }
     ]
   }

@@ -85,6 +85,13 @@
         "sql": "WITH e AS (SELECT customer_id, FIRST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS first_order_amount, LAST_VALUE(amount) OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS latest_order_amount, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date, order_id) AS rn FROM customer_orders) SELECT customer_id, first_order_amount, latest_order_amount, latest_order_amount - first_order_amount AS amount_delta FROM e WHERE rn = 1 ORDER BY customer_id",
         "trapTag": "window_frame_default",
         "mustFailTestIds": ["tc_public_basic", "tc_hidden_same_day_tie"]
+      },
+      {
+        "label": "Uses MIN/MAX(amount) as first/latest amount instead of the amount at the earliest/latest order",
+        "dialect": "both",
+        "sql": "SELECT customer_id, MIN(amount) AS first_order_amount, MAX(amount) AS latest_order_amount, MAX(amount) - MIN(amount) AS amount_delta FROM customer_orders GROUP BY customer_id ORDER BY customer_id ASC",
+        "trapTag": "window_frame_default",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

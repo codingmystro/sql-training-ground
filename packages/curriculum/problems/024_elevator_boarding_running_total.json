@@ -86,6 +86,13 @@
         "sql": "WITH boarded AS (SELECT person_id, person_name, turn_order, SUM(weight) OVER (ORDER BY turn_order) AS cum_weight FROM boarding_queue) SELECT person_name FROM boarded WHERE cum_weight <= 1000 ORDER BY turn_order DESC, person_id DESC LIMIT 1",
         "trapTag": "window_frame_default",
         "mustFailTestIds": ["tc_hidden_tied_turn_range_trap"]
+      },
+      {
+        "label": "Uses cum_weight < 1000 (drops the person who brings the total to exactly 1000)",
+        "dialect": "both",
+        "sql": "WITH boarded AS (SELECT person_id, person_name, turn_order, SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_weight FROM boarding_queue) SELECT person_name FROM boarded WHERE cum_weight < 1000 ORDER BY turn_order DESC, person_id DESC LIMIT 1",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

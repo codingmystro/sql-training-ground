@@ -85,6 +85,13 @@
         "sql": "SELECT dept_id, SUM(CASE WHEN quarter = 'Q1' THEN revenue END) AS q1_rev, SUM(CASE WHEN quarter = 'Q2' THEN revenue END) AS q2_rev, SUM(CASE WHEN quarter = 'Q3' THEN revenue END) AS q3_rev, SUM(CASE WHEN quarter = 'Q4' THEN revenue END) AS q4_rev, SUM(revenue) AS annual_total FROM quarterly_sales GROUP BY dept_id ORDER BY dept_id",
         "trapTag": "zero_count_missing",
         "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_quarter"]
+      },
+      {
+        "label": "MAX(CASE ...) instead of SUM keeps only one entry per quarter",
+        "dialect": "both",
+        "sql": "SELECT dept_id, MAX(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev, MAX(CASE WHEN quarter = 'Q2' THEN revenue ELSE 0 END) AS q2_rev, MAX(CASE WHEN quarter = 'Q3' THEN revenue ELSE 0 END) AS q3_rev, MAX(CASE WHEN quarter = 'Q4' THEN revenue ELSE 0 END) AS q4_rev, SUM(revenue) AS annual_total FROM quarterly_sales GROUP BY dept_id ORDER BY dept_id ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_multi_entries"]
       }
     ]
   }

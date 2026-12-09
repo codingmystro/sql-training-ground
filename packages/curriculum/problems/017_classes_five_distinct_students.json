@@ -86,6 +86,13 @@
         "sql": "SELECT class_name, COUNT(*) AS active_student_count FROM enrollments WHERE status = 'active' GROUP BY class_name HAVING COUNT(*) >= 5 ORDER BY active_student_count DESC, class_name ASC",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_duplicates"]
+      },
+      {
+        "label": "Uses > 5 instead of >= 5 (drops a class with exactly 5 active students)",
+        "dialect": "both",
+        "sql": "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count FROM enrollments WHERE status = 'active' GROUP BY class_name HAVING COUNT(DISTINCT student_id) > 5 ORDER BY active_student_count DESC, class_name ASC",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

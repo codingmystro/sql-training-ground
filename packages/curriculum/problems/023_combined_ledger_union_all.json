@@ -93,6 +93,13 @@
         "sql": "WITH ledger AS (SELECT account_id, amount AS delta FROM inflows UNION SELECT account_id, -amount AS delta FROM outflows) SELECT account_id, SUM(delta) AS net_balance FROM ledger GROUP BY account_id ORDER BY account_id",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_identical_amounts"]
+      },
+      {
+        "label": "Joins inflows to outflows on account_id before summing (fan-out)",
+        "dialect": "both",
+        "sql": "SELECT i.account_id, SUM(i.amount) - SUM(o.amount) AS net_balance FROM inflows i JOIN outflows o ON o.account_id = i.account_id GROUP BY i.account_id ORDER BY i.account_id ASC",
+        "trapTag": "join_fanout",
+        "mustFailTestIds": ["tc_hidden_identical_amounts"]
       }
     ]
   }
