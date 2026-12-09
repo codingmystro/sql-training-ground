@@ -18,8 +18,8 @@
     "keyDifferences": ["MySQL `LENGTH()` returns byte length while PostgreSQL `LENGTH()` returns character length; `CHAR_LENGTH()` counts characters identically on both engines."]
   },
   "hints": [
-    "Why might a 24-character Vietnamese review exceed 30 in MySQL if you use `LENGTH()`? Check whether your string-length function counts characters or UTF-8 bytes.",
-    "Use `CHAR_LENGTH(content)` (not MySQL's byte-counting `LENGTH()`) with strict `> 30` so exact 30-character strings and short multibyte strings are excluded.",
+    "Does your length check count characters or bytes for a review full of accented letters?",
+    "MySQL's `LENGTH()` counts UTF-8 bytes, not characters. Use `CHAR_LENGTH(content)` (not MySQL's byte-counting `LENGTH()`) with strict `> 30` so exact 30-character strings and short multibyte strings are excluded.",
     "SELECT review_id\nFROM reviews\nWHERE CHAR_LENGTH(content) > 30;"
   ],
   "schemaMetadata": {

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import type { Dialect, ProblemExamplePreview, PublicProblemDetail } from "@/lib/types";
-import { DifficultyBadge } from "../Badges";
+import { AiUnreviewedBadge, DifficultyBadge } from "../Badges";
 import { MarkdownView } from "../MarkdownView";
 
 interface LeetCodeProblemDescriptionProps {
@@ -83,6 +83,7 @@ export function LeetCodeProblemDescription({
             {problem.title}
           </h1>
           {!blindMode && <DifficultyBadge difficulty={problem.difficulty} />}
+          {problem.source === "ai_generated" && <AiUnreviewedBadge />}
           {!blindMode && problem.status.needsIndependentRetry && (
             <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
               Viewed Solution · Needs Retry

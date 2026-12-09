@@ -18,8 +18,8 @@
     "keyDifferences": ["In PostgreSQL, `SUM(INT * INT) / SUM(INT)` performs **integer division** unless cast to `numeric` or multiplied by `1.0`, whereas MySQL performs decimal division."]
   },
   "hints": [
-    "Think about three pitfalls: an `INNER JOIN` drops unsold products, `purchase_date < end_date` misses last-day sales, and dividing by zero/NULL without `COALESCE` fails or returns `NULL`.",
-    "Use `price_periods p LEFT JOIN unit_sales u ON u.product_id = p.product_id AND u.purchase_date BETWEEN p.start_date AND p.end_date`, wrap the ratio with `COALESCE(... * 1.0 / NULLIF(SUM(u.units), 0), 0)`, and round to 2 decimals.",
+    "Should a product with no sales still appear, and should a sale on a price window's last day count?",
+    "An `INNER JOIN` drops unsold products, `purchase_date < end_date` misses last-day sales, and dividing by a zero or `NULL` total needs a guard. Use `price_periods p LEFT JOIN unit_sales u ON u.product_id = p.product_id AND u.purchase_date BETWEEN p.start_date AND p.end_date`, wrap the ratio with `COALESCE(... * 1.0 / NULLIF(SUM(u.units), 0), 0)`, and round to 2 decimals.",
     "SELECT p.product_id,\n       ROUND(COALESCE(SUM(u.units * p.price) * 1.0 / NULLIF(SUM(u.units), 0), 0), 2) AS average_price\nFROM price_periods p\nLEFT JOIN unit_sales u\n  ON u.product_id = p.product_id\n AND u.purchase_date BETWEEN p.start_date AND p.end_date\nGROUP BY p.product_id;"
   ],
   "schemaMetadata": {

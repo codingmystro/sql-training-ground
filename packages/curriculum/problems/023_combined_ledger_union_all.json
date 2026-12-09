@@ -10,7 +10,7 @@
   "secondarySkills": ["group_by_having"],
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
-  "statementMd": "Combine incoming payments (`inflows`, positive `amount`) and outgoing payouts (`outflows`, recorded as positive `amount` in the table, so negate them as `-amount` in the net cashflow) to compute the **total net cashflow per `account_id`**.\n\n**Trap:** Two separate inflows (or an inflow and another transaction) may have the **exact same `(account_id, amount)`**! Using `UNION` instead of `UNION ALL` silently deletes identical amounts and corrupts the sum.\n\nReturn `account_id` and `net_balance`, ordered by `account_id ASC`.",
+  "statementMd": "Combine incoming payments (`inflows`, positive `amount`) and outgoing payouts (`outflows`, recorded as positive `amount` in the table, so negate them as `-amount` in the net cashflow) to compute the **total net cashflow per `account_id`**.\n\nTwo separate transactions can have the **exact same `(account_id, amount)`**; each one still counts.\n\nReturn `account_id` and `net_balance`, ordered by `account_id ASC`.",
   "constraintsMd": "- Include every `account_id` appearing in either `inflows` or `outflows`.\n- Either table may be empty.",
   "dialectNotes": {
     "mysql": "`UNION ALL` preserves duplicate `(account_id, delta)` rows before aggregating with `SUM(delta)`.",
@@ -18,8 +18,8 @@
     "keyDifferences": ["Identical in MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "If Account 1 receives two separate `$100` inflows, what does `(SELECT account_id, amount FROM inflows) UNION (SELECT account_id, -amount FROM outflows)` do to the second `$100`?",
-    "Stack both tables in a CTE using `UNION ALL` (with `-amount` for outflows), then `GROUP BY account_id`.",
+    "If account 1 receives two separate payments of 100, does your total include both of them?",
+    "`UNION` removes identical `(account_id, amount)` rows, and joining inflows to outflows multiplies rows. Stack both tables in a CTE using `UNION ALL` (with `-amount` for outflows), then `GROUP BY account_id`.",
     "WITH ledger AS (\n  SELECT account_id, amount AS delta FROM inflows\n  UNION ALL\n  SELECT account_id, -amount AS delta FROM outflows\n)\nSELECT account_id, SUM(delta) AS net_balance\nFROM ledger\nGROUP BY account_id\nORDER BY account_id;"
   ],
   "schemaMetadata": {
@@ -92,6 +92,13 @@
         "dialect": "both",
         "sql": "WITH ledger AS (SELECT account_id, amount AS delta FROM inflows UNION SELECT account_id, -amount AS delta FROM outflows) SELECT account_id, SUM(delta) AS net_balance FROM ledger GROUP BY account_id ORDER BY account_id",
         "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_identical_amounts"]
+      },
+      {
+        "label": "Joins inflows to outflows on account_id before summing (fan-out)",
+        "dialect": "both",
+        "sql": "SELECT i.account_id, SUM(i.amount) - SUM(o.amount) AS net_balance FROM inflows i JOIN outflows o ON o.account_id = i.account_id GROUP BY i.account_id ORDER BY i.account_id ASC",
+        "trapTag": "join_fanout",
         "mustFailTestIds": ["tc_hidden_identical_amounts"]
       }
     ]

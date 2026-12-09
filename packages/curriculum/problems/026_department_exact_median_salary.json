@@ -11,7 +11,7 @@
   "traps": ["single_row_or_all_same", "integer_division", "empty_table"],
   "track": "advanced",
   "statementMd": "Compute the **exact median salary** for every `dept_name` in `dept_salaries`, rounded to **2 decimal places**.\n\n- If a department has an **odd** number of employees ($N$), the median is the middle sorted salary.\n- If a department has an **even** number of employees ($N$), the median is the **average of the two middle sorted salaries** (e.g., for `[10, 20, 30, 40]`, median = `25.00`; for `[10, 11]`, median = `10.50`!).\n\nReturn `dept_name` and `median_salary`, ordered by `dept_name ASC`.",
-  "constraintsMd": "- **MySQL 8 does NOT have `PERCENTILE_CONT(0.5)`** (whereas PostgreSQL 16 does!). You can write a portable window solution using `ROW_NUMBER()` + `COUNT(*) OVER()` that works identically on BOTH engines!",
+  "constraintsMd": "- Every department in `dept_salaries` has at least one employee.\n- Your query must return the same medians on MySQL 8 and PostgreSQL 16.",
   "dialectNotes": {
     "mysql": "MySQL 8 lacks `PERCENTILE_CONT`. Use `ROW_NUMBER() OVER (PARTITION BY dept_name ORDER BY salary, emp_id) AS rn` and `COUNT(*) OVER (PARTITION BY dept_name) AS cnt`, then `AVG(salary)` where `rn IN (FLOOR((cnt + 1) / 2), CEIL((cnt + 1) / 2))` (or `2 * rn BETWEEN cnt AND cnt + 2`)!",
     "postgres": "PostgreSQL 16 natively supports `ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary)::numeric, 2)`, OR the exact same portable `ROW_NUMBER()` + `COUNT(*)` window trick!",
@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "For $N = 3$, the middle position is `2`. For $N = 4$, the two middle positions are `2` and `3`. Notice that in BOTH cases, `rn` satisfies `rn BETWEEN cnt / 2.0 AND cnt / 2.0 + 1` (or `2 * rn BETWEEN cnt AND cnt + 2`)!",
-    "Rank each employee per department with `ROW_NUMBER()` and total count `COUNT(*) OVER (PARTITION BY dept_name)`, filter to the 1 or 2 middle rows, and take `ROUND(AVG(salary), 2)`.",
+    "For 4 employees, which sorted positions make up the median, and which position is it for 3 employees?",
+    "MySQL 8 has no `PERCENTILE_CONT`, so use a portable window approach. For any count `cnt`, the middle row numbers satisfy `2 * rn BETWEEN cnt AND cnt + 2`. Rank each employee per department with `ROW_NUMBER()` and total count `COUNT(*) OVER (PARTITION BY dept_name)`, filter to the 1 or 2 middle rows, and take `ROUND(AVG(salary), 2)`.",
     "WITH ranked AS (\n  SELECT dept_name, salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_name ORDER BY salary ASC, emp_id ASC) AS rn,\n    COUNT(*) OVER (PARTITION BY dept_name) AS cnt\n  FROM dept_salaries\n)\nSELECT dept_name, ROUND(AVG(salary), 2) AS median_salary\nFROM ranked\nWHERE 2 * rn BETWEEN cnt AND cnt + 2\nGROUP BY dept_name\nORDER BY dept_name;"
   ],
   "schemaMetadata": {

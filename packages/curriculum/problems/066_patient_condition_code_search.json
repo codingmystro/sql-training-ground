@@ -18,7 +18,7 @@
     "keyDifferences": ["MySQL uses `REGEXP` while PostgreSQL uses `~`, whereas combining `LIKE 'DIAB1%' OR LIKE '% DIAB1%'` is 100% portable ANSI SQL."]
   },
   "hints": [
-    "Why is a patient with `'XDIAB100'` different from a patient whose `conditions` starts with `'DIAB100'` or contains `'HTN DIAB100'`?",
+    "Why is a patient with code XDIAB100 different from one whose conditions start with DIAB100 or contain HTN DIAB100?",
     "A single `LIKE '%DIAB1%'` falsely matches substrings inside other codes, while `LIKE '% DIAB1%'` alone misses codes at the start of the string. Check both patterns: `conditions LIKE 'DIAB1%' OR conditions LIKE '% DIAB1%'`.",
     "SELECT patient_id, name, conditions\nFROM patients\nWHERE conditions LIKE 'DIAB1%'\n   OR conditions LIKE '% DIAB1%';"
   ],

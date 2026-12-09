@@ -11,7 +11,7 @@
   "traps": ["date_boundary", "duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Compute the number of **distinct active users** per calendar date during **January 2025** (from `2025-01-01 00:00:00` through `2025-01-31 23:59:59`, inclusive).\n\nOnly include days that had at least 1 event.\n\nReturn `activity_date` (as `YYYY-MM-DD`) and `active_users`, ordered by `activity_date ASC`.",
-  "constraintsMd": "- `event_time` is a full timestamp (`DATETIME` in MySQL / `TIMESTAMP` in PostgreSQL).\n- A user can emit multiple events on the same day — count each user only **once per day**.\n- Watch out for `BETWEEN '2025-01-01' AND '2025-01-31'` — `'2025-01-31'` is coerced to `'2025-01-31 00:00:00'`, silently dropping almost all events on Jan 31!",
+  "constraintsMd": "- `event_time` is a full timestamp (`DATETIME` in MySQL / `TIMESTAMP` in PostgreSQL).\n- A user can emit multiple events on the same day — count each user only **once per day**.\n- Events at **any time** on `2025-01-31` (up to `23:59:59`) count; events on `2025-02-01` do not.",
   "dialectNotes": {
     "mysql": "Use `DATE(event_time)` to extract the date and `event_time >= '2025-01-01' AND event_time < '2025-02-01'` (sargable and immune to timestamp truncation).",
     "postgres": "Use `CAST(event_time AS DATE)` (or `event_time::date`) with `event_time >= TIMESTAMP '2025-01-01 00:00:00' AND event_time < TIMESTAMP '2025-02-01 00:00:00'`.",
@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "Why does `WHERE event_time BETWEEN '2025-01-01' AND '2025-01-31'` drop an event at `'2025-01-31 14:22:00'`?",
-    "Use a half-open range: `event_time >= '2025-01-01' AND event_time < '2025-02-01'`, group by `CAST(event_time AS DATE)`, and use `COUNT(DISTINCT user_id)`.",
+    "Does an event at 14:22 on January 31 make it into your result?",
+    "`BETWEEN '2025-01-01' AND '2025-01-31'` treats the end as `2025-01-31 00:00:00`, so it drops almost every event on Jan 31. Use a half-open range: `event_time >= '2025-01-01' AND event_time < '2025-02-01'`, group by `CAST(event_time AS DATE)`, and use `COUNT(DISTINCT user_id)`.",
     "SELECT CAST(event_time AS DATE) AS activity_date, COUNT(DISTINCT user_id) AS active_users\nFROM user_events\nWHERE event_time >= '2025-01-01' AND event_time < '2025-02-01'\nGROUP BY CAST(event_time AS DATE)\nORDER BY activity_date;"
   ],
   "schemaMetadata": {

@@ -20,7 +20,7 @@
     ]
   },
   "hints": [
-    "Where do dates with 0 orders come from if they never exist in `week_orders`?",
+    "Where do dates with 0 orders come from if they never exist in week_orders?",
     "Generate the 7 dates (`2025-01-01`..`2025-01-07`) via `WITH RECURSIVE` (or PG `GENERATE_SERIES`), then `LEFT JOIN week_orders o ON o.order_date = s.report_date AND o.status = 'paid'`.",
     "WITH RECURSIVE spine AS (\n  SELECT DATE('2025-01-01') AS report_date\n  UNION ALL\n  SELECT DATE_ADD(report_date, INTERVAL 1 DAY) FROM spine WHERE report_date < '2025-01-07'\n)\nSELECT s.report_date, COUNT(o.order_id) AS order_count, ROUND(COALESCE(SUM(o.amount), 0), 2) AS total_revenue\nFROM spine s\nLEFT JOIN week_orders o ON o.order_date = s.report_date AND o.status = 'paid'\nGROUP BY s.report_date\nORDER BY s.report_date;"
   ],

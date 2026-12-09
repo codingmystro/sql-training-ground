@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Find all `class_name` values that have **at least 5 distinct active students** (`status = 'active'`).\n\nA student may have duplicate enrollment rows in the same class — count each student **only once per class**.\n\nReturn `class_name` and `active_student_count`, ordered by `active_student_count DESC, class_name ASC`.",
-  "constraintsMd": "- Filter `status = 'active'` **before** grouping (`WHERE`), and filter `COUNT(DISTINCT student_id) >= 5` **after** grouping (`HAVING`).",
+  "constraintsMd": "- Only enrollments with `status = 'active'` count.\n- A class with **exactly 5** distinct active students is included.",
   "dialectNotes": {
     "mysql": "MySQL 8 allows referencing the `SELECT` alias in `HAVING`, but repeating `COUNT(DISTINCT student_id) >= 5` is portable to PostgreSQL.",
     "postgres": "PostgreSQL does **not** allow `SELECT` column aliases inside `HAVING` — always write `HAVING COUNT(DISTINCT student_id) >= 5`.",
@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does `HAVING active_student_count >= 5` work in MySQL 8 but fail in PostgreSQL 16?",
-    "Filter `WHERE status = 'active'`, `GROUP BY class_name`, and write `HAVING COUNT(DISTINCT student_id) >= 5`.",
+    "Should a student who is enrolled twice in the same class count as one student or two?",
+    "Count `DISTINCT` students, and repeat the aggregate in `HAVING`: PostgreSQL rejects the `SELECT` alias there. Filter `WHERE status = 'active'`, `GROUP BY class_name`, and write `HAVING COUNT(DISTINCT student_id) >= 5`.",
     "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count\nFROM enrollments\nWHERE status = 'active'\nGROUP BY class_name\nHAVING COUNT(DISTINCT student_id) >= 5\nORDER BY active_student_count DESC, class_name ASC;"
   ],
   "schemaMetadata": {
@@ -86,6 +86,13 @@
         "sql": "SELECT class_name, COUNT(*) AS active_student_count FROM enrollments WHERE status = 'active' GROUP BY class_name HAVING COUNT(*) >= 5 ORDER BY active_student_count DESC, class_name ASC",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_duplicates"]
+      },
+      {
+        "label": "Uses > 5 instead of >= 5 (drops a class with exactly 5 active students)",
+        "dialect": "both",
+        "sql": "SELECT class_name, COUNT(DISTINCT student_id) AS active_student_count FROM enrollments WHERE status = 'active' GROUP BY class_name HAVING COUNT(DISTINCT student_id) > 5 ORDER BY active_student_count DESC, class_name ASC",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Compare `ROW_NUMBER()`, `RANK()`, and `DENSE_RANK()` on `[90000, 90000, 85000, 70000]`: which one assigns `70000` rank 3?",
-    "Compute `DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dr` in a CTE, join `departments`, and filter `WHERE dr <= 3`.",
+    "If two employees tie for the highest salary, which salary counts as the third highest?",
+    "`ROW_NUMBER()` and `RANK()` leave gaps or split ties; `DENSE_RANK()` gives tied salaries the same rank with no gap. Compute `DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dr` in a CTE, join `departments`, and filter `WHERE dr <= 3`.",
     "WITH ranked AS (\n  SELECT d.department_name, e.employee_name, e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dr\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE dr <= 3\nORDER BY department_name, salary DESC, employee_name;"
   ],
   "schemaMetadata": {

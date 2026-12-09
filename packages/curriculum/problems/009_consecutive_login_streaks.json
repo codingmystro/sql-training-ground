@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "If you run `ROW_NUMBER()` without deduplicating `(user_id, login_date)` first, what happens when a user logs in twice on Jan 2?",
-    "Classic Gaps & Islands trick: on deduplicated dates per user, consecutive dates increase by +1 each row while `ROW_NUMBER()` also increases by +1, so `login_date - ROW_NUMBER()` stays constant for every day in the same island!",
+    "If a user logs in twice on the same day, does your query still see an unbroken run of days?",
+    "Duplicate logins shift `ROW_NUMBER()` and break the island, so deduplicate `(user_id, login_date)` first. Classic Gaps & Islands trick: on deduplicated dates per user, consecutive dates increase by +1 each row while `ROW_NUMBER()` also increases by +1, so `login_date - ROW_NUMBER()` stays constant for every day in the same island!",
     "WITH dedup AS (SELECT DISTINCT user_id, login_date FROM logins),\nislands AS (\n  SELECT user_id, login_date,\n    DATE_SUB(login_date, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) DAY) AS grp\n  FROM dedup\n)\nSELECT user_id, MIN(login_date) AS streak_start, MAX(login_date) AS streak_end, COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nHAVING COUNT(*) >= 3\nORDER BY user_id, streak_start;"
   ],
   "schemaMetadata": {

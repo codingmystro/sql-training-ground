@@ -80,7 +80,7 @@ ${userSql}
 Latest Grading Verdict: ${lastVerdict ?? "Not run yet"}
 ${lastError ? `Engine Error: ${lastError}` : ""}
 Triggered Edge-Case Traps: ${trapSummary}
-Dialect Note: ${dialect === "mysql" ? problem.dialectNotes.mysql : problem.dialectNotes.postgres}
+${tier === 1 ? "" : `Dialect Note: ${dialect === "mysql" ? problem.dialectNotes.mysql : problem.dialectNotes.postgres}`}
 
 Task: ${tierInstructions[tier]}`;
 
@@ -178,7 +178,11 @@ function buildOfflineHint(req: CoachHintRequest): string {
     lines.push(problem.hints[tier - 1] ?? "");
   }
 
-  if (triggeredTraps.length > 0) {
+  // Hint 1 is a nudge only: one guiding question. Trap defense tips and dialect notes
+  // explain the mechanism (often the whole solution), so they start at Hint 2.
+  const isNudge = tier === 1;
+
+  if (!isNudge && triggeredTraps.length > 0) {
     lines.push("### Traps Detected in Your Last Run");
     for (const t of triggeredTraps) {
       const info = TRAP_MAP[t];
@@ -190,11 +194,13 @@ function buildOfflineHint(req: CoachHintRequest): string {
     lines.push(`### Engine Error Context\n- \`${lastError}\``);
   }
 
-  lines.push(
-    `### ${dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} Dialect Reminder\n${
-      dialect === "mysql" ? problem.dialectNotes.mysql : problem.dialectNotes.postgres
-    }`
-  );
+  if (!isNudge) {
+    lines.push(
+      `### ${dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} Dialect Reminder\n${
+        dialect === "mysql" ? problem.dialectNotes.mysql : problem.dialectNotes.postgres
+      }`
+    );
+  }
   lines.push(
     `*Tip: Add \`GEMINI_API_KEY\` in \`.env\` (free tier) or set \`AI_PROVIDER=ollama\` to unlock live query-specific AI coaching.*`
   );

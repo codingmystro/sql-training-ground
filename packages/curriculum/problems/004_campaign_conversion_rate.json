@@ -11,7 +11,7 @@
   "traps": ["division_by_zero", "integer_division", "zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "Calculate the **confirmation rate** for every signed-up user.\n\nThe confirmation rate of a user is the number of `'confirmed'` messages divided by the total number of requested confirmation messages (`'confirmed'` + `'timeout'`).\n\n- If a user **never requested** any confirmation message, their `confirmation_rate` must be **`0.00`**.\n- Round `confirmation_rate` to **2 decimal places**.\n\nReturn `user_id` and `confirmation_rate`, ordered by `user_id ASC`.",
-  "constraintsMd": "- `signups` has unique `user_id`.\n- `confirmations.action` is either `'confirmed'` or `'timeout'`.\n- Be careful of **PostgreSQL integer division** (`1 / 2 = 0`!).",
+  "constraintsMd": "- `signups` has unique `user_id`.\n- `confirmations.action` is either `'confirmed'` or `'timeout'`.\n- Your query must return the same rates on MySQL 8 and PostgreSQL 16.",
   "dialectNotes": {
     "mysql": "In MySQL, `COUNT(CASE ...) / NULLIF(COUNT(...), 0)` performs decimal division automatically (`1 / 2 = 0.5000`), and `ROUND(..., 2)` rounds cleanly.",
     "postgres": "In PostgreSQL, `BIGINT / BIGINT` performs **integer division** (`1 / 2 = 0`)! Multiply numerator by `1.0` or cast `::numeric` before dividing, and use `ROUND(val::numeric, 2)`.",
@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "Why does a query that passes on MySQL often return `0.00` for `1/3` or `1/2` on PostgreSQL?",
-    "Anchor on `signups LEFT JOIN confirmations`, use `NULLIF(COUNT(c.user_id), 0)` to guard division by zero, multiply numerator by `1.0`, and wrap the result in `COALESCE(..., 0)`.",
+    "What rate should a user with 1 confirmed message out of 3 requests get, and does your query return it on both engines?",
+    "PostgreSQL truncates integer division (`1 / 2 = 0`), while MySQL returns a decimal. Anchor on `signups LEFT JOIN confirmations`, use `NULLIF(COUNT(c.user_id), 0)` to guard division by zero, multiply numerator by `1.0`, and wrap the result in `COALESCE(..., 0)`.",
     "SELECT s.user_id,\n  ROUND(COALESCE(1.0 * SUM(CASE WHEN c.action = 'confirmed' THEN 1 ELSE 0 END) / NULLIF(COUNT(c.user_id), 0), 0), 2) AS confirmation_rate\nFROM signups s\nLEFT JOIN confirmations c ON s.user_id = c.user_id\nGROUP BY s.user_id\nORDER BY s.user_id;"
   ],
   "schemaMetadata": {

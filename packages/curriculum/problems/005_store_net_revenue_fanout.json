@@ -11,7 +11,7 @@
   "traps": ["join_fanout", "zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "For every store, compute:\n- `gross_sales`: total `amount` from `sales`\n- `total_refunds`: total `refund_amount` from `refunds`\n- `net_revenue`: `gross_sales - total_refunds`\n\nStores with no sales or no refunds must still appear with `0.00` for the missing side.\n\nReturn `store_id`, `store_name`, `gross_sales`, `total_refunds`, `net_revenue` (rounded to 2 decimal places), ordered by `store_id ASC`.",
-  "constraintsMd": "- A single store can have **many sales** AND **many refunds** independently (joining `stores -> sales -> refunds` directly causes a Cartesian fan-out!).\n- `sales` or `refunds` may be empty.",
+  "constraintsMd": "- A single store can have **many sales** AND **many refunds**, independently of each other.\n- `sales` or `refunds` may be empty.",
   "dialectNotes": {
     "mysql": "Pre-aggregate `sales` and `refunds` by `store_id` in separate CTEs before `LEFT JOIN`ing onto `stores`.",
     "postgres": "Identical CTE pre-aggregation pattern works cleanly and avoids `SUM()` inflation.",
@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "If Store 1 has 3 sales and 2 refunds, how many rows does `stores LEFT JOIN sales LEFT JOIN refunds` produce? Each sale gets counted twice and each refund three times!",
-    "Create two CTEs: `sales_agg` (GROUP BY `store_id`) and `refunds_agg` (GROUP BY `store_id`), then `LEFT JOIN` both onto `stores`.",
+    "If Store 1 has 3 sales and 2 refunds, how many times does each sale get counted in your totals?",
+    "Joining `stores -> sales -> refunds` in one go makes 3 x 2 = 6 rows, so each sale is counted twice and each refund three times. Create two CTEs: `sales_agg` (GROUP BY `store_id`) and `refunds_agg` (GROUP BY `store_id`), then `LEFT JOIN` both onto `stores`.",
     "WITH s AS (SELECT store_id, SUM(amount) AS gross FROM sales GROUP BY store_id),\n     r AS (SELECT store_id, SUM(refund_amount) AS ref FROM refunds GROUP BY store_id)\nSELECT st.store_id, st.store_name,\n  COALESCE(s.gross, 0) AS gross_sales,\n  COALESCE(r.ref, 0) AS total_refunds,\n  COALESCE(s.gross, 0) - COALESCE(r.ref, 0) AS net_revenue\nFROM stores st\nLEFT JOIN s ON s.store_id = st.store_id\nLEFT JOIN r ON r.store_id = st.store_id\nORDER BY st.store_id;"
   ],
   "schemaMetadata": {

@@ -7,7 +7,7 @@ import { Loader2, Search, Sparkles, X } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
 import type { ProblemListItem, SkillId, TrapTag } from "@/lib/types";
-import { DialectBadges, DifficultyBadge, TrackBadge } from "@/components/Badges";
+import { AiUnreviewedBadge, DialectBadges, DifficultyBadge, TrackBadge } from "@/components/Badges";
 import { GenerateProblemModal } from "@/components/GenerateProblemModal";
 
 function ProblemsContent() {
@@ -213,7 +213,10 @@ function ProblemsContent() {
                     </Link>
                   </td>
                   <td className="px-4 py-3">
-                    <TrackBadge track={item.track} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <TrackBadge track={item.track} />
+                      {item.source === "ai_generated" && <AiUnreviewedBadge />}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-xs text-[var(--text-secondary)]">
                     {SKILL_MAP[item.primarySkill]?.name ?? item.primarySkill}

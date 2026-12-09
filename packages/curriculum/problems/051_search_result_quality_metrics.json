@@ -18,8 +18,8 @@
     "keyDifferences": ["In PostgreSQL, `rating / position` performs integer division (e.g., `5 / 2 = 2` instead of `2.5`); multiplying by `1.0` ensures floating/numeric division on both engines."]
   },
   "hints": [
-    "Check three edge cases: `rating / position` truncates via integer division in PostgreSQL unless you multiply by `1.0` / cast to numeric, `rating < 3` is strict (3 is not poor), and `GROUP BY query_name` will emit a `NULL` group unless you filter it out.",
-    "Filter `WHERE query_name IS NOT NULL`, use `AVG(rating * 1.0 / position)` for `quality`, and `AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)` for `poor_pct`.",
+    "For a row with rating 1 at position 2, does your query use 0.50 (not 0) on both engines?",
+    "PostgreSQL truncates `rating / position` (integer division), `rating = 3` is not poor, and `GROUP BY query_name` emits a `NULL` group unless you filter it out. Filter `WHERE query_name IS NOT NULL`, use `AVG(rating * 1.0 / position)` for `quality`, and `AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)` for `poor_pct`.",
     "SELECT query_name,\n       ROUND(AVG(rating * 1.0 / position), 2) AS quality,\n       ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct\nFROM search_log\nWHERE query_name IS NOT NULL\nGROUP BY query_name;"
   ],
   "schemaMetadata": {

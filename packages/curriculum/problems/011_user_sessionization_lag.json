@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "Beware of `TIMESTAMPDIFF(MINUTE, prev_ts, event_ts) > 30` in MySQL: `10:30:30 - 10:00:00` is 30 minutes and 30 seconds, which MUST start a new session!",
-    "Use 3 steps: (1) `LAG(event_ts)` per user, (2) flag `is_new_session = 1` when `prev_ts IS NULL` or gap `> 1800` seconds, (3) cumulative `SUM(is_new_session) OVER (PARTITION BY user_id ORDER BY event_ts, event_id)` to assign `session_num`.",
+    "Does a gap of 30 minutes and 30 seconds start a new session in your query?",
+    "`TIMESTAMPDIFF(MINUTE, ...)` rounds 30:30 down to 30, so compare the gap in seconds. Use 3 steps: (1) `LAG(event_ts)` per user, (2) flag `is_new_session = 1` when `prev_ts IS NULL` or gap `> 1800` seconds, (3) cumulative `SUM(is_new_session) OVER (PARTITION BY user_id ORDER BY event_ts, event_id)` to assign `session_num`.",
     "WITH lagged AS (\n  SELECT user_id, event_id, event_ts,\n    LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS prev_ts\n  FROM click_events\n),\nflagged AS (\n  SELECT user_id, event_id, event_ts,\n    CASE WHEN prev_ts IS NULL OR TIMESTAMPDIFF(SECOND, prev_ts, event_ts) > 1800 THEN 1 ELSE 0 END AS is_new\n  FROM lagged\n),\nsessionized AS (\n  SELECT user_id, event_ts,\n    SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts, event_id) AS session_num\n  FROM flagged\n)\nSELECT user_id, session_num, MIN(event_ts) AS session_start, MAX(event_ts) AS session_end, COUNT(*) AS event_count\nFROM sessionized\nGROUP BY user_id, session_num\nORDER BY user_id, session_num;"
   ],
   "schemaMetadata": {

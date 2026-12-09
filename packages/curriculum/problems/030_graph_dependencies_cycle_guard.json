@@ -10,7 +10,7 @@
   "secondarySkills": ["recursive_hierarchy"],
   "traps": ["duplicate_rows", "empty_table"],
   "track": "advanced",
-  "statementMd": "Given a directed microservice dependency graph in `service_edges(src_service, dst_service)`, find **all distinct services reachable from `'gateway'`** (excluding `'gateway'` itself) along with the **minimum hop distance (`min_hops`)** from `'gateway'`.\n\n**Critical Trap:** The dependency graph **may contain cycles** (e.g., `gateway -> auth -> billing -> auth` or `A -> B -> gateway`)! A recursive CTE without cycle protection will hit infinite recursion / timeout.\n\nReturn `service_name` and `min_hops`, ordered by `min_hops ASC, service_name ASC`.",
+  "statementMd": "Given a directed microservice dependency graph in `service_edges(src_service, dst_service)`, find **all distinct services reachable from `'gateway'`** (excluding `'gateway'` itself) along with the **minimum hop distance (`min_hops`)** from `'gateway'`.\n\nThe dependency graph **may contain cycles** (e.g., `gateway -> auth -> billing -> auth` or `A -> B -> gateway`), and your query must still finish.\n\nReturn `service_name` and `min_hops`, ordered by `min_hops ASC, service_name ASC`.",
   "constraintsMd": "- Exclude `'gateway'` from the final output even if a cycle loops back to `'gateway'`.\n- If `'gateway'` has multiple paths to a service (e.g., 1 hop and 3 hops), return the **minimum** hop count.",
   "dialectNotes": {
     "mysql": "Track visited nodes in a delimited path string `CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000))` and check `LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0` to prevent revisiting any node in a cycle.",
@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "In MySQL 8, if you initialize `path` in the anchor without `CAST(... AS CHAR(1000))`, MySQL sizes the column to the anchor string's length and throws a truncation error on step 2!",
-    "Keep `path` of visited nodes (`',' || node || ','` in MySQL or `ARRAY[...]` in PG), stop whenever `e.dst_service` is already in `path`, then group by `service_name` taking `MIN(hops)`.",
+    "What stops your query from walking around a cycle like auth -> billing -> auth forever?",
+    "In MySQL 8, `CAST` the anchor `path` `AS CHAR(1000)`, otherwise the column is sized to the anchor string and step 2 fails with a truncation error. Keep `path` of visited nodes (`',' || node || ','` in MySQL or `ARRAY[...]` in PG), stop whenever `e.dst_service` is already in `path`, then group by `service_name` taking `MIN(hops)`.",
     "WITH RECURSIVE reach AS (\n  SELECT dst_service AS svc, 1 AS hops, CAST(CONCAT(',', src_service, ',', dst_service, ',') AS CHAR(1000)) AS path\n  FROM service_edges WHERE src_service = 'gateway'\n  UNION ALL\n  SELECT e.dst_service, r.hops + 1, CONCAT(r.path, e.dst_service, ',')\n  FROM reach r JOIN service_edges e ON e.src_service = r.svc\n  WHERE LOCATE(CONCAT(',', e.dst_service, ','), r.path) = 0\n)\nSELECT svc AS service_name, MIN(hops) AS min_hops\nFROM reach\nWHERE svc <> 'gateway'\nGROUP BY svc\nORDER BY min_hops, service_name;"
   ],
   "schemaMetadata": {
@@ -52,7 +52,7 @@
       "id": "tc_public_shortcut",
       "name": "Multiple Paths With Different Hop Counts",
       "visibility": "public",
-      "trapsTested": [],
+      "trapsTested": ["duplicate_rows"],
       "seedMysql": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');",
       "seedPostgres": "INSERT INTO service_edges VALUES ('gateway','a'),('a','b'),('b','c'),('gateway','c');"
     },
@@ -86,6 +86,13 @@
         "sql": "WITH RECURSIVE reach AS (SELECT dst_service AS svc, 1 AS hops FROM service_edges WHERE src_service = 'gateway' UNION ALL SELECT e.dst_service, r.hops + 1 FROM reach r JOIN service_edges e ON e.src_service = r.svc) SELECT svc AS service_name, MIN(hops) AS min_hops FROM reach WHERE svc <> 'gateway' GROUP BY svc ORDER BY min_hops, service_name",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_cycle_back_to_gateway"]
+      },
+      {
+        "label": "Cycle guard present but returns DISTINCT (service, hops) instead of MIN(hops) per service",
+        "dialect": "postgres",
+        "sql": "WITH RECURSIVE reach AS (SELECT dst_service AS svc, 1 AS hops, ARRAY[src_service::text, dst_service::text] AS path FROM service_edges WHERE src_service = 'gateway' UNION ALL SELECT e.dst_service, r.hops + 1, r.path || e.dst_service::text FROM reach r JOIN service_edges e ON e.src_service = r.svc WHERE NOT (e.dst_service::text = ANY(r.path))) SELECT DISTINCT svc AS service_name, hops AS min_hops FROM reach WHERE svc <> 'gateway' ORDER BY min_hops ASC, service_name ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_shortcut"]
       }
     ]
   }

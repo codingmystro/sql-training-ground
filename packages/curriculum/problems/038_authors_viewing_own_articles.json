@@ -8,17 +8,17 @@
   "estimatedMinutes": 5,
   "primarySkill": "select_filter_basics",
   "secondarySkills": [],
-  "traps": ["empty_table", "single_row_or_all_same"],
+  "traps": ["empty_table", "duplicate_rows"],
   "track": "sql50_core",
   "statementMd": "Find all authors who viewed **at least one of their own articles** (`author_id = viewer_id`).\n\nReturn a single column named `id`, with **no duplicates**, ordered by `id ASC`.",
-  "constraintsMd": "- The table has **no primary key** and may contain completely identical duplicate rows.\n- Rename the output column to `id` using `AS id`.",
+  "constraintsMd": "- The table has **no primary key** and may contain completely identical duplicate rows.\n- The output column must be named `id`.",
   "dialectNotes": {
     "mysql": "Use `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",
     "postgres": "Identical ANSI SQL: `SELECT DISTINCT author_id AS id ... ORDER BY id ASC`.",
     "keyDifferences": ["No dialect differences — reinforces DISTINCT, column aliasing (AS), and self-column comparison."]
   },
   "hints": [
-    "Filter rows where `author_id = viewer_id`.",
+    "If an author viewed their own article three times, how many times should they appear in the result?",
     "An author might view their own article multiple times, so add `DISTINCT` (or `GROUP BY author_id`) and alias the column `AS id`.",
     "SELECT DISTINCT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\nORDER BY id ASC;"
   ],
@@ -54,7 +54,7 @@
       "id": "tc_hidden_many_dups",
       "name": "Hidden: Multiple Self Views Across Articles",
       "visibility": "hidden",
-      "trapsTested": ["single_row_or_all_same"],
+      "trapsTested": ["duplicate_rows"],
       "description": "Author 2 views multiple own articles on different days — must appear only once, sorted ascending.",
       "seedMysql": "INSERT INTO article_views VALUES (10, 9, 9, '2025-01-01'), (11, 2, 2, '2025-01-02'), (12, 2, 2, '2025-01-03'), (13, 2, 2, '2025-01-04');",
       "seedPostgres": "INSERT INTO article_views VALUES (10, 9, 9, '2025-01-01'), (11, 2, 2, '2025-01-02'), (12, 2, 2, '2025-01-03'), (13, 2, 2, '2025-01-04');"
@@ -88,8 +88,15 @@
         "label": "Forgets DISTINCT (duplicates authors who viewed own articles multiple times)",
         "dialect": "both",
         "sql": "SELECT author_id AS id FROM article_views WHERE author_id = viewer_id ORDER BY id ASC",
-        "trapTag": "single_row_or_all_same",
+        "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_many_dups"]
+      },
+      {
+        "label": "Self-join: returns authors who viewed any article, not necessarily their own",
+        "dialect": "both",
+        "sql": "SELECT DISTINCT a.author_id AS id FROM article_views a JOIN article_views v ON v.viewer_id = a.author_id ORDER BY id ASC",
+        "trapTag": "empty_table",
+        "mustFailTestIds": ["tc_hidden_no_self_views"]
       }
     ]
   }

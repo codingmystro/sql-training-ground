@@ -18,8 +18,8 @@
     "keyDifferences": ["Conditional aggregation with `CASE WHEN ... ELSE 0 END` is the clean ANSI pivot idiom across both MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "Neither MySQL 8 nor core PostgreSQL has a `PIVOT (...)` keyword — what ANSI aggregation pattern creates pivoted columns?",
-    "Use `SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev` for Q1..Q4 and `SUM(revenue) AS annual_total`.",
+    "How can a single row per department hold a separate total for each quarter?",
+    "Neither engine has a `PIVOT` keyword; conditional aggregation does the job. Use `SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev` for Q1..Q4 and `SUM(revenue) AS annual_total`.",
     "SELECT dept_id,\n  SUM(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev,\n  SUM(CASE WHEN quarter = 'Q2' THEN revenue ELSE 0 END) AS q2_rev,\n  SUM(CASE WHEN quarter = 'Q3' THEN revenue ELSE 0 END) AS q3_rev,\n  SUM(CASE WHEN quarter = 'Q4' THEN revenue ELSE 0 END) AS q4_rev,\n  SUM(revenue) AS annual_total\nFROM quarterly_sales\nGROUP BY dept_id\nORDER BY dept_id;"
   ],
   "schemaMetadata": {
@@ -85,6 +85,13 @@
         "sql": "SELECT dept_id, SUM(CASE WHEN quarter = 'Q1' THEN revenue END) AS q1_rev, SUM(CASE WHEN quarter = 'Q2' THEN revenue END) AS q2_rev, SUM(CASE WHEN quarter = 'Q3' THEN revenue END) AS q3_rev, SUM(CASE WHEN quarter = 'Q4' THEN revenue END) AS q4_rev, SUM(revenue) AS annual_total FROM quarterly_sales GROUP BY dept_id ORDER BY dept_id",
         "trapTag": "zero_count_missing",
         "mustFailTestIds": ["tc_public_basic", "tc_hidden_single_quarter"]
+      },
+      {
+        "label": "MAX(CASE ...) instead of SUM keeps only one entry per quarter",
+        "dialect": "both",
+        "sql": "SELECT dept_id, MAX(CASE WHEN quarter = 'Q1' THEN revenue ELSE 0 END) AS q1_rev, MAX(CASE WHEN quarter = 'Q2' THEN revenue ELSE 0 END) AS q2_rev, MAX(CASE WHEN quarter = 'Q3' THEN revenue ELSE 0 END) AS q3_rev, MAX(CASE WHEN quarter = 'Q4' THEN revenue ELSE 0 END) AS q4_rev, SUM(revenue) AS annual_total FROM quarterly_sales GROUP BY dept_id ORDER BY dept_id ASC",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_public_multi_entries"]
       }
     ]
   }

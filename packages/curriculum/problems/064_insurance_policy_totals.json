@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — both engines support multi-column `PARTITION BY lat, lon`."]
   },
   "hints": [
-    "If Policy A is at `(10, 20)` and Policy B is at `(10, 30)`, are they at the same location or two different locations?",
+    "If policy A is at (10, 20) and policy B is at (10, 30), are they at the same location or at two different locations?",
     "Compute two counts per row in a CTE using window functions (or `GROUP BY` subqueries): `COUNT(*) OVER (PARTITION BY tiv_2024)` must be `> 1`, and `COUNT(*) OVER (PARTITION BY lat, lon)` must be `= 1`, then sum `tiv_2025` with `COALESCE(..., 0)` and `ROUND(..., 2)`.",
     "WITH stats AS (\n  SELECT tiv_2025,\n         COUNT(*) OVER (PARTITION BY tiv_2024) AS tiv_cnt,\n         COUNT(*) OVER (PARTITION BY lat, lon) AS loc_cnt\n  FROM policies\n)\nSELECT ROUND(COALESCE(SUM(tiv_2025), 0), 2) AS tiv_2025\nFROM stats\nWHERE tiv_cnt > 1 AND loc_cnt = 1;"
   ],

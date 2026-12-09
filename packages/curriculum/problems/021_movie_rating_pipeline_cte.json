@@ -10,8 +10,8 @@
   "secondarySkills": ["set_operations", "date_range_boundaries"],
   "traps": ["tie_breaking", "duplicate_rows", "date_boundary"],
   "track": "sql50_core",
-  "statementMd": "Return **2 rows** in a single column named `results`:\n1. First row: the `user_name` of the user who has rated the **greatest number of movies**. In case of a tie, pick the **lexicographically smaller** `user_name`.\n2. Second row: the `title` of the movie with the **highest average rating in February 2025** (`2025-02-01` to `2025-02-28`). In case of a tie, pick the **lexicographically smaller** `title`.\n\n**Trap:** What if the winning user's name and the winning movie's title are the **exact same string** (e.g., `'Rebecca'`)? You MUST still return **2 rows** — use `UNION ALL`, NOT `UNION`!",
-  "constraintsMd": "- Each test case is guaranteed to have at least 1 user rating and at least 1 February 2025 movie rating.\n- Output order is not checked, or keep `top_user` then `top_movie` (here `orderSensitive: false` with multiset duplicate preservation!).",
+  "statementMd": "Return **2 rows** in a single column named `results` (row order is not checked):\n- the `user_name` of the user who has rated the **greatest number of movies**. In case of a tie, pick the **lexicographically smaller** `user_name`.\n- the `title` of the movie with the **highest average rating in February 2025** (`2025-02-01` to `2025-02-28`). In case of a tie, pick the **lexicographically smaller** `title`.\n\nIf the winning user's name and the winning movie's title are the **exact same string** (e.g., `'Rebecca'`), the result still has **2 rows**.",
+  "constraintsMd": "- Each test case is guaranteed to have at least 1 user rating and at least 1 February 2025 movie rating.\n- Row order is not checked, but both rows must be present.",
   "dialectNotes": {
     "mysql": "Wrap each `ORDER BY ... LIMIT 1` branch in parentheses `(SELECT ... LIMIT 1) UNION ALL (SELECT ... LIMIT 1)`, or use two CTEs and `UNION ALL`.",
     "postgres": "Same rule: `ORDER BY ... LIMIT 1` inside a `UNION ALL` requires parentheses or separate CTEs.",
@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "Why does `UNION` fail when the top reviewer's name happens to equal the top movie's title?",
-    "Build two CTEs: `top_user` (`ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1`) and `top_movie` (`WHERE rated_at >= '2025-02-01' AND rated_at < '2025-03-01' ... ORDER BY AVG(rating) DESC, m.title ASC LIMIT 1`), then combine with `UNION ALL`.",
+    "What should the result look like if the top reviewer is named Rebecca and the top movie is also titled Rebecca?",
+    "`UNION` removes duplicate rows; `UNION ALL` keeps them. Build two CTEs: `top_user` (`ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1`) and `top_movie` (`WHERE rated_at >= '2025-02-01' AND rated_at < '2025-03-01' ... ORDER BY AVG(rating) DESC, m.title ASC LIMIT 1`), then combine with `UNION ALL`.",
     "WITH top_user AS (\n  SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id\n  GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1\n),\ntop_movie AS (\n  SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id\n  WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01'\n  GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1\n)\nSELECT results FROM top_user UNION ALL SELECT results FROM top_movie;"
   ],
   "schemaMetadata": {
@@ -102,6 +102,13 @@
         "sql": "WITH top_user AS (SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_name ASC LIMIT 1), top_movie AS (SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01' GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1) SELECT results FROM top_user UNION SELECT results FROM top_movie",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_same_name_union_trap"]
+      },
+      {
+        "label": "Breaks the reviewer tie by user_id instead of user_name",
+        "dialect": "both",
+        "sql": "WITH top_user AS (SELECT u.user_name AS results FROM movie_ratings r JOIN reviewers u ON u.user_id = r.user_id GROUP BY u.user_id, u.user_name ORDER BY COUNT(*) DESC, u.user_id ASC LIMIT 1), top_movie AS (SELECT m.title AS results FROM movie_ratings r JOIN movies m ON m.movie_id = r.movie_id WHERE r.rated_at >= '2025-02-01' AND r.rated_at < '2025-03-01' GROUP BY m.movie_id, m.title ORDER BY AVG(r.rating) DESC, m.title ASC LIMIT 1) SELECT results FROM top_user UNION ALL SELECT results FROM top_movie",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_hidden_lex_tie"]
       }
     ]
   }

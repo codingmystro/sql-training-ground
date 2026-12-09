@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect differences — great warm-up for SELECT, WHERE, OR, and inclusive boundaries."]
   },
   "hints": [
-    "Check both conditions with `OR` in `WHERE`, and notice the phrase 'at least' means `>=` (inclusive).",
-    "Select only the 3 requested columns: `name, population, area` (in that order) and sort by `name ASC`.",
+    "Should a country with exactly 25000000 people count as large?",
+    "Use `OR` between the two conditions, and inclusive `>=` for 'at least'. Select only the 3 requested columns: `name, population, area` (in that order) and sort by `name ASC`.",
     "SELECT name, population, area\nFROM world\nWHERE area >= 3000000 OR population >= 25000000\nORDER BY name ASC;"
   ],
   "schemaMetadata": {

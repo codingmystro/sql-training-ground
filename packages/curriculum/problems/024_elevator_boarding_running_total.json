@@ -11,15 +11,15 @@
   "traps": ["window_frame_default", "single_row_or_all_same", "tie_breaking"],
   "track": "sql50_core",
   "statementMd": "Passengers board an elevator one by one according to `turn_order` (starting at `1`), with tie-breaker `person_id ASC` if two people share the same `turn_order`.\n\nThe elevator has a maximum weight limit of **`1000` kg**. Find the `person_name` of the **last person** who can board without the cumulative weight exceeding `1000` kg.\n\nReturn a single column `person_name` (and 0 rows if even the first person exceeds `1000` kg).",
-  "constraintsMd": "- **Subtle Window Frame Trap:** If two passengers share the same `turn_order`, `SUM(weight) OVER (ORDER BY turn_order)` defaults to `RANGE` and adds BOTH weights together on both rows! Always include deterministic tie-breaker `ORDER BY turn_order, person_id` with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+  "constraintsMd": "- Passengers who share a `turn_order` board **one at a time**, in `person_id ASC` order.\n- A cumulative weight of **exactly `1000` kg** is allowed.",
   "dialectNotes": {
     "mysql": "Use `SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` in a CTE, filter `<= 1000`, and take the last passenger (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
     "postgres": "Identical ANSI window syntax in PostgreSQL 16.",
     "keyDifferences": ["Both engines default `OVER (ORDER BY x)` to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which groups peer ties together."]
   },
   "hints": [
-    "What happens if Passenger A (`turn_order=2, weight=300`) and Passenger B (`turn_order=2, weight=300`) tie on `turn_order` and you write `SUM(weight) OVER (ORDER BY turn_order)` without `person_id` or `ROWS`?",
-    "Compute running weight with `ORDER BY turn_order, person_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, filter `WHERE cum_weight <= 1000`, and pick the last one (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
+    "If two passengers share the same turn order, do they step in together or one after the other?",
+    "With `ORDER BY turn_order` alone, the default `RANGE` frame adds tied passengers' weights together on both rows. Compute running weight with `ORDER BY turn_order, person_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, filter `WHERE cum_weight <= 1000`, and pick the last one (`ORDER BY turn_order DESC, person_id DESC LIMIT 1`).",
     "WITH boarded AS (\n  SELECT person_id, person_name, turn_order,\n    SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_wt\n  FROM boarding_queue\n)\nSELECT person_name\nFROM boarded\nWHERE cum_wt <= 1000\nORDER BY turn_order DESC, person_id DESC\nLIMIT 1;"
   ],
   "schemaMetadata": {
@@ -86,6 +86,13 @@
         "sql": "WITH boarded AS (SELECT person_id, person_name, turn_order, SUM(weight) OVER (ORDER BY turn_order) AS cum_weight FROM boarding_queue) SELECT person_name FROM boarded WHERE cum_weight <= 1000 ORDER BY turn_order DESC, person_id DESC LIMIT 1",
         "trapTag": "window_frame_default",
         "mustFailTestIds": ["tc_hidden_tied_turn_range_trap"]
+      },
+      {
+        "label": "Uses cum_weight < 1000 (drops the person who brings the total to exactly 1000)",
+        "dialect": "both",
+        "sql": "WITH boarded AS (SELECT person_id, person_name, turn_order, SUM(weight) OVER (ORDER BY turn_order ASC, person_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum_weight FROM boarding_queue) SELECT person_name FROM boarded WHERE cum_weight < 1000 ORDER BY turn_order DESC, person_id DESC LIMIT 1",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

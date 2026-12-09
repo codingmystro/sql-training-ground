@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — focuses on preserving legitimate duplicate output rows and choosing INNER JOIN over the wrong LEFT JOIN direction."]
   },
   "hints": [
-    "Join `sales` to `products` on `product_id`. Ask yourself: should an unsold product appear in the result, and should identical `(product_name, year, price)` rows be collapsed?",
+    "Should two identical sales of the same appliance in the same year appear once or twice?",
     "Use `INNER JOIN` without `DISTINCT` so every row in `sales` maps to exactly one row in the output.",
     "SELECT p.product_name, s.year, s.price\nFROM sales s\nINNER JOIN products p ON p.product_id = s.product_id;"
   ],

@@ -11,7 +11,7 @@
   "traps": ["null_comparison", "empty_table"],
   "track": "advanced",
   "statementMd": "Each row in `webhook_orders` stores a JSON `payload` with structure:\n```json\n{\"shipping\": {\"region\": \"APAC\", \"express\": true}, \"total_cents\": 4500}\n```\n\nFor all orders where `shipping.express` is **`true`** and `shipping.region` is **present (not null)**, aggregate by `region`:\n- `region` (plain unquoted string, e.g. `APAC`, NOT `\"APAC\"`!)\n- `express_orders`: count of qualifying orders\n- `total_cents`: sum of `total_cents` as an integer\n\nOrder by `total_cents DESC, region ASC`.",
-  "constraintsMd": "- **Major MySQL 8 vs PostgreSQL 16 Trap:**\n  - In MySQL 8, `payload->'$.shipping.region'` keeps literal double quotes (`\"APAC\"`)! Use `->>` (`JSON_UNQUOTE(JSON_EXTRACT(...))`).\n  - In PostgreSQL 16, `payload->'shipping'->>'region'` extracts unquoted text, and `(payload->'shipping'->>'express')::boolean = true` parses boolean cleanly.\n- Some payloads omit the `shipping` key or set `region: null` — exclude those safely.",
+  "constraintsMd": "- `region` must be plain text (`APAC`), not a quoted JSON string (`\"APAC\"`), on both engines.\n- Some payloads omit the `shipping` key or set `region` to `null`: exclude those.",
   "dialectNotes": {
     "mysql": "Use `payload->>'$.shipping.region'` for unquoted text, `CAST(payload->>'$.total_cents' AS SIGNED)` for integer total, and `JSON_EXTRACT(payload, '$.shipping.express') = true`.",
     "postgres": "Use `payload->'shipping'->>'region'` for unquoted text, `(payload->>'total_cents')::int` for integer total, and `(payload->'shipping'->>'express')::boolean = true`.",
@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "In MySQL 8, why does `payload->'$.shipping.region'` return `\"APAC\"` (with extra quotes) instead of `APAC`?",
-    "Use `->>` for unquoted text in both dialects: `payload->>'$.shipping.region'` (MySQL) vs `payload->'shipping'->>'region'` (PostgreSQL), and filter `region IS NOT NULL`.",
+    "Does your region column come out as APAC, or as APAC wrapped in quotes?",
+    "In MySQL 8, `->` keeps the JSON quotes (`\"APAC\"`); `->>` unquotes. Use `->>` for unquoted text in both dialects: `payload->>'$.shipping.region'` (MySQL) vs `payload->'shipping'->>'region'` (PostgreSQL), and filter `region IS NOT NULL`.",
     "SELECT payload->>'$.shipping.region' AS region, COUNT(*) AS express_orders, SUM(CAST(payload->>'$.total_cents' AS SIGNED)) AS total_cents\nFROM webhook_orders\nWHERE JSON_EXTRACT(payload, '$.shipping.express') = true\n  AND payload->>'$.shipping.region' IS NOT NULL\nGROUP BY payload->>'$.shipping.region'\nORDER BY total_cents DESC, region ASC;"
   ],
   "schemaMetadata": {

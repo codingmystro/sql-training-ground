@@ -18,8 +18,8 @@
     "keyDifferences": ["No dialect differences — classic combination of LEFT JOIN and SQL three-valued NULL logic."]
   },
   "hints": [
-    "After `employees LEFT JOIN bonuses`, what does `WHERE b.bonus < 1000` evaluate to when `b.bonus` is `NULL`? Three-valued logic turns `NULL < 1000` into `UNKNOWN` and silently drops those rows.",
-    "Keep unmatched employees by writing `WHERE b.bonus < 1000 OR b.bonus IS NULL`, and use strict `<` so a bonus of `1000` is excluded.",
+    "What should happen to an employee who has no bonus row at all?",
+    "After a `LEFT JOIN`, `NULL < 1000` is `UNKNOWN`, so `WHERE b.bonus < 1000` silently drops employees with no bonus row. Keep unmatched employees by writing `WHERE b.bonus < 1000 OR b.bonus IS NULL`, and use strict `<` so a bonus of `1000` is excluded.",
     "SELECT e.name, b.bonus\nFROM employees e\nLEFT JOIN bonuses b ON b.emp_id = e.emp_id\nWHERE b.bonus < 1000 OR b.bonus IS NULL;"
   ],
   "schemaMetadata": {

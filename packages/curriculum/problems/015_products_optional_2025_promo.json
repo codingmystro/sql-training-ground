@@ -11,15 +11,15 @@
   "traps": ["left_join_where_trap", "zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "List **every product** in `catalog_products` along with its **2025 active promo discount percentage** (`discount_pct`).\n\n- A product may have promo rows from other years (e.g., `2024`) or inactive promos (`is_active = 0`).\n- If a product has **no active promo in 2025**, it **must still appear** with `discount_pct = 0`.\n- Each product has at most 1 active promo in 2025.\n\nReturn `product_id`, `product_name`, and `discount_pct`, ordered by `product_id ASC`.",
-  "constraintsMd": "- Placing `p.promo_year = 2025 AND p.is_active = 1` in `WHERE` silently converts your `LEFT JOIN` into an `INNER JOIN` and drops products without a 2025 promo!",
+  "constraintsMd": "- A product whose only promos are from another year, or are inactive, still appears with `discount_pct = 0`.",
   "dialectNotes": {
     "mysql": "Put `p.promo_year = 2025 AND p.is_active = 1` directly inside the `LEFT JOIN ... ON` clause.",
     "postgres": "Identical ANSI SQL behavior: right-table filters belong in `ON`, not `WHERE`.",
     "keyDifferences": ["Identical behavior in MySQL 8 and PostgreSQL 16."]
   },
   "hints": [
-    "What happens to a product that only had a 2024 promo if you put `WHERE p.promo_year = 2025` after a `LEFT JOIN`?",
-    "Move `p.promo_year = 2025 AND p.is_active = 1` into the `LEFT JOIN ... ON` condition, and wrap `p.discount_pct` in `COALESCE(..., 0)`.",
+    "What should happen to a product whose only promo is from 2024?",
+    "Filtering the promo table in `WHERE` after a `LEFT JOIN` turns it into an `INNER JOIN`. Move `p.promo_year = 2025 AND p.is_active = 1` into the `LEFT JOIN ... ON` condition, and wrap `p.discount_pct` in `COALESCE(..., 0)`.",
     "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct\nFROM catalog_products c\nLEFT JOIN promos p\n  ON p.product_id = c.product_id AND p.promo_year = 2025 AND p.is_active = 1\nORDER BY c.product_id;"
   ],
   "schemaMetadata": {
@@ -91,6 +91,13 @@
         "label": "Filter placed in WHERE drops products with 2024/inactive promos",
         "dialect": "both",
         "sql": "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct FROM catalog_products c LEFT JOIN promos p ON p.product_id = c.product_id WHERE (p.promo_year = 2025 AND p.is_active = 1) OR p.promo_id IS NULL ORDER BY c.product_id",
+        "trapTag": "left_join_where_trap",
+        "mustFailTestIds": ["tc_hidden_inactive_and_prior"]
+      },
+      {
+        "label": "Moves promo_year into ON but forgets is_active = 1 (inactive 2025 promo leaks in)",
+        "dialect": "both",
+        "sql": "SELECT c.product_id, c.product_name, COALESCE(p.discount_pct, 0) AS discount_pct FROM catalog_products c LEFT JOIN promos p ON p.product_id = c.product_id AND p.promo_year = 2025 ORDER BY c.product_id ASC",
         "trapTag": "left_join_where_trap",
         "mustFailTestIds": ["tc_hidden_inactive_and_prior"]
       }

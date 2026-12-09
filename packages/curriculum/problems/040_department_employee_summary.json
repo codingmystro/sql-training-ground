@@ -11,14 +11,14 @@
   "traps": ["zero_count_missing", "empty_table"],
   "track": "sql50_core",
   "statementMd": "For **every department**, report:\n- `dept_name`\n- `headcount`: number of employees in that department (`0` if the department has no employees)\n- `avg_salary`: average salary rounded to 2 decimal places (`0.00` if the department has no employees)\n\nOrder the result by `dept_name ASC`.",
-  "constraintsMd": "- Departments with **0 employees** MUST still appear in the output.\n- Use `COUNT(e.emp_id)` — NOT `COUNT(*)` — after `LEFT JOIN` so empty departments report `0` instead of `1`!",
+  "constraintsMd": "- Departments with **0 employees** MUST still appear in the output.\n- A department with no employees shows `headcount = 0` and `avg_salary = 0.00`.",
   "dialectNotes": {
     "mysql": "`ROUND(COALESCE(AVG(e.salary), 0), 2)` returns clean 2-decimal precision.",
     "postgres": "Cast to numeric before rounding if needed: `ROUND(COALESCE(AVG(e.salary), 0)::numeric, 2)`.",
     "keyDifferences": ["In PostgreSQL, `ROUND(value, 2)` requires a `numeric` argument (which `AVG(INT)` already returns, and casting `::numeric` makes `COALESCE(..., 0)` safe)."]
   },
   "hints": [
-    "Start with `FROM departments d LEFT JOIN employees e ON e.dept_id = d.dept_id` so departments with 0 employees aren't dropped.",
+    "Which table should you start from so that departments with no employees still appear?",
     "Why does `COUNT(*)` return `1` for an empty department after a `LEFT JOIN`? Use `COUNT(e.emp_id)` instead, and wrap `AVG(e.salary)` with `COALESCE(..., 0)`.",
     "SELECT d.dept_name, COUNT(e.emp_id) AS headcount, ROUND(COALESCE(AVG(e.salary), 0), 2) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.dept_id\nGROUP BY d.dept_id, d.dept_name\nORDER BY d.dept_name ASC;"
   ],

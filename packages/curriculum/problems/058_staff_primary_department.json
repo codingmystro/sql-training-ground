@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — using `UNION` automatically deduplicates any single-department employee whose `primary_flag` happens to be `'Y'`."]
   },
   "hints": [
-    "If an employee belongs to only one department and its flag is `'N'`, which department should appear for them?",
+    "If an employee belongs to only one department and its flag is N, which department should appear for them?",
     "Combine two sets with `UNION` (or use a window `COUNT(*) OVER (PARTITION BY emp_id)`): rows where `primary_flag = 'Y'` plus employees who have `HAVING COUNT(*) = 1` (using `MIN(dept_id)` so strict `GROUP BY` passes).",
     "SELECT emp_id, dept_id\nFROM dept_membership\nWHERE primary_flag = 'Y'\nUNION\nSELECT emp_id, MIN(dept_id) AS dept_id\nFROM dept_membership\nGROUP BY emp_id\nHAVING COUNT(*) = 1;"
   ],

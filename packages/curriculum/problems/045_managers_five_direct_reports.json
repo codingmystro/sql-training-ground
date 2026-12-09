@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — both engines enforce strict grouping so grouping by `(m.id, m.name)` is both correct and portable."]
   },
   "hints": [
-    "Why is `GROUP BY m.name` wrong when two different managers share the same name?",
+    "If two different managers are both named John, should their reports be counted together?",
     "Self-join `employees m` (managers) to `employees e` (direct reports) on `e.manager_id = m.id`, group by `m.id, m.name`, and filter with `HAVING COUNT(*) >= 5`.",
     "SELECT m.name\nFROM employees m\nINNER JOIN employees e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nHAVING COUNT(*) >= 5;"
   ],

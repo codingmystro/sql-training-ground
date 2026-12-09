@@ -20,8 +20,8 @@
     ]
   },
   "hints": [
-    "What happens to `customer_id NOT IN (SELECT customer_id FROM orders WHERE status = 'completed')` when a guest order has `customer_id IS NULL`?",
-    "Use `NOT EXISTS` with a correlated condition, or put `o.status = 'completed'` inside the `LEFT JOIN ... ON` clause (NOT in `WHERE`) and filter `o.order_id IS NULL`.",
+    "Could a single guest order with no customer attached change which customers your query returns?",
+    "`NOT IN` against a list that contains `NULL` is never TRUE, so it returns no customers at all. Use `NOT EXISTS` with a correlated condition, or put `o.status = 'completed'` inside the `LEFT JOIN ... ON` clause (NOT in `WHERE`) and filter `o.order_id IS NULL`.",
     "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o\n  WHERE o.customer_id = c.customer_id AND o.status = 'completed'\n)\nORDER BY c.customer_id;"
   ],
   "schemaMetadata": {

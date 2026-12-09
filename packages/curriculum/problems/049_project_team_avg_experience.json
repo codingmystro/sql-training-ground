@@ -18,8 +18,8 @@
     "keyDifferences": ["In PostgreSQL, `SUM(INT) / COUNT(*)` is `BIGINT / BIGINT` (integer division, e.g., `5 / 3 = 1`); use `AVG()` or multiply by `1.0` before dividing."]
   },
   "hints": [
-    "Why does `SUM(s.years) / COUNT(*)` return `1` instead of `1.67` in PostgreSQL? Integer division truncates decimals unless you use `AVG()` or cast to numeric/multiply by `1.0`.",
-    "Join `assignments` to `staff` on `emp_id`, group by `project_id`, and wrap `AVG(s.years)` in `ROUND(..., 2)`.",
+    "For a project with 3 people and 5 years of experience between them, does your query return 1.67 on both engines?",
+    "`SUM(s.years) / COUNT(*)` is integer division in PostgreSQL (`5 / 3 = 1`). Join `assignments` to `staff` on `emp_id`, group by `project_id`, and wrap `AVG(s.years)` in `ROUND(..., 2)`.",
     "SELECT a.project_id, ROUND(AVG(s.years), 2) AS average_years\nFROM assignments a\nINNER JOIN staff s ON s.emp_id = a.emp_id\nGROUP BY a.project_id;"
   ],
   "schemaMetadata": {

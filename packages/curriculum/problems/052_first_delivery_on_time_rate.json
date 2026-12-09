@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences when using ANSI join/subquery + `COALESCE(AVG(...), 0)` with `100.0`."]
   },
   "hints": [
-    "Why is taking the percentage across all rows in `deliveries` wrong when a customer's first order was scheduled but their 2nd and 3rd orders were immediate?",
+    "Why is taking the percentage across all deliveries wrong when a customer's first order was scheduled but their 2nd and 3rd orders were immediate?",
     "First find each customer's earliest `order_date` (`GROUP BY customer_id` with `MIN(order_date)`), join back to `deliveries`, then compute `ROUND(COALESCE(AVG(CASE WHEN order_date = preferred_date THEN 100.0 ELSE 0.0 END), 0), 2)`.",
     "SELECT ROUND(COALESCE(AVG(CASE WHEN d.order_date = d.preferred_date THEN 100.0 ELSE 0.0 END), 0), 2) AS immediate_percentage\nFROM deliveries d\nINNER JOIN (\n  SELECT customer_id, MIN(order_date) AS first_date\n  FROM deliveries\n  GROUP BY customer_id\n) f ON f.customer_id = d.customer_id AND f.first_date = d.order_date;"
   ],

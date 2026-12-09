@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "integer_division", "date_boundary", "empty_table"],
   "track": "advanced",
   "statementMd": "A user's **cohort date** (`cohort_date`) is the **earliest `event_date`** they ever appeared in `player_activity`.\n\nA user is **Day-1 retained** if they also have an activity row on **`cohort_date + 1 day`**.\n\nFor each `cohort_date`, compute:\n- `cohort_size`: distinct users whose first login was on `cohort_date`\n- `retained_d1`: distinct users from that cohort who logged in on `cohort_date + 1 day`\n- `d1_retention_rate`: `retained_d1 / cohort_size`, rounded to **2 decimal places**\n\nOrder by `cohort_date ASC`.",
-  "constraintsMd": "- A user can have multiple rows on `cohort_date + 1 day` (do NOT double-count them in `retained_d1`!).\n- Watch out for PostgreSQL integer division (`retained_d1 / cohort_size = 0` without `1.0 *`).",
+  "constraintsMd": "- A user can have multiple rows on `cohort_date + 1 day` (do NOT double-count them in `retained_d1`!).\n- Your query must return the same rates on MySQL 8 and PostgreSQL 16.",
   "dialectNotes": {
     "mysql": "Compute `first_seen` per `player_id`, then `LEFT JOIN` deduplicated `(player_id, event_date)` on `event_date = DATE_ADD(cohort_date, INTERVAL 1 DAY)`.",
     "postgres": "Use `event_date = cohort_date + 1` and multiply numerator by `1.0` before dividing (`ROUND((1.0 * COUNT(r.player_id) / COUNT(c.player_id))::numeric, 2)`).",
@@ -21,8 +21,8 @@
     ]
   },
   "hints": [
-    "What happens if Player 1 logs in twice on Day-1 (`cohort_date + 1`) and you `LEFT JOIN player_activity` directly without deduplicating?",
-    "Create CTE `cohorts` (`SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id`) and CTE `daily` (`SELECT DISTINCT player_id, event_date FROM player_activity`), then `LEFT JOIN` on `cohort_date + 1 day`.",
+    "If a player logs in twice on the day after their first login, how many times should they count as retained?",
+    "Joining raw activity rows double-counts players, and PostgreSQL truncates integer division (multiply by `1.0`). Create CTE `cohorts` (`SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id`) and CTE `daily` (`SELECT DISTINCT player_id, event_date FROM player_activity`), then `LEFT JOIN` on `cohort_date + 1 day`.",
     "WITH cohorts AS (SELECT player_id, MIN(event_date) AS cohort_date FROM player_activity GROUP BY player_id),\ndaily AS (SELECT DISTINCT player_id, event_date FROM player_activity)\nSELECT c.cohort_date, COUNT(*) AS cohort_size, COUNT(d.player_id) AS retained_d1,\n  ROUND(1.0 * COUNT(d.player_id) / COUNT(*), 2) AS d1_retention_rate\nFROM cohorts c\nLEFT JOIN daily d ON d.player_id = c.player_id AND d.event_date = DATE_ADD(c.cohort_date, INTERVAL 1 DAY)\nGROUP BY c.cohort_date\nORDER BY c.cohort_date;"
   ],
   "schemaMetadata": {

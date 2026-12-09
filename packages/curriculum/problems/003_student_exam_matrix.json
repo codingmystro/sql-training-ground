@@ -20,7 +20,7 @@
     ]
   },
   "hints": [
-    "Why does `LEFT JOIN` from `students` directly to `examinations` miss subjects a student never took?",
+    "Where do the rows for subjects a student never took come from?",
     "Build the full grid with `students CROSS JOIN subjects`, then `LEFT JOIN examinations` on both `student_id` and `subject_name`.",
     "SELECT s.student_id, s.student_name, sub.subject_name, COUNT(e.student_id) AS attended_exams\nFROM students s\nCROSS JOIN subjects sub\nLEFT JOIN examinations e\n  ON e.student_id = s.student_id AND e.subject_name = sub.subject_name\nGROUP BY s.student_id, s.student_name, sub.subject_name\nORDER BY s.student_id, sub.subject_name;"
   ],

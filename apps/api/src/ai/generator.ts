@@ -35,7 +35,13 @@ CRITICAL RULES:
 2. DDL must work cleanly on BOTH MySQL 8.0 and PostgreSQL 16 (use DATETIME in MySQL and TIMESTAMP in Postgres; DECIMAL(10,2) in MySQL and NUMERIC(10,2) in Postgres).
 3. Include at least 2 "public" test cases AND at least 3 "hidden" edge-case test cases (including an empty-table case and cases specifically targeting the requested traps!).
 4. reference.mysqlSql and reference.postgresSql MUST return 100% identical column names, row counts, ordering (include deterministic ORDER BY), and values on EVERY test case.
-5. Include at least 1 realistic reference.buggyQueries entry (valid SQL syntax, no syntax typos!) whose mustFailTestIds reference real hidden testCase ids that catch that exact logical/edge-case trap!`;
+5. Include at least 2 realistic reference.buggyQueries entries, each a DIFFERENT mistake learners really make (valid SQL syntax, no syntax typos!), whose mustFailTestIds reference real testCase ids that catch that exact logical/edge-case trap!
+6. statementMd and constraintsMd are shown to the learner, including in blind mock tests. They state WHAT the result must contain (columns, rows, ordering, edge-case requirements such as "customers with no orders still appear"). They must NOT name the SQL functions, clauses or joins that solve the problem, must NOT explain how a trap works, and must NOT contain "Trap:" or "Tip:" notes. The why and how belong in hints[1] and reference.explanationMd.
+7. hints has exactly 3 tiers:
+   - hints[0] (Nudge): ONE guiding question ending with "?". No code, no backticks, no SQL function or clause names, no explanation of the mechanism. Example: "What should happen to an employee who has no bonus row at all?"
+   - hints[1] (Approach): names the likely mistake and the technique to use (function names allowed), but no full query.
+   - hints[2] (Near-Answer): an SQL skeleton.
+8. gradingRules.orderSensitive is false by default. Set it to true ONLY when statementMd explicitly requires a specific row order.`;
 
 function buildUserPrompt(req: GenerateProblemRequest, previousErrors?: string[]): string {
   const skill = SKILL_MAP[req.skillId];
@@ -60,13 +66,13 @@ Output JSON structure (exact keys):
   "traps": ${JSON.stringify(req.traps.length > 0 ? req.traps : ["empty_table"])},
   "track": "${skill.track}",
   "statementMd": "Clear Markdown problem statement specifying exact output column names and ORDER BY.",
-  "constraintsMd": "Markdown bullet list of constraints and edge-case notes.",
+  "constraintsMd": "Markdown bullet list of result requirements and data facts only (no solution hints).",
   "dialectNotes": {
     "mysql": "MySQL 8 tip",
     "postgres": "PostgreSQL 16 tip",
     "keyDifferences": ["Key difference 1"]
   },
-  "hints": ["Tier 1 conceptual nudge", "Tier 2 structural strategy", "Tier 3 SQL skeleton"],
+  "hints": ["One guiding question with no code?", "Likely mistake + technique to use (no full query)", "SQL skeleton"],
   "schemaMetadata": {
     "tables": [
       {
@@ -94,7 +100,7 @@ Output JSON structure (exact keys):
     }
   ],
   "gradingRules": {
-    "orderSensitive": true,
+    "orderSensitive": false,
     "columnNameSensitive": true,
     "floatTolerance": 0.00001,
     "allowDml": false
@@ -110,6 +116,13 @@ Output JSON structure (exact keys):
         "sql": "SELECT ...",
         "trapTag": "${req.traps[0] ?? "empty_table"}",
         "mustFailTestIds": ["tc_hidden_1"]
+      },
+      {
+        "label": "A second, different common mistake",
+        "dialect": "both",
+        "sql": "SELECT ...",
+        "trapTag": "${req.traps[1] ?? req.traps[0] ?? "empty_table"}",
+        "mustFailTestIds": ["tc_hidden_2"]
       }
     ]
   }

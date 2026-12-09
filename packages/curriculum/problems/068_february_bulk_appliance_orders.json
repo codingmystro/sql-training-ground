@@ -18,7 +18,7 @@
     "keyDifferences": ["On both engines, `BETWEEN '2026-02-01' AND '2026-02-28'` casts `'2026-02-28'` to midnight `00:00:00` and drops every order placed later that day."]
   },
   "hints": [
-    "What happens to an order placed at `2026-02-28 15:00:00` if your upper date filter treats `'2026-02-28'` as midnight?",
+    "What happens to an order placed at 15:00 on February 28 if your upper date filter treats 2026-02-28 as midnight?",
     "Use a half-open timestamp range (`ordered_at >= '2026-02-01 00:00:00' AND ordered_at < '2026-03-01 00:00:00'`), join `products`, group by `(p.product_id, p.name)`, and filter with `HAVING SUM(o.units) >= 100`.",
     "SELECT p.name, SUM(o.units) AS total_units\nFROM products p\nINNER JOIN orders o ON o.product_id = p.product_id\nWHERE o.ordered_at >= '2026-02-01 00:00:00'\n  AND o.ordered_at < '2026-03-01 00:00:00'\nGROUP BY p.product_id, p.name\nHAVING SUM(o.units) >= 100;"
   ],

@@ -7,6 +7,12 @@ import {
 } from "@stg/shared";
 import type { SandboxRunner } from "./types.js";
 
+/**
+ * Every problem must prove its tests reject at least this many distinct, realistic mistakes.
+ * One buggy query only proves that a single kind of mistake is caught.
+ */
+export const MIN_BUGGY_QUERIES = 2;
+
 export interface VerificationStageReport {
   stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check";
   passed: boolean;
@@ -148,9 +154,11 @@ export async function verifyProblem(
 
   // Stage 3: Mutation / Trap strength verification
   if (stage1.passed && stage2.passed) {
-    if (problem.reference.buggyQueries.length === 0) {
+    if (problem.reference.buggyQueries.length < MIN_BUGGY_QUERIES) {
       stage3.passed = false;
-      stage3.errors.push("Problem must define at least 1 buggyQuery to verify hidden test strength.");
+      stage3.errors.push(
+        `Problem must define at least ${MIN_BUGGY_QUERIES} buggyQueries to verify hidden test strength (found ${problem.reference.buggyQueries.length}).`
+      );
     }
 
     for (const buggy of problem.reference.buggyQueries) {

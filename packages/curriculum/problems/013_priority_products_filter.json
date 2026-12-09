@@ -8,18 +8,18 @@
   "estimatedMinutes": 8,
   "primarySkill": "select_filter_basics",
   "secondarySkills": [],
-  "traps": ["empty_table", "single_row_or_all_same"],
+  "traps": ["empty_table"],
   "track": "sql50_core",
   "statementMd": "Return `product_id` and `sku` for products that are **in stock** (`stock_qty > 0`) AND satisfy **at least one** of the following:\n- `is_recyclable = 'Y'` AND `is_low_fat = 'Y'`, OR\n- `priority_tier = 1`.\n\nOrder the result by `product_id ASC`.",
-  "constraintsMd": "- Watch SQL operator precedence: `AND` binds tighter than `OR`, so missing parentheses around the `OR` branch leaks out-of-stock `priority_tier = 1` items!",
+  "constraintsMd": "- An out-of-stock product (`stock_qty = 0`) is never returned, even when `priority_tier = 1`.",
   "dialectNotes": {
     "mysql": "Standard ANSI boolean precedence (`AND` before `OR`). Always wrap mixed `OR` clauses in parentheses.",
     "postgres": "Identical ANSI boolean precedence.",
     "keyDifferences": ["No dialect difference — pure relational logic and operator precedence."]
   },
   "hints": [
-    "Does `WHERE stock_qty > 0 AND is_recyclable = 'Y' AND is_low_fat = 'Y' OR priority_tier = 1` check `stock_qty > 0` for `priority_tier = 1`?",
-    "Wrap the `OR` condition in parentheses: `WHERE stock_qty > 0 AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)`.",
+    "Does an out-of-stock product with priority tier 1 appear in your result?",
+    "`AND` binds tighter than `OR`, so without parentheses the stock check only applies to the first branch. Wrap the `OR` condition in parentheses: `WHERE stock_qty > 0 AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)`.",
     "SELECT product_id, sku\nFROM products\nWHERE stock_qty > 0\n  AND ((is_recyclable = 'Y' AND is_low_fat = 'Y') OR priority_tier = 1)\nORDER BY product_id;"
   ],
   "schemaMetadata": {
@@ -62,7 +62,7 @@
       "id": "tc_hidden_precedence_trap",
       "name": "Hidden: Out-of-Stock Priority Tier 1 (Precedence Trap)",
       "visibility": "hidden",
-      "trapsTested": ["single_row_or_all_same"],
+      "trapsTested": [],
       "description": "Missing parentheses around OR leaks priority_tier = 1 items with stock_qty = 0.",
       "seedMysql": "INSERT INTO products VALUES (10, 'OOS-P1', 'N', 'N', 1, 0), (11, 'IN-P1', 'N', 'N', 1, 3), (12, 'OOS-ECO', 'Y', 'Y', 3, 0);",
       "seedPostgres": "INSERT INTO products VALUES (10, 'OOS-P1', 'N', 'N', 1, 0), (11, 'IN-P1', 'N', 'N', 1, 3), (12, 'OOS-ECO', 'Y', 'Y', 3, 0);"
@@ -88,6 +88,13 @@
         "sql": "SELECT product_id, sku FROM products WHERE stock_qty > 0 AND is_recyclable = 'Y' AND is_low_fat = 'Y' OR priority_tier = 1 ORDER BY product_id",
         "trapTag": "single_row_or_all_same",
         "mustFailTestIds": ["tc_hidden_precedence_trap"]
+      },
+      {
+        "label": "Reads 'both flags' as 'either flag' (OR instead of AND between the two Y flags)",
+        "dialect": "both",
+        "sql": "SELECT product_id, sku FROM products WHERE stock_qty > 0 AND ((is_recyclable = 'Y' OR is_low_fat = 'Y') OR priority_tier = 1) ORDER BY product_id ASC",
+        "trapTag": "single_row_or_all_same",
+        "mustFailTestIds": ["tc_public_basic"]
       }
     ]
   }

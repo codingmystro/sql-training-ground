@@ -18,7 +18,7 @@
     "keyDifferences": ["No dialect differences — `UNION ALL` across the three fixed bands is portable and guarantees zero-count bands never disappear."]
   },
   "hints": [
-    "What happens to the `'Average'` band if no customer in the table has an income between 20000 and 50000?",
+    "What happens to the Average band if no customer in the table has an income between 20000 and 50000?",
     "Grouping rows with `GROUP BY CASE ...` drops empty bands. Instead, construct all three fixed bands explicitly (via `UNION ALL` of three filtered counts, or a 3-row category table `LEFT JOIN`ed to `accounts`), and check inclusive boundaries `>= 20000` and `<= 50000`.",
     "SELECT 'Low' AS category, COUNT(CASE WHEN income < 20000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'Average' AS category, COUNT(CASE WHEN income >= 20000 AND income <= 50000 THEN 1 END) AS accounts_count FROM accounts\nUNION ALL\nSELECT 'High' AS category, COUNT(CASE WHEN income > 50000 THEN 1 END) AS accounts_count FROM accounts;"
   ],

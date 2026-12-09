@@ -18,7 +18,7 @@
     "keyDifferences": ["Both engines execute correlated aggregate subqueries cleanly via hash aggregation."]
   },
   "hints": [
-    "What happens if you use `>=` instead of `>` for a category containing only one item?",
+    "Can a product in a one-product category ever be above its category's average?",
     "Compare each row's `price` against `(SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category)` (or use `AVG(price) OVER (PARTITION BY category)` in a CTE).",
     "SELECT p.product_id, p.category, p.price\nFROM items p\nWHERE p.price > (\n  SELECT AVG(p2.price) FROM items p2 WHERE p2.category = p.category\n)\nORDER BY p.category, p.price DESC, p.product_id;"
   ],
