@@ -23,11 +23,15 @@ export const MAX_SQL_PREVIEW_LINES = 40;
 const FOOTER_LINE =
   "Paste this report to Claude or Antigravity to get targeted practice problems.";
 
-function formatIsoDate(value: string | Date): string {
-  if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
-  }
-  return value.slice(0, 10);
+export function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatEventDate(ts: string): string {
+  return ts.slice(0, 10);
 }
 
 function formatDialect(dialect: Dialect): string {
@@ -71,6 +75,7 @@ function sqlCodeFence(sql: string): string {
 interface RepeatedWrongEntry {
   problem: ProblemDefinition;
   wrongCount: number;
+  solvedLater: boolean;
   dialects: Dialect[];
   traps: TrapTag[];
   latestWrong: SubmissionEvaluatedEvent;
@@ -81,7 +86,7 @@ interface HeavyHelpEntry {
   maxHintTier: 0 | 1 | 2 | 3;
   viewedSolution: boolean;
   latestHelpTs: string;
-  solvedCleanly: boolean;
+  solvedSince: boolean;
   needsIndependentRetry: boolean;
 }
 
@@ -122,11 +127,11 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
     }
   }
 
-  const exportedDate = formatIsoDate(now);
+  const exportedDate = formatLocalDate(now);
   let dataRangeLabel = "No attempts yet";
   if (validEvents.length > 0) {
-    const firstDate = formatIsoDate(validEvents[0]!.ts);
-    const lastDate = formatIsoDate(validEvents[validEvents.length - 1]!.ts);
+    const firstDate = formatEventDate(validEvents[0]!.ts);
+    const lastDate = formatEventDate(validEvents[validEvents.length - 1]!.ts);
     dataRangeLabel = firstDate === lastDate ? firstDate : `${firstDate} to ${lastDate}`;
   }
 
@@ -158,7 +163,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
     sections.push(["## Weakest Skills", "", "No attempts yet."].join("\n"));
   } else {
     const rows = weakestSkills.map((s) => {
-      const lastPracticed = s.lastPracticedAt ? formatIsoDate(s.lastPracticedAt) : "—";
+      const lastPracticed = s.lastPracticedAt ? formatEventDate(s.lastPracticedAt) : "—";
       return `| \`${s.skillId}\` — ${s.name} | ${s.masteryScore}% | ${s.attempts} | ${lastPracticed} |`;
     });
     sections.push(
@@ -193,7 +198,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
   } else {
     const rows = hitTraps.map((t) => {
       const hitPct = `${Math.round(t.failRate * 100)}%`;
-      const lastHit = t.lastHitAt ? formatIsoDate(t.lastHitAt) : "—";
+      const lastHit = t.lastHitAt ? formatEventDate(t.lastHitAt) : "—";
       return `| \`${t.trapId}\` — ${t.label} | ${t.hits} / ${t.exposures} | ${hitPct} | ${lastHit} |`;
     });
     sections.push(
@@ -207,7 +212,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
     );
   }
 
-  // 4. Problems with repeated wrong answers (>= 2 non-AC, max 10, most wrong first)
+  // 4. Problems with repeated wrong answers (>= 2 non-AC, max 10, unsolved first then most wrong)
   const wrongSubsByProblem = new Map<string, SubmissionEvaluatedEvent[]>();
   for (const sub of validSubmissions) {
     if (sub.verdict === "AC") continue;
@@ -232,9 +237,17 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
     }
 
     const latestWrong = wrongSubs[wrongSubs.length - 1]!;
+    const solvedLater = validSubmissions.some(
+      (sub) =>
+        sub.problemId === problemId &&
+        sub.verdict === "AC" &&
+        compareEventsChronologically(sub, latestWrong) > 0
+    );
+
     repeatedWrong.push({
       problem,
       wrongCount: wrongSubs.length,
+      solvedLater,
       dialects: Array.from(dialectSet),
       traps: Array.from(trapSet),
       latestWrong,
@@ -243,6 +256,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
 
   repeatedWrong.sort(
     (a, b) =>
+      Number(a.solvedLater) - Number(b.solvedLater) ||
       b.wrongCount - a.wrongCount ||
       b.latestWrong.ts.localeCompare(a.latestWrong.ts) ||
       a.problem.id.localeCompare(b.problem.id)
@@ -261,6 +275,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
     );
   } else {
     const blocks = topRepeatedWrong.map((entry, idx) => {
+      const statusLabel = entry.solvedLater ? "Solved later" : "Still unsolved";
       const dialectList = entry.dialects.map(formatDialect).join(", ");
       const trapList =
         entry.traps.length > 0
@@ -271,8 +286,9 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
 
       const lines = [
         `### ${idx + 1}. ${entry.problem.title} (\`${entry.problem.slug}\`)`,
+        `- **Status:** ${statusLabel}`,
         `- **Dialect(s):** ${dialectList}`,
-        `- **Wrong Attempts:** ${entry.wrongCount} (latest: ${entry.latestWrong.verdict} on ${formatDialect(entry.latestWrong.dialect)}, ${formatIsoDate(entry.latestWrong.ts)})`,
+        `- **Wrong Attempts:** ${entry.wrongCount} (latest: ${entry.latestWrong.verdict} on ${formatDialect(entry.latestWrong.dialect)}, ${formatEventDate(entry.latestWrong.ts)})`,
         `- **Traps Hit:** ${trapList}`,
         "",
         sqlCodeFence(sqlBody),
@@ -348,7 +364,7 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
       maxHintTier: info.maxHintTier,
       viewedSolution: info.viewedSolution,
       latestHelpTs: info.latestHelpTs,
-      solvedCleanly: solvedAny && !needsIndependentRetry,
+      solvedSince: solvedAny && !needsIndependentRetry,
       needsIndependentRetry,
     });
   }
@@ -377,8 +393,8 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
       const skillName = SKILL_MAP[entry.problem.primarySkill]?.name ?? entry.problem.primarySkill;
       const status = entry.needsIndependentRetry
         ? "Needs independent retry"
-        : entry.solvedCleanly
-          ? "Solved cleanly since"
+        : entry.solvedSince
+          ? "Solved since"
           : "Unsolved";
       return `- **${entry.problem.title}** (\`${entry.problem.slug}\`, ${entry.problem.difficulty}, ${skillName}) — ${reasons.join(" + ")} · ${status}`;
     });

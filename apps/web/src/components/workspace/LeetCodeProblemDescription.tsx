@@ -10,6 +10,7 @@ import {
   Copy,
   KeyRound,
   Lightbulb,
+  Sparkles,
 } from "lucide-react";
 import { SKILL_MAP, TRAP_MAP } from "@stg/shared";
 import type { Dialect, ProblemExamplePreview, PublicProblemDetail } from "@/lib/types";
@@ -20,8 +21,7 @@ interface LeetCodeProblemDescriptionProps {
   problem: PublicProblemDetail;
   dialect: Dialect;
   examples: ProblemExamplePreview[];
-  revealedHintTier: 0 | 1 | 2 | 3;
-  onUnlockHint: (tier: 1 | 2 | 3) => void;
+  onOpenCoach?: () => void;
   blindMode?: boolean;
   blindQuestionIndex?: number;
 }
@@ -44,15 +44,13 @@ export function LeetCodeProblemDescription({
   problem,
   dialect,
   examples,
-  revealedHintTier,
-  onUnlockHint,
+  onOpenCoach,
   blindMode = false,
   blindQuestionIndex,
 }: LeetCodeProblemDescriptionProps) {
   const [showDdl, setShowDdl] = useState(false);
   const [copiedDdl, setCopiedDdl] = useState(false);
   const [showDialectNotes, setShowDialectNotes] = useState(false);
-  const [showHints, setShowHints] = useState(false);
   const [showTraps, setShowTraps] = useState(false);
 
   const primarySkillInfo = SKILL_MAP[problem.primarySkill];
@@ -298,48 +296,24 @@ export function LeetCodeProblemDescription({
           )}
         </div>
 
-        {/* Progressive Hints */}
-        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-          <button
-            type="button"
-            onClick={() => setShowHints((v) => !v)}
-            className="flex w-full items-center justify-between px-3 py-2 font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              {showHints ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              <span>Hints ({revealedHintTier}/3 unlocked)</span>
-            </span>
-          </button>
-          {showHints && (
-            <div className="space-y-2 border-t border-[var(--border-subtle)] px-3 py-2.5">
-              {([1, 2, 3] as const).map((tier) => {
-                const unlocked = revealedHintTier >= tier;
-                return (
-                  <div key={tier} className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5">
-                    {unlocked ? (
-                      <div className="text-[var(--text-primary)]">
-                        <span className="mr-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
-                          Hint {tier}:
-                        </span>
-                        {problem.hints[tier - 1] ?? ""}
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[var(--text-muted)]">Hint {tier}</span>
-                        <button
-                          type="button"
-                          onClick={() => onUnlockHint(tier)}
-                          className="font-semibold text-sky-600 hover:underline dark:text-sky-400"
-                        >
-                          Unlock
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        {/* Hints live in AI Coach tab (single sequential hint flow) */}
+        <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[var(--text-secondary)]">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+          <span>
+            Stuck? Open the{" "}
+            {onOpenCoach ? (
+              <button
+                type="button"
+                onClick={onOpenCoach}
+                className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                AI Coach
+              </button>
+            ) : (
+              <strong className="font-semibold text-[var(--text-primary)]">AI Coach</strong>
+            )}{" "}
+            tab for hints.
+          </span>
         </div>
 
         {/* Edge-Case Traps (Spoiler) */}

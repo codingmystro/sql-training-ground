@@ -3,6 +3,7 @@ import type { HistoryEvent, ProblemDefinition, SkillId, TrapTag } from "@stg/sha
 import { recomputeUserState } from "./recompute.js";
 import {
   buildWeaknessReportMarkdown,
+  formatLocalDate,
   MAX_REPEATED_WRONG_PROBLEMS,
   MAX_SQL_PREVIEW_LINES,
   MAX_WEAK_SKILLS,
@@ -73,7 +74,7 @@ function makeSub(
 }
 
 describe("buildWeaknessReportMarkdown", () => {
-  const fixedNow = new Date("2026-12-09T12:00:00.000Z");
+  const fixedNow = new Date(2026, 11, 9, 12, 0, 0);
 
   it("produces a valid report with 'No attempts yet' when history is empty", () => {
     const problems = [
@@ -320,18 +321,22 @@ describe("buildWeaknessReportMarkdown", () => {
       .filter((line) => line.startsWith("| `"));
     expect(skillRows).toHaveLength(MAX_WEAK_SKILLS);
 
-    // Repeated wrong problems capped at 10, sorted descending by wrongCount (p_11 with 12 wrong first, p_01 with 2 wrong excluded)
+    // Repeated wrong problems capped at 10: Still unsolved problems (p_09..p_01) come BEFORE Solved later (p_11, p_10)
     const wrongSection = md.slice(idxWrong, idxHelp);
     const problemHeadings = wrongSection
       .split("\n")
       .filter((line) => line.startsWith("### "));
     expect(problemHeadings).toHaveLength(MAX_REPEATED_WRONG_PROBLEMS);
-    expect(problemHeadings[0]).toContain("Problem 11");
-    expect(problemHeadings[9]).toContain("Problem 2");
+    expect(problemHeadings[0]).toContain("Problem 9");
+    expect(problemHeadings[8]).toContain("Problem 1");
+    expect(problemHeadings[9]).toContain("Problem 11");
     expect(wrongSection).not.toContain("### 11.");
+    expect(wrongSection).not.toContain("Problem 10");
+    expect(wrongSection).toContain("- **Status:** Still unsolved");
+    expect(wrongSection).toContain("- **Status:** Solved later");
     expect(wrongSection).toContain("SELECT 'p_11_attempt_12';");
 
-    // Heavy help includes p_01 (Hint 3), p_02 (Viewed solution), p_11 (hintsUsedMaxTier: 2), excludes p_03 (Hint 1 only)
+    // Heavy help includes p_01 (Hint 3), p_02 (Viewed solution), p_11 (hintsUsedMaxTier: 2, Solved since), excludes p_03 (Hint 1 only)
     const helpSection = md.slice(idxHelp, idxFooter);
     expect(helpSection).toContain("Problem 1");
     expect(helpSection).toContain("Hint 3");
@@ -339,12 +344,53 @@ describe("buildWeaknessReportMarkdown", () => {
     expect(helpSection).toContain("Viewed solution");
     expect(helpSection).toContain("Problem 11");
     expect(helpSection).toContain("Hint 2");
+    expect(helpSection).toContain("Solved since");
+    expect(helpSection).not.toContain("Solved cleanly since");
     expect(helpSection).not.toContain("Problem 3");
 
     // Traps table includes both traps with counts
     const trapSection = md.slice(idxTraps, idxWrong);
     expect(trapSection).toContain("`null_not_in`");
     expect(trapSection).toContain("`left_join_where_trap`");
+  });
+
+  it("marks problems solved earlier then failing later as Still unsolved and sorts them before Solved later", () => {
+    const pSolvedLater = makeProblem("p1", "solved-later", "Solved Later", "select_filter_basics", []);
+    const pRegressed = makeProblem("p2", "regressed", "Regressed On Review", "group_by_having", []);
+
+    const events: HistoryEvent[] = [
+      // p1: 4 WAs, then solved later with AC
+      makeSub({ eventId: "01A1", ts: "2026-12-01T10:00:00.000Z", problemId: "p1", verdict: "WA" }),
+      makeSub({ eventId: "01A2", ts: "2026-12-01T10:05:00.000Z", problemId: "p1", verdict: "WA" }),
+      makeSub({ eventId: "01A3", ts: "2026-12-01T10:10:00.000Z", problemId: "p1", verdict: "WA" }),
+      makeSub({ eventId: "01A4", ts: "2026-12-01T10:15:00.000Z", problemId: "p1", verdict: "WA" }),
+      makeSub({ eventId: "01A5", ts: "2026-12-01T10:20:00.000Z", problemId: "p1", verdict: "AC", passedTests: 2, failedTestIds: [] }),
+      // p2: AC earlier on MySQL, then 2 WAs later on PostgreSQL without a newer AC
+      makeSub({ eventId: "01B1", ts: "2026-12-02T10:00:00.000Z", problemId: "p2", dialect: "mysql", verdict: "AC", passedTests: 2, failedTestIds: [] }),
+      makeSub({ eventId: "01B2", ts: "2026-12-05T10:00:00.000Z", problemId: "p2", dialect: "postgres", verdict: "WA" }),
+      makeSub({ eventId: "01B3", ts: "2026-12-05T10:05:00.000Z", problemId: "p2", dialect: "postgres", verdict: "WA" }),
+    ];
+
+    const problems = [pSolvedLater, pRegressed];
+    const userState = recomputeUserState(problems, events, fixedNow);
+    const md = buildWeaknessReportMarkdown({ problems, events, userState, now: fixedNow });
+
+    const idxRegressed = md.indexOf("### 1. Regressed On Review");
+    const idxSolvedLater = md.indexOf("### 2. Solved Later");
+    expect(idxRegressed).toBeGreaterThan(0);
+    expect(idxSolvedLater).toBeGreaterThan(idxRegressed);
+    expect(md.slice(idxRegressed, idxSolvedLater)).toContain("- **Status:** Still unsolved");
+    expect(md.slice(idxSolvedLater)).toContain("- **Status:** Solved later");
+  });
+
+  it("uses local calendar date for Exported header and formatLocalDate", () => {
+    const earlyLocalMorning = new Date(2026, 11, 9, 0, 30, 0);
+    expect(formatLocalDate(earlyLocalMorning)).toBe("2026-12-09");
+
+    const problems = [makeProblem("p1", "local-date", "Local Date", "select_filter_basics", [])];
+    const userState = recomputeUserState(problems, [], earlyLocalMorning);
+    const md = buildWeaknessReportMarkdown({ problems, events: [], userState, now: earlyLocalMorning });
+    expect(md).toContain("- **Exported:** 2026-12-09");
   });
 
   it("uses a longer Markdown code fence when latest wrong SQL contains triple backticks", () => {

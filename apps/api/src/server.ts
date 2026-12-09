@@ -30,7 +30,7 @@ import {
   sortProblemsForCourse,
   type RecomputedUserState,
 } from "./adaptive/recompute.js";
-import { buildWeaknessReportMarkdown } from "./adaptive/weakness-report.js";
+import { buildWeaknessReportMarkdown, formatLocalDate } from "./adaptive/weakness-report.js";
 import { buildAdaptiveSession } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
@@ -823,7 +823,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     }
 
     const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10);
+    const dateStr = formatLocalDate(now);
     const markdown = buildWeaknessReportMarkdown({
       problems,
       events,

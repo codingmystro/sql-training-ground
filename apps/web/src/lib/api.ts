@@ -75,7 +75,8 @@ export const api = {
     const markdown = await res.text();
     const disposition = res.headers.get("content-disposition") ?? "";
     const match = disposition.match(/filename="?([^";]+)"?/i);
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const filename = match?.[1] ?? `weakness-report-${today}.md`;
     return { markdown, filename };
   },

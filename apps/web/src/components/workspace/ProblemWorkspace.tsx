@@ -288,14 +288,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     await api.saveDraft(problem.id, dialect, "").catch(() => undefined);
   }, [problem, dialect]);
 
-  const handleUnlockHint = async (tier: 1 | 2 | 3) => {
-    if (!problem) return;
-    if (tier > unlockedHintTier) {
-      setUnlockedHintTier(tier);
-      void api.recordHint({ problemId: problem.id, dialect, tier }).catch(() => undefined);
-    }
-  };
-
   const handleLoadSolution = async () => {
     if (!problem || solution || loadingSolution) return;
     setLoadingSolution(true);
@@ -703,8 +695,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   problem={problem}
                   dialect={dialect}
                   examples={examples}
-                  revealedHintTier={unlockedHintTier}
-                  onUnlockHint={(tier) => void handleUnlockHint(tier)}
+                  onOpenCoach={() => setLeftTab("coach")}
                   blindMode={isBlindMock}
                   blindQuestionIndex={sessionIdx >= 0 ? sessionIdx : undefined}
                 />
