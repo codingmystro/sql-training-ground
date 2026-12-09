@@ -75,6 +75,18 @@ export const PerformanceSpecSchema = z.object({
 });
 export type PerformanceSpec = z.infer<typeof PerformanceSpecSchema>;
 
+/**
+ * "Tidy this query" lesson: the editor starts with a working but clumsy query (same SQL
+ * on both engines). The lesson counts once an accepted answer has no neatness notes.
+ * The verifier proves the starter is correct and triggers every rule in targetRules.
+ */
+export const TidySpecSchema = z.object({
+  lesson: z.object({ order: z.number().int().positive(), title: z.string().min(1) }),
+  starterSql: z.string().min(1),
+  targetRules: z.array(z.string().min(1)).min(1),
+});
+export type TidySpec = z.infer<typeof TidySpecSchema>;
+
 export const GradingRulesSchema = z.object({
   orderSensitive: z.boolean().default(false),
   columnNameSensitive: z.boolean().default(true),
@@ -126,6 +138,7 @@ export const ProblemDefinitionSchema = z.object({
   }),
 
   performance: PerformanceSpecSchema.optional(),
+  tidy: TidySpecSchema.optional(),
 
   verificationMeta: z
     .object({
@@ -175,6 +188,8 @@ export interface PublicProblemDetail {
   /** True when submits also run the big-data speed check. */
   hasSpeedCheck?: boolean;
   speedLesson?: { order: number; title: string };
+  /** Set for "tidy this query" lessons: the editor starts with this query. */
+  starterSql?: string;
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;
@@ -184,5 +199,7 @@ export interface PublicProblemDetail {
     needsIndependentRetry?: boolean;
     mysqlFast?: boolean;
     postgresFast?: boolean;
+    mysqlNeat?: boolean;
+    postgresNeat?: boolean;
   };
 }

@@ -82,13 +82,17 @@ function courseItems(problems: ProblemListItem[], level: CourseLevel): ProblemLi
       .filter((p) => p.speedLesson)
       .sort((a, b) => (a.speedLesson?.order ?? 0) - (b.speedLesson?.order ?? 0));
   }
-  return problems.filter((p) => p.difficulty === level);
+  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson);
 }
 
 /** A lesson is done when solved without peeking; in Course 4 the answer must also be fast. */
 function lessonDone(p: ProblemListItem, level: CourseLevel): boolean {
   if (p.status.needsIndependentRetry) return false;
-  if (level === "faster") return Boolean(p.status.mysqlFast || p.status.postgresFast);
+  if (level === "faster") {
+    return p.isTidyLesson
+      ? Boolean(p.status.mysqlNeat || p.status.postgresNeat)
+      : Boolean(p.status.mysqlFast || p.status.postgresFast);
+  }
   return p.status.mysqlSolved || p.status.postgresSolved;
 }
 
@@ -311,7 +315,9 @@ export default function DashboardPage() {
   const byGroup = new Map<string, ProblemListItem[]>();
   if (selectedCourse === "faster") {
     // One chapter, in lesson order (grouping by skill would scramble it).
-    byGroup.set("faster_speed", courseProblems);
+    byGroup.set("faster_speed", courseProblems.filter((p) => !p.isTidyLesson));
+    const tidy = courseProblems.filter((p) => p.isTidyLesson);
+    if (tidy.length > 0) byGroup.set("faster_tidy", tidy);
   }
   for (const p of selectedCourse === "faster" ? [] : courseProblems) {
     const group = skillMetaById.get(p.primarySkill)?.group ?? "other";
@@ -322,7 +328,7 @@ export default function DashboardPage() {
   const courseChapters: Array<{ key: string; title: string; problems: ProblemListItem[]; done: number }> = [];
   const leftovers: ProblemListItem[] = [];
   for (const [group, list] of byGroup) {
-    if (list.length < 2 && group !== "faster_speed") {
+    if (list.length < 2 && !group.startsWith("faster_")) {
       leftovers.push(...list);
       continue;
     }
@@ -331,7 +337,9 @@ export default function DashboardPage() {
       title:
         group === "faster_speed"
           ? "Speed: read less data"
-          : (groupLabelById.get(group) ?? group).replace(/^[A-Z]\.\s*/, ""),
+          : group === "faster_tidy"
+            ? "Tidy: same answer, easier to read"
+            : (groupLabelById.get(group) ?? group).replace(/^[A-Z]\.\s*/, ""),
       problems: list,
       done: 0,
     });
@@ -912,7 +920,9 @@ function ProblemRow({
 }) {
   const solvedAny = problem.status.mysqlSolved || problem.status.postgresSolved;
   const needsRetry = Boolean(problem.status.needsIndependentRetry);
-  const fastAny = Boolean(problem.status.mysqlFast || problem.status.postgresFast);
+  const fastAny = problem.isTidyLesson
+    ? Boolean(problem.status.mysqlNeat || problem.status.postgresNeat)
+    : Boolean(problem.status.mysqlFast || problem.status.postgresFast);
   const solvedCleanly = (speedCourse ? fastAny : solvedAny) && !needsRetry;
   const solvedButSlow = speedCourse && solvedAny && !fastAny && !needsRetry;
 
@@ -945,7 +955,7 @@ function ProblemRow({
             )}
             {solvedButSlow && (
               <span className="shrink-0 rounded-full border border-sky-500/35 bg-sky-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-sky-800 dark:text-sky-300">
-                Correct · make it faster
+                {problem.isTidyLesson ? "Correct · make it neater" : "Correct · make it faster"}
               </span>
             )}
           </div>

@@ -59,7 +59,7 @@ async function main() {
         for (const err of stage.errors) {
           console.error(`       ERROR: ${err}`);
         }
-        if (stage.stage === "performance_check") {
+        if (stage.stage === "performance_check" || stage.stage === "tidy_check") {
           for (const d of stage.details) console.log(`       ${d}`);
         }
       }

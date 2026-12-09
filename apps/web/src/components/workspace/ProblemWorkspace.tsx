@@ -191,9 +191,11 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           api.getDraft(res.problem.id, "postgres").catch(() => ({ sql: null })),
         ]);
         if (!active) return;
+        // "Tidy this query" lessons start from the clumsy query instead of an empty editor.
+        const starter = res.problem.starterSql ?? "";
         setSqlByDialect({
-          mysql: mysqlDraft.sql ?? "",
-          postgres: pgDraft.sql ?? "",
+          mysql: mysqlDraft.sql || starter,
+          postgres: pgDraft.sql || starter,
         });
       })
       .catch((err) => {
@@ -324,7 +326,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, timerEnabled, elapsedSec, activeSession]);
 
   const handleClear = useCallback(async () => {
-    setSqlByDialect((prev) => ({ ...prev, [dialect]: "" }));
+    setSqlByDialect((prev) => ({ ...prev, [dialect]: problem?.starterSql ?? "" }));
     setSaveStatus("idle");
     if (!problem) return;
     await api.saveDraft(problem.id, dialect, "").catch(() => undefined);

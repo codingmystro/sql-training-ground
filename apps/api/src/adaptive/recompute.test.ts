@@ -197,4 +197,14 @@ describe("speed check progress", () => {
     expect(prog.mysqlSolved).toBe(true);
     expect(prog.mysqlFast).toBe(false);
   });
+  it("marks a dialect neat only for an AC with zero neatness notes", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "d", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC", styleNotes: 2 },
+      { ...base, eventId: "e", ts: "2026-12-09T10:01:00.000Z", dialect: "postgres", verdict: "AC", styleNotes: 0 },
+      { ...base, eventId: "f", ts: "2026-12-09T10:02:00.000Z", dialect: "mysql", verdict: "WA", styleNotes: 0 },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlNeat).toBe(false);
+    expect(prog.postgresNeat).toBe(true);
+  });
 });
