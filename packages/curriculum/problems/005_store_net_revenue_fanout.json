@@ -104,6 +104,36 @@
     "floatTolerance": 1e-5,
     "allowDml": false
   },
+  "performance": {
+    "lesson": {
+      "order": 3,
+      "title": "Total each table before you join"
+    },
+    "description": "200 stores with 60,000 sales and 20,000 refunds; a few stores have no sales or no refunds.",
+    "datasetRows": 60000,
+    "maxRowsReadRatio": 5,
+    "seedPostgres": "INSERT INTO stores SELECT g, 'Store ' || g FROM generate_series(1, 200) AS g;\nINSERT INTO sales SELECT g, 1 + (g * 7) % 195, 5 + (g * 13) % 400 + 0.25 FROM generate_series(1, 60000) AS g;\nINSERT INTO refunds SELECT g, 6 + (g * 11) % 194, 1 + (g * 17) % 90 + 0.5 FROM generate_series(1, 20000) AS g;\nANALYZE stores; ANALYZE sales; ANALYZE refunds;",
+    "seedMysql": "INSERT INTO stores WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Store ', n) FROM g WHERE n <= 200;\nINSERT INTO sales WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, 1 + (n * 7) % 195, 5 + (n * 13) % 400 + 0.25 FROM g WHERE n <= 60000;\nINSERT INTO refunds WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, 6 + (n * 11) % 194, 1 + (n * 17) % 90 + 0.5 FROM g WHERE n <= 20000;\nANALYZE TABLE stores, sales, refunds;",
+    "slowQueries": [
+      {
+        "label": "Two subqueries per store, each scanning its whole table",
+        "dialect": "both",
+        "sql": "SELECT st.store_id, st.store_name, ROUND(COALESCE((SELECT SUM(s.amount) FROM sales s WHERE s.store_id = st.store_id), 0), 2) AS gross_sales, ROUND(COALESCE((SELECT SUM(r.refund_amount) FROM refunds r WHERE r.store_id = st.store_id), 0), 2) AS total_refunds, ROUND(COALESCE((SELECT SUM(s.amount) FROM sales s WHERE s.store_id = st.store_id), 0) - COALESCE((SELECT SUM(r.refund_amount) FROM refunds r WHERE r.store_id = st.store_id), 0), 2) AS net_revenue FROM stores st ORDER BY st.store_id ASC"
+      },
+      {
+        "label": "Refund total looked up per store, sales pre-aggregated",
+        "dialect": "both",
+        "sql": "WITH s AS (SELECT store_id, SUM(amount) AS gross FROM sales GROUP BY store_id) SELECT st.store_id, st.store_name, ROUND(COALESCE(s.gross, 0), 2) AS gross_sales, ROUND(COALESCE((SELECT SUM(r.refund_amount) FROM refunds r WHERE r.store_id = st.store_id), 0), 2) AS total_refunds, ROUND(COALESCE(s.gross, 0) - COALESCE((SELECT SUM(r.refund_amount) FROM refunds r WHERE r.store_id = st.store_id), 0), 2) AS net_revenue FROM stores st LEFT JOIN s ON s.store_id = st.store_id ORDER BY st.store_id ASC"
+      }
+    ],
+    "fastQueries": [
+      {
+        "label": "UNION ALL the two sides, then group once",
+        "dialect": "both",
+        "sql": "WITH t AS (SELECT store_id, amount AS s, 0 AS r FROM sales UNION ALL SELECT store_id, 0, refund_amount FROM refunds) SELECT st.store_id, st.store_name, ROUND(COALESCE(SUM(t.s), 0), 2) AS gross_sales, ROUND(COALESCE(SUM(t.r), 0), 2) AS total_refunds, ROUND(COALESCE(SUM(t.s), 0) - COALESCE(SUM(t.r), 0), 2) AS net_revenue FROM stores st LEFT JOIN t ON t.store_id = st.store_id GROUP BY st.store_id, st.store_name ORDER BY st.store_id"
+      }
+    ]
+  },
   "reference": {
     "mysqlSql": "WITH sales_agg AS (\n  SELECT store_id, SUM(amount) AS gross_sales\n  FROM sales\n  GROUP BY store_id\n),\nrefunds_agg AS (\n  SELECT store_id, SUM(refund_amount) AS total_refunds\n  FROM refunds\n  GROUP BY store_id\n)\nSELECT\n  st.store_id,\n  st.store_name,\n  ROUND(COALESCE(s.gross_sales, 0), 2) AS gross_sales,\n  ROUND(COALESCE(r.total_refunds, 0), 2) AS total_refunds,\n  ROUND(COALESCE(s.gross_sales, 0) - COALESCE(r.total_refunds, 0), 2) AS net_revenue\nFROM stores st\nLEFT JOIN sales_agg s ON s.store_id = st.store_id\nLEFT JOIN refunds_agg r ON r.store_id = st.store_id\nORDER BY st.store_id ASC",
     "postgresSql": "WITH sales_agg AS (\n  SELECT store_id, SUM(amount) AS gross_sales\n  FROM sales\n  GROUP BY store_id\n),\nrefunds_agg AS (\n  SELECT store_id, SUM(refund_amount) AS total_refunds\n  FROM refunds\n  GROUP BY store_id\n)\nSELECT\n  st.store_id,\n  st.store_name,\n  ROUND(COALESCE(s.gross_sales, 0), 2) AS gross_sales,\n  ROUND(COALESCE(r.total_refunds, 0), 2) AS total_refunds,\n  ROUND(COALESCE(s.gross_sales, 0) - COALESCE(r.total_refunds, 0), 2) AS net_revenue\nFROM stores st\nLEFT JOIN sales_agg s ON s.store_id = st.store_id\nLEFT JOIN refunds_agg r ON r.store_id = st.store_id\nORDER BY st.store_id ASC",

@@ -4,6 +4,8 @@ export interface SandboxQuerySpec {
   id: string;
   sql: string;
   timeoutMs?: number;
+  /** Run only when the query with this id succeeded (saves a second slow run of a timed-out query). */
+  onlyIfOk?: string;
 }
 
 export interface SandboxQueryOutcome {

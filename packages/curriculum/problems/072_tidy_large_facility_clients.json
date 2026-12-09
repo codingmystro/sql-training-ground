@@ -1,0 +1,184 @@
+{
+  "id": "cur_072_tidy_large_facility_clients",
+  "slug": "tidy-clients-with-large-facilities",
+  "version": 1,
+  "source": "curated",
+  "title": "Tidy: Clients With a Large Credit Facility",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "primarySkill": "exists_vs_in_traps",
+  "secondarySkills": [
+    "join_fanout_dedup"
+  ],
+  "traps": [
+    "join_fanout",
+    "tie_breaking",
+    "null_comparison",
+    "empty_table"
+  ],
+  "track": "advanced",
+  "statementMd": "List every SME client that has **at least one** credit facility with `limit_amount` of 1,000,000.00 or more. Return `client_id`, `client_name` and `sector`, one row per client, ordered by `client_id`.\n\n**This is a tidy lesson.** The editor starts with a query that already returns the right rows, but it builds duplicates and then removes them. Rewrite it so it returns the same rows and the neatness check after you pass says **Neat enough**.",
+  "constraintsMd": "- A client can have several large facilities; it is still listed once.\n- A limit of exactly 1,000,000.00 counts.\n- `limit_amount` can be `NULL` (not yet approved); that facility does not count.\n- Two different clients can share a name.",
+  "dialectNotes": {
+    "mysql": "Plain ANSI SQL; nothing engine-specific.",
+    "postgres": "Plain ANSI SQL; nothing engine-specific.",
+    "keyDifferences": [
+      "No dialect differences in this lesson."
+    ]
+  },
+  "hints": [
+    "Does the question need any column from the facilities table in the output?",
+    "Joining returns one row per matching facility, so the starter needs `DISTINCT` to undo the duplicates it created. Ask a yes/no question per client instead with `WHERE EXISTS (...)`, which never multiplies rows.",
+    "SELECT c.client_id, c.client_name, c.sector\nFROM clients c\nWHERE EXISTS (\n  SELECT 1 FROM facilities f\n  WHERE f.client_id = c.client_id AND ...\n)\nORDER BY c.client_id;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "clients",
+        "description": "SME borrowers.",
+        "columns": [
+          {
+            "name": "client_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "client_name",
+            "type": "VARCHAR(60)",
+            "nullable": false
+          },
+          {
+            "name": "sector",
+            "type": "VARCHAR(30)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "facilities",
+        "description": "Approved or pending credit facilities.",
+        "columns": [
+          {
+            "name": "facility_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "client_id",
+            "type": "INT",
+            "nullable": false
+          },
+          {
+            "name": "limit_amount",
+            "type": "DECIMAL(14,2)",
+            "nullable": true
+          }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE clients (client_id INT PRIMARY KEY, client_name VARCHAR(60) NOT NULL, sector VARCHAR(30) NOT NULL);\nCREATE TABLE facilities (facility_id INT PRIMARY KEY, client_id INT NOT NULL, limit_amount DECIMAL(14,2) NULL);",
+    "postgres": "CREATE TABLE clients (client_id INT PRIMARY KEY, client_name VARCHAR(60) NOT NULL, sector VARCHAR(30) NOT NULL);\nCREATE TABLE facilities (facility_id INT PRIMARY KEY, client_id INT NOT NULL, limit_amount NUMERIC(14,2) NULL);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_basic",
+      "name": "Client with two large facilities",
+      "visibility": "public",
+      "trapsTested": [
+        "join_fanout"
+      ],
+      "description": "One client has two facilities over the limit.",
+      "seedMysql": "INSERT INTO clients VALUES (1, 'An Phat Trading', 'Wholesale'), (2, 'Minh Long Foods', 'Food'), (3, 'Sao Viet Logistics', 'Transport');\nINSERT INTO facilities VALUES (10, 1, 1500000.0), (11, 1, 2000000.0), (12, 2, 300000.0), (13, 3, 1200000.0);",
+      "seedPostgres": "INSERT INTO clients VALUES (1, 'An Phat Trading', 'Wholesale'), (2, 'Minh Long Foods', 'Food'), (3, 'Sao Viet Logistics', 'Transport');\nINSERT INTO facilities VALUES (10, 1, 1500000.0), (11, 1, 2000000.0), (12, 2, 300000.0), (13, 3, 1200000.0);"
+    },
+    {
+      "id": "tc_public_none",
+      "name": "No large facility",
+      "visibility": "public",
+      "trapsTested": [],
+      "description": "Every facility is below the limit.",
+      "seedMysql": "INSERT INTO clients VALUES (1, 'Hoa Binh Textiles', 'Garments'), (2, 'Thanh Cong Steel', 'Manufacturing');\nINSERT INTO facilities VALUES (10, 1, 999999.99), (11, 2, 500000.0);",
+      "seedPostgres": "INSERT INTO clients VALUES (1, 'Hoa Binh Textiles', 'Garments'), (2, 'Thanh Cong Steel', 'Manufacturing');\nINSERT INTO facilities VALUES (10, 1, 999999.99), (11, 2, 500000.0);"
+    },
+    {
+      "id": "tc_hidden_boundary_null",
+      "name": "Exactly 1,000,000 and NULL limit",
+      "visibility": "hidden",
+      "trapsTested": [
+        "tie_breaking",
+        "null_comparison"
+      ],
+      "description": "Boundary value counts; a pending NULL limit does not.",
+      "seedMysql": "INSERT INTO clients VALUES (1, 'Dong A Paper', 'Manufacturing'), (2, 'Kim Son Seafood', 'Food'), (3, 'Phu Gia Retail', 'Retail');\nINSERT INTO facilities VALUES (10, 1, 1000000.0), (11, 2, NULL), (12, 3, 999999.99), (13, 3, 1000000.01);",
+      "seedPostgres": "INSERT INTO clients VALUES (1, 'Dong A Paper', 'Manufacturing'), (2, 'Kim Son Seafood', 'Food'), (3, 'Phu Gia Retail', 'Retail');\nINSERT INTO facilities VALUES (10, 1, 1000000.0), (11, 2, NULL), (12, 3, 999999.99), (13, 3, 1000000.01);"
+    },
+    {
+      "id": "tc_hidden_same_name",
+      "name": "Two clients share a name",
+      "visibility": "hidden",
+      "trapsTested": [
+        "join_fanout"
+      ],
+      "description": "Same name, different sectors, both with large facilities.",
+      "seedMysql": "INSERT INTO clients VALUES (1, 'Viet Hung', 'Construction'), (2, 'Viet Hung', 'Agriculture'), (3, 'Lam Dong Tea', 'Agriculture');\nINSERT INTO facilities VALUES (10, 1, 3000000.0), (11, 1, 1000000.0), (12, 2, 1100000.0), (13, 3, 100000.0);",
+      "seedPostgres": "INSERT INTO clients VALUES (1, 'Viet Hung', 'Construction'), (2, 'Viet Hung', 'Agriculture'), (3, 'Lam Dong Tea', 'Agriculture');\nINSERT INTO facilities VALUES (10, 1, 3000000.0), (11, 1, 1000000.0), (12, 2, 1100000.0), (13, 3, 100000.0);"
+    },
+    {
+      "id": "tc_hidden_empty",
+      "name": "No clients",
+      "visibility": "hidden",
+      "trapsTested": [
+        "empty_table"
+      ],
+      "description": "Both tables empty.",
+      "seedMysql": "",
+      "seedPostgres": ""
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 1e-05,
+    "allowDml": false
+  },
+  "tidy": {
+    "lesson": {
+      "order": 8,
+      "title": "Avoid duplicates instead of removing them"
+    },
+    "starterSql": "SELECT DISTINCT c.client_id, c.client_name, c.sector\nFROM clients c\nJOIN facilities f ON f.client_id = c.client_id\nWHERE f.limit_amount >= 1000000\nORDER BY c.client_id",
+    "targetRules": [
+      "distinct_over_join"
+    ]
+  },
+  "reference": {
+    "mysqlSql": "SELECT c.client_id, c.client_name, c.sector\nFROM clients c\nWHERE EXISTS (\n  SELECT 1\n  FROM facilities f\n  WHERE f.client_id = c.client_id\n    AND f.limit_amount >= 1000000\n)\nORDER BY c.client_id",
+    "postgresSql": "SELECT c.client_id, c.client_name, c.sector\nFROM clients c\nWHERE EXISTS (\n  SELECT 1\n  FROM facilities f\n  WHERE f.client_id = c.client_id\n    AND f.limit_amount >= 1000000\n)\nORDER BY c.client_id",
+    "explanationMd": "`EXISTS` asks one yes/no question per client, so no duplicates are created and no `DISTINCT` is needed. It also stops at the first large facility it finds.",
+    "buggyQueries": [
+      {
+        "label": "Joins without removing duplicates",
+        "dialect": "both",
+        "trapTag": "join_fanout",
+        "mustFailTestIds": [
+          "tc_public_basic",
+          "tc_hidden_same_name"
+        ],
+        "sql": "SELECT c.client_id, c.client_name, c.sector\nFROM clients c\nJOIN facilities f ON f.client_id = c.client_id\nWHERE f.limit_amount >= 1000000\nORDER BY c.client_id"
+      },
+      {
+        "label": "Uses > instead of >= on the limit",
+        "dialect": "both",
+        "trapTag": "tie_breaking",
+        "mustFailTestIds": [
+          "tc_hidden_boundary_null"
+        ],
+        "sql": "SELECT c.client_id, c.client_name, c.sector\nFROM clients c\nWHERE EXISTS (\n  SELECT 1\n  FROM facilities f\n  WHERE f.client_id = c.client_id\n    AND f.limit_amount > 1000000\n)\nORDER BY c.client_id"
+      }
+    ]
+  }
+}

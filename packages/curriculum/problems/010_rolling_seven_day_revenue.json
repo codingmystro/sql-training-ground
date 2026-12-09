@@ -89,6 +89,51 @@
     "floatTolerance": 1e-5,
     "allowDml": false
   },
+  "performance": {
+    "lesson": {
+      "order": 5,
+      "title": "Rolling totals without re-reading the table"
+    },
+    "description": "50,000 orders over three years, with several orders per day and regular days without orders.",
+    "datasetRows": 50000,
+    "maxRowsReadRatio": 5,
+    "seedPostgres": "INSERT INTO daily_orders SELECT g, DATE '2022-01-01' + (CASE WHEN (g * 37) % 1100 % 10 = 3 THEN (g * 37) % 1100 + 1 ELSE (g * 37) % 1100 END), (g * 13) % 500 + 0.25 FROM generate_series(1, 50000) AS g;\nANALYZE daily_orders;",
+    "seedMysql": "INSERT INTO daily_orders WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, DATE '2022-01-01' + INTERVAL (CASE WHEN (n * 37) % 1100 % 10 = 3 THEN (n * 37) % 1100 + 1 ELSE (n * 37) % 1100 END) DAY, (n * 13) % 500 + 0.25 FROM g WHERE n <= 50000;\nANALYZE TABLE daily_orders;",
+    "slowQueries": [
+      {
+        "label": "Rolling total as a subquery per day (PostgreSQL)",
+        "dialect": "postgres",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT d.order_date, ROUND(d.daily_revenue, 2) AS daily_revenue, ROUND((SELECT SUM(o.amount) FROM daily_orders o WHERE o.order_date BETWEEN d.order_date - 6 AND d.order_date), 2) AS rolling_7d_revenue FROM daily d ORDER BY d.order_date ASC"
+      },
+      {
+        "label": "Rolling total as a subquery per day (MySQL)",
+        "dialect": "mysql",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT d.order_date, ROUND(d.daily_revenue, 2) AS daily_revenue, ROUND((SELECT SUM(o.amount) FROM daily_orders o WHERE o.order_date BETWEEN d.order_date - INTERVAL 6 DAY AND d.order_date), 2) AS rolling_7d_revenue FROM daily d ORDER BY d.order_date ASC"
+      },
+      {
+        "label": "Self-join of the daily totals on a 7-day range (PostgreSQL)",
+        "dialect": "postgres",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT d1.order_date, ROUND(d1.daily_revenue, 2) AS daily_revenue, ROUND(SUM(d2.daily_revenue), 2) AS rolling_7d_revenue FROM daily d1 JOIN daily d2 ON d2.order_date BETWEEN d1.order_date - 6 AND d1.order_date GROUP BY d1.order_date, d1.daily_revenue ORDER BY d1.order_date ASC"
+      },
+      {
+        "label": "Self-join of the daily totals on a 7-day range (MySQL)",
+        "dialect": "mysql",
+        "sql": "WITH daily AS (SELECT order_date, SUM(amount) AS daily_revenue FROM daily_orders GROUP BY order_date) SELECT d1.order_date, ROUND(d1.daily_revenue, 2) AS daily_revenue, ROUND(SUM(d2.daily_revenue), 2) AS rolling_7d_revenue FROM daily d1 JOIN daily d2 ON d2.order_date BETWEEN d1.order_date - INTERVAL 6 DAY AND d1.order_date GROUP BY d1.order_date, d1.daily_revenue ORDER BY d1.order_date ASC"
+      }
+    ],
+    "fastQueries": [
+      {
+        "label": "Window over the raw orders, then one row per day (PostgreSQL)",
+        "dialect": "postgres",
+        "sql": "SELECT order_date, ROUND(SUM(amount), 2) AS daily_revenue, ROUND(SUM(SUM(amount)) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW), 2) AS rolling_7d_revenue FROM daily_orders GROUP BY order_date ORDER BY order_date"
+      },
+      {
+        "label": "Window over the raw orders, then one row per day (MySQL)",
+        "dialect": "mysql",
+        "sql": "SELECT order_date, ROUND(SUM(amount), 2) AS daily_revenue, ROUND(SUM(SUM(amount)) OVER (ORDER BY order_date RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW), 2) AS rolling_7d_revenue FROM daily_orders GROUP BY order_date ORDER BY order_date"
+      }
+    ]
+  },
   "reference": {
     "mysqlSql": "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT\n  order_date,\n  ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date ASC",
     "postgresSql": "WITH daily AS (\n  SELECT order_date, SUM(amount) AS daily_revenue\n  FROM daily_orders\n  GROUP BY order_date\n)\nSELECT\n  order_date,\n  ROUND(daily_revenue, 2) AS daily_revenue,\n  ROUND(SUM(daily_revenue) OVER (\n    ORDER BY order_date\n    RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW\n  ), 2) AS rolling_7d_revenue\nFROM daily\nORDER BY order_date ASC",

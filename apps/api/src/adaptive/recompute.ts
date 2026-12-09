@@ -57,6 +57,12 @@ export interface ProblemProgress {
   problemId: string;
   mysqlSolved: boolean;
   postgresSolved: boolean;
+  /** v1.3.0: AC that also passed the big-data speed check ("Faster and Cleaner SQL" course). */
+  mysqlFast: boolean;
+  postgresFast: boolean;
+  /** v1.3.0: AC with no neatness notes ("tidy this query" lessons). */
+  mysqlNeat: boolean;
+  postgresNeat: boolean;
   attempts: number;
   lastAttemptAt?: string;
   viewedSolution: boolean;
@@ -152,6 +158,10 @@ export function recomputeUserState(
       problemId: p.id,
       mysqlSolved: false,
       postgresSolved: false,
+      mysqlFast: false,
+      postgresFast: false,
+      mysqlNeat: false,
+      postgresNeat: false,
       attempts: 0,
       viewedSolution: false,
       needsIndependentRetry: false,
@@ -186,6 +196,10 @@ export function recomputeUserState(
         problemId: ev.problemId,
         mysqlSolved: false,
         postgresSolved: false,
+        mysqlFast: false,
+        postgresFast: false,
+        mysqlNeat: false,
+        postgresNeat: false,
         attempts: 0,
         viewedSolution: false,
         needsIndependentRetry: false,
@@ -208,6 +222,10 @@ export function recomputeUserState(
       problemId: sub.problemId,
       mysqlSolved: false,
       postgresSolved: false,
+      mysqlFast: false,
+      postgresFast: false,
+      mysqlNeat: false,
+      postgresNeat: false,
       attempts: 0,
       viewedSolution: false,
       needsIndependentRetry: false,
@@ -230,6 +248,14 @@ export function recomputeUserState(
     if (sub.verdict === "AC") {
       if (sub.dialect === "mysql") prog.mysqlSolved = true;
       if (sub.dialect === "postgres") prog.postgresSolved = true;
+      if (sub.styleNotes === 0) {
+        if (sub.dialect === "mysql") prog.mysqlNeat = true;
+        if (sub.dialect === "postgres") prog.postgresNeat = true;
+      }
+      if (sub.performanceStatus === "fast") {
+        if (sub.dialect === "mysql") prog.mysqlFast = true;
+        if (sub.dialect === "postgres") prog.postgresFast = true;
+      }
       priorWaByKey.set(key, 0);
 
       if (wasSolutionAssisted) {

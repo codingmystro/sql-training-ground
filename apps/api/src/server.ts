@@ -303,9 +303,16 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           traps: p.traps,
           publicTestCount: p.testCases.filter((tc) => tc.visibility === "public").length,
           hiddenTestCount: p.testCases.filter((tc) => tc.visibility === "hidden").length,
+          hasSpeedCheck: Boolean(p.performance),
+          speedLesson: p.performance?.lesson ?? p.tidy?.lesson,
+          isTidyLesson: Boolean(p.tidy),
           status: {
             mysqlSolved: prog?.mysqlSolved ?? false,
             postgresSolved: prog?.postgresSolved ?? false,
+            mysqlFast: prog?.mysqlFast ?? false,
+            postgresFast: prog?.postgresFast ?? false,
+            mysqlNeat: prog?.mysqlNeat ?? false,
+            postgresNeat: prog?.postgresNeat ?? false,
             attempts: prog?.attempts ?? 0,
             lastAttemptAt: prog?.lastAttemptAt,
             viewedSolution: prog?.viewedSolution ?? false,
@@ -395,9 +402,16 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           seedPostgres: tc.seedPostgres,
         })),
       hiddenTestCount: problem.testCases.filter((tc) => tc.visibility === "hidden").length,
+      hasSpeedCheck: Boolean(problem.performance),
+      speedLesson: problem.performance?.lesson ?? problem.tidy?.lesson,
+      starterSql: problem.tidy?.starterSql,
       status: {
         mysqlSolved: prog?.mysqlSolved ?? false,
         postgresSolved: prog?.postgresSolved ?? false,
+        mysqlFast: prog?.mysqlFast ?? false,
+        postgresFast: prog?.postgresFast ?? false,
+        mysqlNeat: prog?.mysqlNeat ?? false,
+        postgresNeat: prog?.postgresNeat ?? false,
         attempts: prog?.attempts ?? 0,
         lastAttemptAt: prog?.lastAttemptAt,
         viewedSolution: prog?.viewedSolution ?? false,
@@ -523,6 +537,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       execTimeMs: result.totalExecTimeMs,
       hintsUsedMaxTier: parsed.data.hintsUsedMaxTier ?? 0,
       durationSec: parsed.data.durationSec ?? 0,
+      ...(result.performance ? { performanceStatus: result.performance.status } : {}),
+      ...(result.style ? { styleNotes: result.style.notes.length } : {}),
     };
 
     watcher.markLocalWrite();
@@ -808,6 +824,16 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
     if (!problem) {
       return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+    // The review shows reference SQL, so it is locked until this dialect is solved.
+    // Otherwise it is an unrecorded peek at the answer (see docs/decisions.md, 2026-12-09).
+    const prog = userState.problemProgress[problem.id];
+    const solvedHere =
+      parsed.data.dialect === "mysql" ? prog?.mysqlSolved : prog?.postgresSolved;
+    if (!solvedHere) {
+      return reply.code(403).send({
+        error: "Review unlocks after you pass this problem in this engine.",
+      });
     }
 
     return getPostAcReview(

@@ -102,7 +102,12 @@ export function AiCoachPanel({
     }
   };
 
+  const reviewUnlocked =
+    (dialect === "mysql" ? problem.status.mysqlSolved : problem.status.postgresSolved) ||
+    (lastResult?.mode === "submit" && lastResult.dialect === dialect && lastResult.verdict === "AC");
+
   const handleAskReview = async () => {
+    if (!reviewUnlocked) return;
     setLoadingTier("review");
     setError(null);
     try {
@@ -220,12 +225,14 @@ export function AiCoachPanel({
               <span>Review My Solution</span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              Best after you pass: style feedback and the MySQL ↔ PostgreSQL version. No penalty.
+              {reviewUnlocked
+                ? "Style feedback and the MySQL ↔ PostgreSQL version. No penalty."
+                : "Unlocks after you pass in this engine, because it shows the reference answer."}
             </p>
           </div>
           <button
             type="button"
-            disabled={loadingTier !== null}
+            disabled={loadingTier !== null || !reviewUnlocked}
             onClick={() => void handleAskReview()}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
           >

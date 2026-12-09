@@ -163,3 +163,48 @@ describe("recomputeUserState", () => {
     expect(masteredState.problemProgress["cur_001"]?.needsIndependentRetry).toBe(false);
   });
 });
+
+describe("speed check progress", () => {
+  const base = {
+    type: "submission_evaluated" as const,
+    machineId: "mac",
+    problemId: "cur_001",
+    sql: "SELECT 1",
+    passedTests: 2,
+    totalTests: 2,
+    failedTestIds: [],
+    triggeredTraps: [],
+    execTimeMs: 1,
+    hintsUsedMaxTier: 0 as const,
+    durationSec: 0,
+  };
+  it("counts a slow AC as solved but not fast; only a fast AC sets the fast flag for that dialect", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "a", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC", performanceStatus: "slow" },
+      { ...base, eventId: "b", ts: "2026-12-09T10:01:00.000Z", dialect: "postgres", verdict: "AC", performanceStatus: "fast" },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlSolved).toBe(true);
+    expect(prog.mysqlFast).toBe(false);
+    expect(prog.postgresSolved).toBe(true);
+    expect(prog.postgresFast).toBe(true);
+  });
+  it("old events without a speed result never count as fast", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "c", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC" },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlSolved).toBe(true);
+    expect(prog.mysqlFast).toBe(false);
+  });
+  it("marks a dialect neat only for an AC with zero neatness notes", () => {
+    const events: HistoryEvent[] = [
+      { ...base, eventId: "d", ts: "2026-12-09T10:00:00.000Z", dialect: "mysql", verdict: "AC", styleNotes: 2 },
+      { ...base, eventId: "e", ts: "2026-12-09T10:01:00.000Z", dialect: "postgres", verdict: "AC", styleNotes: 0 },
+      { ...base, eventId: "f", ts: "2026-12-09T10:02:00.000Z", dialect: "mysql", verdict: "WA", styleNotes: 0 },
+    ];
+    const prog = recomputeUserState([mockProblem], events).problemProgress["cur_001"]!;
+    expect(prog.mysqlNeat).toBe(false);
+    expect(prog.postgresNeat).toBe(true);
+  });
+});

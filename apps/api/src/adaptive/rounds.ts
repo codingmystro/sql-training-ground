@@ -116,6 +116,7 @@ export function filterMeasuredEvents(events: HistoryEvent[], timeline: TrainingT
 /**
  * What counts as "clean":
  * - strict: first submit of the round is AC, with no hint and no solution before it.
+ *   On problems with a speed check that AC must also be fast (not "slow").
  * - allow_hint_1: same, but Hint 1 (a pure nudge) is allowed.
  */
 export type CleanRule = "strict" | "allow_hint_1";
@@ -222,6 +223,8 @@ export function evaluateRound(
   const clean =
     firstSubmit !== null &&
     firstSubmit.verdict === "AC" &&
+    // v1.3.0: on problems with a speed check, a correct-but-slow answer is not clean.
+    firstSubmit.performanceStatus !== "slow" &&
     !helpBeforeFirstSubmit &&
     firstSubmit.hintsUsedMaxTier <= allowed;
 

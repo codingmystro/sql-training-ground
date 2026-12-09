@@ -48,6 +48,45 @@ export const BuggyQuerySchema = z.object({
 });
 export type BuggyQuery = z.infer<typeof BuggyQuerySchema>;
 
+/**
+ * Optional speed check: one hidden big dataset, judged by rows read compared with the
+ * reference (see grading/performance.ts). `slowQueries` are correct-but-slow answers the
+ * verifier proves are flagged, the same way buggyQueries prove the hidden tests work.
+ */
+export const SlowQuerySchema = z.object({
+  label: z.string().min(1),
+  dialect: z.enum(["mysql", "postgres", "both"]),
+  sql: z.string().min(1),
+});
+export type SlowQuery = z.infer<typeof SlowQuerySchema>;
+
+export const PerformanceSpecSchema = z.object({
+  /** Place in the "Faster and Cleaner SQL" course (Course Path). */
+  lesson: z.object({ order: z.number().int().positive(), title: z.string().min(1) }).optional(),
+  description: z.string().min(1),
+  seedMysql: z.string().min(1),
+  seedPostgres: z.string().min(1),
+  /** Rows in the biggest table, shown in messages. */
+  datasetRows: z.number().int().positive(),
+  maxRowsReadRatio: z.number().positive().default(5),
+  slowQueries: z.array(SlowQuerySchema).min(1),
+  /** Other correct, reasonable answers that must NOT be flagged (guards against a budget that is too tight). */
+  fastQueries: z.array(SlowQuerySchema).default([]),
+});
+export type PerformanceSpec = z.infer<typeof PerformanceSpecSchema>;
+
+/**
+ * "Tidy this query" lesson: the editor starts with a working but clumsy query (same SQL
+ * on both engines). The lesson counts once an accepted answer has no neatness notes.
+ * The verifier proves the starter is correct and triggers every rule in targetRules.
+ */
+export const TidySpecSchema = z.object({
+  lesson: z.object({ order: z.number().int().positive(), title: z.string().min(1) }),
+  starterSql: z.string().min(1),
+  targetRules: z.array(z.string().min(1)).min(1),
+});
+export type TidySpec = z.infer<typeof TidySpecSchema>;
+
 export const GradingRulesSchema = z.object({
   orderSensitive: z.boolean().default(false),
   columnNameSensitive: z.boolean().default(true),
@@ -98,6 +137,9 @@ export const ProblemDefinitionSchema = z.object({
     buggyQueries: z.array(BuggyQuerySchema).default([]),
   }),
 
+  performance: PerformanceSpecSchema.optional(),
+  tidy: TidySpecSchema.optional(),
+
   verificationMeta: z
     .object({
       verifiedAt: z.string(),
@@ -143,6 +185,11 @@ export interface PublicProblemDetail {
   }>;
   displayNumber?: number;
   hiddenTestCount: number;
+  /** True when submits also run the big-data speed check. */
+  hasSpeedCheck?: boolean;
+  speedLesson?: { order: number; title: string };
+  /** Set for "tidy this query" lessons: the editor starts with this query. */
+  starterSql?: string;
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;
@@ -150,5 +197,9 @@ export interface PublicProblemDetail {
     lastAttemptAt?: string;
     viewedSolution?: boolean;
     needsIndependentRetry?: boolean;
+    mysqlFast?: boolean;
+    postgresFast?: boolean;
+    mysqlNeat?: boolean;
+    postgresNeat?: boolean;
   };
 }

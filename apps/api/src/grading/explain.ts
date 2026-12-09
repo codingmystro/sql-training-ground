@@ -1,4 +1,4 @@
-import type { Dialect, ProblemDefinition } from "@stg/shared";
+import { detectStyleRules, type Dialect, type ProblemDefinition } from "@stg/shared";
 import { validateUserSql } from "./guardrail.js";
 import type { SandboxRunner } from "./types.js";
 
@@ -229,9 +229,9 @@ export function summarizeExplainPlan(params: {
   const hasDiskSort = nodes.some((n) =>
     n.warnings.some((w) => w.toLowerCase().includes("disk"))
   );
-  const hasNonSargableFunc = /\bWHERE\b[\s\S]*\b(?:YEAR|MONTH|DATE|LOWER|UPPER|SUBSTR|COALESCE)\s*\(/i.test(
-    sql
-  );
+  // Same detector as the post-pass neatness notes, so both screens agree (it also sees
+  // EXTRACT(... FROM col), CAST(col AS DATE) and functions in JOIN ... ON).
+  const hasNonSargableFunc = detectStyleRules(sql).includes("function_on_filtered_column");
   const maxRows = Math.max(
     0,
     ...nodes.map((n) => Math.max(n.actualRows ?? 0, n.estimatedRows ?? 0))

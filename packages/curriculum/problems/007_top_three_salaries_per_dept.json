@@ -97,6 +97,31 @@
     "floatTolerance": 1e-5,
     "allowDml": false
   },
+  "performance": {
+    "lesson": {
+      "order": 4,
+      "title": "Top rows per group in one pass"
+    },
+    "description": "25 departments and 5,000 employees, with repeated salaries inside each department.",
+    "datasetRows": 5000,
+    "maxRowsReadRatio": 5,
+    "seedPostgres": "INSERT INTO departments SELECT g, 'Dept ' || LPAD(g::text, 2, '0') FROM generate_series(1, 25) AS g;\nINSERT INTO employees SELECT g, 'Emp ' || LPAD(g::text, 5, '0'), 30000 + ((g * 7919) % 600) * 100, 1 + g % 25 FROM generate_series(1, 5000) AS g;\nANALYZE departments; ANALYZE employees;",
+    "seedMysql": "INSERT INTO departments WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Dept ', LPAD(n, 2, '0')) FROM g WHERE n <= 25;\nINSERT INTO employees WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, CONCAT('Emp ', LPAD(n, 5, '0')), 30000 + ((n * 7919) % 600) * 100, 1 + n % 25 FROM g WHERE n <= 5000;\nANALYZE TABLE departments, employees;",
+    "slowQueries": [
+      {
+        "label": "Counts higher salaries with a subquery per employee",
+        "dialect": "both",
+        "sql": "SELECT d.department_name, e.employee_name, e.salary FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE (SELECT COUNT(DISTINCT e2.salary) FROM employees e2 WHERE e2.department_id = e.department_id AND e2.salary > e.salary) < 3 ORDER BY d.department_name ASC, e.salary DESC, e.employee_name ASC"
+      }
+    ],
+    "fastQueries": [
+      {
+        "label": "DENSE_RANK in a subquery instead of a CTE",
+        "dialect": "both",
+        "sql": "SELECT department_name, employee_name, salary FROM (SELECT d.department_name, e.employee_name, e.salary, DENSE_RANK() OVER (PARTITION BY d.department_id ORDER BY e.salary DESC) AS r FROM employees e JOIN departments d ON d.department_id = e.department_id) x WHERE r <= 3 ORDER BY department_name, salary DESC, employee_name"
+      }
+    ]
+  },
   "reference": {
     "mysqlSql": "WITH ranked AS (\n  SELECT\n    d.department_name,\n    e.employee_name,\n    e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS rnk\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE rnk <= 3\nORDER BY department_name ASC, salary DESC, employee_name ASC",
     "postgresSql": "WITH ranked AS (\n  SELECT\n    d.department_name,\n    e.employee_name,\n    e.salary,\n    DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS rnk\n  FROM employees e\n  JOIN departments d ON d.department_id = e.department_id\n)\nSELECT department_name, employee_name, salary\nFROM ranked\nWHERE rnk <= 3\nORDER BY department_name ASC, salary DESC, employee_name ASC",

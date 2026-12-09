@@ -50,6 +50,7 @@ import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
+import { QualityFeedback } from "./QualityFeedback";
 import { COURSE_SHORT_LABEL, CourseProblemDrawer } from "./CourseProblemDrawer";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
@@ -190,9 +191,11 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           api.getDraft(res.problem.id, "postgres").catch(() => ({ sql: null })),
         ]);
         if (!active) return;
+        // "Tidy this query" lessons start from the clumsy query instead of an empty editor.
+        const starter = res.problem.starterSql ?? "";
         setSqlByDialect({
-          mysql: mysqlDraft.sql ?? "",
-          postgres: pgDraft.sql ?? "",
+          mysql: mysqlDraft.sql || starter,
+          postgres: pgDraft.sql || starter,
         });
       })
       .catch((err) => {
@@ -323,7 +326,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   }, [problem, grading, dialect, sqlByDialect, unlockedHintTier, timerEnabled, elapsedSec, activeSession]);
 
   const handleClear = useCallback(async () => {
-    setSqlByDialect((prev) => ({ ...prev, [dialect]: "" }));
+    setSqlByDialect((prev) => ({ ...prev, [dialect]: problem?.starterSql ?? "" }));
     setSaveStatus("idle");
     if (!problem) return;
     await api.saveDraft(problem.id, dialect, "").catch(() => undefined);
@@ -1175,6 +1178,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-muted)]">
                       <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
                       Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox...
+                      {gradingMode === "submit" && problem.hasSpeedCheck && " Then the speed check on big data (a few seconds)."}
                     </div>
                   ) : gradeError ? (
                     <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
@@ -1226,6 +1230,10 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             )}
                           </div>
                         </div>
+                      )}
+
+                      {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
+                        <QualityFeedback result={gradeResult} />
                       )}
 
                       {/* Test Case Pills */}
