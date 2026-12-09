@@ -3,6 +3,13 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [Unreleased]
+### Added
+- **SQL Dictionary page (`/dictionary`):** 76 plain-English entries covering every function and building block in the DataCamp SQL track and the Course Path (functions, CASE, joins, CTEs, window frames). Each entry explains how it works, NULL and edge cases, MySQL vs PostgreSQL differences, what it combines with, and examples. Searchable by name and alias, with links between entries.
+- **Real example output:** every example result was produced by running it on MySQL 8 and PostgreSQL 16 (`packages/curriculum/scripts/dictionary/run_examples.py`), and differences between the two are shown side by side.
+### Changed
+- `MarkdownView` renders Markdown tables and skips HTML comments.
+
 ## [1.1.1] - 2026-12-09
 ### Fixed
 - **Spaced Repetition Schedule:** Re-solving a card in the same session no longer advances its SM-2 interval; only reviews on or after the due date count (#1).

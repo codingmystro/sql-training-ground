@@ -44,6 +44,7 @@ import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
 import { applyUpdate, checkForUpdates, getLocalAppVersion } from "./system/updater.js";
+import { loadDictionary, type DictionaryEntry } from "./dictionary/store.js";
 import { getLauncherStatus, installDesktopApp, scheduleAppShutdown } from "./system/launcher.js";
 
 const DraftBodySchema = z.object({
@@ -140,6 +141,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     measuredState = recomputeUserState(problems, measuredEvents);
   }
   let lastReloadedAt = new Date().toISOString();
+  let dictionary: DictionaryEntry[] = [];
 
   async function reloadState(): Promise<{ problemCount: number; eventCount: number; lastReloadedAt: string }> {
     await store.ensureDirs();
@@ -149,6 +151,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     displayNumberById = new Map(problems.map((p, idx) => [p.id, idx + 1]));
     ({ events, trainingEvents } = await store.loadHistory());
     recomputeAll();
+    dictionary = await loadDictionary(config.dictionaryDir);
     lastReloadedAt = new Date().toISOString();
     return { problemCount: problems.length, eventCount: events.length, lastReloadedAt };
   }
@@ -257,6 +260,19 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     practiceMode: buildTrainingTimeline(trainingEvents).mode,
     currentRound: buildTrainingTimeline(trainingEvents).currentRound,
   }));
+
+  // GET /api/dictionary — every entry without its body, for the sidebar and search
+  app.get("/api/dictionary", async () => ({
+    entries: dictionary.map(({ bodyMd: _bodyMd, ...rest }) => rest),
+  }));
+
+  // GET /api/dictionary/:slug — one full entry
+  app.get("/api/dictionary/:slug", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const entry = dictionary.find((e) => e.slug === slug);
+    if (!entry) return reply.code(404).send({ error: "Dictionary entry not found" });
+    return entry;
+  });
 
   // GET /api/problems
   app.get("/api/problems", async (req) => {

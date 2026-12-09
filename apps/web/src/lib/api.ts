@@ -2,6 +2,8 @@ import type {
   AdaptiveSession,
   CoachResponse,
   DashboardResponse,
+  DictionaryEntry,
+  DictionaryEntrySummary,
   Dialect,
   Difficulty,
   ExplainResponse,
@@ -97,6 +99,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ round }),
     }),
+
+  getDictionary: () => apiFetch<{ entries: DictionaryEntrySummary[] }>("/api/dictionary"),
+
+  getDictionaryEntry: (slug: string) =>
+    apiFetch<DictionaryEntry>(`/api/dictionary/${encodeURIComponent(slug)}`),
 
   getProblems: (params?: Record<string, string | undefined>) => {
     const qs = new URLSearchParams();
