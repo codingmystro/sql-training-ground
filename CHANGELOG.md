@@ -3,6 +3,19 @@
 All notable changes to **SQL Training Ground** are documented here.  
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
+## [1.1.1] - 2026-12-09
+### Fixed
+- **Spaced Repetition Schedule:** Re-solving a card in the same session no longer advances its SM-2 interval; only reviews on or after the due date count (#1).
+- **Windows MySQL Config Ignored:** MySQL settings moved from a mounted `my.cnf` (rejected on Windows as world-writable) into `docker-compose.yml` flags, so both machines run the same engine config (#2).
+- **Fresh-Clone `pnpm dev`:** `@stg/shared` is built automatically before dev starts (#2).
+- **Update Badge Honesty:** Shows commits behind even when the version number is unchanged, and warns when an update needs `pnpm db:reset` (#4).
+- **Order-Insensitive Grading:** Correct answers could be marked wrong when rows came back in a different order (ICU sort ignoring the row separator, or float values near a rounding boundary). Verdict now comes from pairing rows, not from sorting (#5).
+- **Stale Build Artifacts:** `typecheck`, `test` and `verify:curriculum` rebuild shared code first, so they never run against an outdated `dist/` (#7).
+
+### Docs
+- Agent rules, cross-review workflow and a Windows + Mac verification checklist in `AGENTS.md` (#3, #6).
+- Problem count corrected from 36 to 40 in `README.md` and `AGENTS.md`.
+
 ## [1.1.0] - 2026-12-08
 ### Added
 - **3-Mode Learning Dashboard:**
