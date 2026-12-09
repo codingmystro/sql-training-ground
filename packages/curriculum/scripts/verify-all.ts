@@ -12,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROBLEMS_DIR = path.resolve(__dirname, "../problems");
 
 async function main() {
+  const onlyPrefixes = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const config = loadConfig();
   const mysql = new MysqlSandboxRunner(config);
   const postgres = new PostgresSandboxRunner(config);
@@ -27,11 +28,13 @@ async function main() {
     }
 
     console.log(`Connected to MySQL ${mHealth.version} and PostgreSQL ${pHealth.version}`);
-    console.log("Running 3-Stage Auto-Verification Pipeline across curated problems...\n");
+    console.log("Running Auto-Verification Pipeline across curated problems...\n");
 
     const entries = await fs.readdir(PROBLEMS_DIR, { withFileTypes: true });
     const files = entries
       .filter((e) => e.isFile() && e.name.endsWith(".json"))
+      // Optional filter: `pnpm verify:curriculum 034 010` checks only files starting with those prefixes.
+      .filter((e) => onlyPrefixes.length === 0 || onlyPrefixes.some((p) => e.name.startsWith(p)))
       .map((e) => e.name)
       .sort();
 
@@ -56,6 +59,9 @@ async function main() {
         for (const err of stage.errors) {
           console.error(`       ERROR: ${err}`);
         }
+        if (stage.stage === "performance_check") {
+          for (const d of stage.details) console.log(`       ${d}`);
+        }
       }
 
       if (!report.passed) {
@@ -63,7 +69,7 @@ async function main() {
       }
     }
 
-    console.log(`\nSummary: ${files.length - failedCount}/${files.length} problems passed all 3 stages.`);
+    console.log(`\nSummary: ${files.length - failedCount}/${files.length} problems passed every stage.`);
     if (failedCount > 0) {
       process.exit(1);
     }

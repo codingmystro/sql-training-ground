@@ -1,6 +1,9 @@
 import {
   compareTables,
+  reviewQueryStyle,
   type CellValue,
+  type PerformanceResult,
+  type StyleReport,
   type Dialect,
   type GradingResponse,
   type ProblemDefinition,
@@ -12,6 +15,7 @@ import {
 } from "@stg/shared";
 import { validateUserSql } from "./guardrail.js";
 import type { SandboxRunner } from "./types.js";
+import { runPerformanceCheck, type CachedReferencePerf } from "./performance-check.js";
 
 const MAX_REF_CACHE_ENTRIES = 500;
 
@@ -35,6 +39,7 @@ export interface ProblemExamplePreview {
 export class GradingService {
   private refCache = new Map<string, QueryTableResult>();
   private exampleCache = new Map<string, ProblemExamplePreview[]>();
+  private perfRefCache = new Map<string, CachedReferencePerf>();
 
   constructor(
     private readonly mysqlRunner: SandboxRunner,
@@ -48,6 +53,7 @@ export class GradingService {
   clearCache(): void {
     this.refCache.clear();
     this.exampleCache.clear();
+    this.perfRefCache.clear();
   }
 
   /**
@@ -204,6 +210,32 @@ export class GradingService {
       }
     }
 
+    let performance: PerformanceResult | undefined;
+    let style: StyleReport | undefined;
+    if (mode === "submit" && overallVerdict === "AC") {
+      const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+      style = reviewQueryStyle({ userSql, referenceSql: refSql });
+
+      if (problem.performance) {
+        const cacheKey = `${problem.id}:${problem.version}:${dialect}`;
+        const perf = await runPerformanceCheck({
+          problem,
+          dialect,
+          userSql,
+          runner: this.getRunner(dialect),
+          cachedReference: this.perfRefCache.get(cacheKey),
+          onReference: (ref) => this.perfRefCache.set(cacheKey, ref),
+        });
+        performance = perf.result;
+        if (perf.wrongOnBigData) {
+          // The big dataset is one more hidden test: wrong rows there are a wrong answer.
+          testResults.push(perf.wrongOnBigData);
+          overallVerdict = "WA";
+          style = undefined;
+        }
+      }
+    }
+
     return {
       mode,
       problemId: problem.id,
@@ -214,6 +246,8 @@ export class GradingService {
       totalExecTimeMs,
       triggeredTraps: Array.from(triggeredTrapSet),
       testResults,
+      ...(performance ? { performance } : {}),
+      ...(style ? { style } : {}),
     };
   }
 

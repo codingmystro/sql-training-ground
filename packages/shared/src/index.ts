@@ -7,3 +7,4 @@ export * from "./grading/normalizer.js";
 export * from "./grading/diff.js";
 export * from "./grading/penalties.js";
 export * from "./grading/style.js";
+export * from "./grading/performance.js";

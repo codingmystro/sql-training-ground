@@ -48,6 +48,29 @@ export const BuggyQuerySchema = z.object({
 });
 export type BuggyQuery = z.infer<typeof BuggyQuerySchema>;
 
+/**
+ * Optional speed check: one hidden big dataset, judged by rows read compared with the
+ * reference (see grading/performance.ts). `slowQueries` are correct-but-slow answers the
+ * verifier proves are flagged, the same way buggyQueries prove the hidden tests work.
+ */
+export const SlowQuerySchema = z.object({
+  label: z.string().min(1),
+  dialect: z.enum(["mysql", "postgres", "both"]),
+  sql: z.string().min(1),
+});
+export type SlowQuery = z.infer<typeof SlowQuerySchema>;
+
+export const PerformanceSpecSchema = z.object({
+  description: z.string().min(1),
+  seedMysql: z.string().min(1),
+  seedPostgres: z.string().min(1),
+  /** Rows in the biggest table, shown in messages. */
+  datasetRows: z.number().int().positive(),
+  maxRowsReadRatio: z.number().positive().default(5),
+  slowQueries: z.array(SlowQuerySchema).min(1),
+});
+export type PerformanceSpec = z.infer<typeof PerformanceSpecSchema>;
+
 export const GradingRulesSchema = z.object({
   orderSensitive: z.boolean().default(false),
   columnNameSensitive: z.boolean().default(true),
@@ -98,6 +121,8 @@ export const ProblemDefinitionSchema = z.object({
     buggyQueries: z.array(BuggyQuerySchema).default([]),
   }),
 
+  performance: PerformanceSpecSchema.optional(),
+
   verificationMeta: z
     .object({
       verifiedAt: z.string(),
@@ -143,6 +168,8 @@ export interface PublicProblemDetail {
   }>;
   displayNumber?: number;
   hiddenTestCount: number;
+  /** True when submits also run the big-data speed check. */
+  hasSpeedCheck?: boolean;
   status: {
     mysqlSolved: boolean;
     postgresSolved: boolean;

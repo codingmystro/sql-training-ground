@@ -152,6 +152,16 @@ export class MysqlSandboxRunner implements SandboxRunner {
       await studentConn.query(`USE \`${dbName}\``);
 
       for (const q of params.queries) {
+        if (q.onlyIfOk && !outcomes[q.onlyIfOk]?.ok) {
+          outcomes[q.id] = {
+            id: q.id,
+            ok: false,
+            verdict: "RE",
+            errorMessage: `Skipped because "${q.onlyIfOk}" did not succeed.`,
+            execTimeMs: 0,
+          };
+          continue;
+        }
         const timeoutMs = q.timeoutMs ?? defaultTimeout;
         outcomes[q.id] = await this.executeStudentQuery(studentConn, q.id, q.sql, timeoutMs, maxRows);
       }

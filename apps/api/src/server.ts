@@ -395,6 +395,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           seedPostgres: tc.seedPostgres,
         })),
       hiddenTestCount: problem.testCases.filter((tc) => tc.visibility === "hidden").length,
+      hasSpeedCheck: Boolean(problem.performance),
       status: {
         mysqlSolved: prog?.mysqlSolved ?? false,
         postgresSolved: prog?.postgresSolved ?? false,
@@ -523,6 +524,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       execTimeMs: result.totalExecTimeMs,
       hintsUsedMaxTier: parsed.data.hintsUsedMaxTier ?? 0,
       durationSec: parsed.data.durationSec ?? 0,
+      ...(result.performance ? { performanceStatus: result.performance.status } : {}),
+      ...(result.style ? { styleNotes: result.style.notes.length } : {}),
     };
 
     watcher.markLocalWrite();

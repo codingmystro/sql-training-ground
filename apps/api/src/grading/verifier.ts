@@ -6,6 +6,7 @@ import {
   type QueryTableResult,
 } from "@stg/shared";
 import type { SandboxRunner } from "./types.js";
+import { runPerformanceCheck, type CachedReferencePerf } from "./performance-check.js";
 
 /**
  * Every problem must prove its tests reject at least this many distinct, realistic mistakes.
@@ -14,7 +15,7 @@ import type { SandboxRunner } from "./types.js";
 export const MIN_BUGGY_QUERIES = 2;
 
 export interface VerificationStageReport {
-  stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check";
+  stage: "schema_and_seed" | "cross_dialect_parity" | "mutation_check" | "performance_check";
   passed: boolean;
   errors: string[];
   details: string[];
@@ -224,11 +225,132 @@ export async function verifyProblem(
     }
   }
 
+  const stages = [stage1, stage2, stage3];
+  if (problem.performance && stage1.passed && stage2.passed) {
+    stages.push(await verifyPerformance(problem, runners, expectedByTestId));
+  }
+
   return {
     problemId: problem.id,
     slug: problem.slug,
-    passed: stage1.passed && stage2.passed && stage3.passed,
-    stages: [stage1, stage2, stage3],
+    passed: stages.every((s) => s.passed),
+    stages,
     durationMs: Math.round(performance.now() - start),
   };
+}
+
+/**
+ * Stage 4 (only for problems with a speed check):
+ * - the big dataset loads on both engines and the reference gives the same rows on both;
+ * - the reference is judged "fast" against itself (sanity check of the measurement);
+ * - every slowQuery is CORRECT on all normal tests (otherwise it would be a buggy query)
+ *   and is judged "slow" on the big dataset, on every dialect it targets.
+ */
+async function verifyPerformance(
+  problem: ProblemDefinition,
+  runners: { mysql: SandboxRunner; postgres: SandboxRunner },
+  expectedByTestId: Map<string, QueryTableResult>
+): Promise<VerificationStageReport> {
+  const stage: VerificationStageReport = { stage: "performance_check", passed: true, errors: [], details: [] };
+  const spec = problem.performance!;
+  const refs: Partial<Record<Dialect, CachedReferencePerf>> = {};
+
+  for (const dialect of ["mysql", "postgres"] as const) {
+    const runner = dialect === "mysql" ? runners.mysql : runners.postgres;
+    const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
+    const self = await runPerformanceCheck({
+      problem,
+      dialect,
+      userSql: refSql,
+      runner,
+      onReference: (r) => (refs[dialect] = r),
+    });
+    if (self.result.status !== "fast" || !refs[dialect]) {
+      stage.passed = false;
+      stage.errors.push(`[${dialect}] reference on the big dataset: ${self.result.message}`);
+    } else {
+      stage.details.push(`[${dialect}] reference reads ${refs[dialect]!.rowsRead} rows on the big dataset`);
+    }
+  }
+
+  const my = refs.mysql?.table;
+  const pg = refs.postgres?.table;
+  if (my && pg) {
+    if (my.truncated || pg.truncated) {
+      stage.passed = false;
+      stage.errors.push("Reference output on the big dataset is too large to compare; shrink the dataset or the output.");
+    } else {
+      const parity = compareTables({
+        expectedColumns: my.columns,
+        expectedRows: my.rows,
+        actualColumns: pg.columns,
+        actualRows: pg.rows,
+        rules: problem.gradingRules,
+        crossDialectBool: true,
+      });
+      if (!parity.passed) {
+        stage.passed = false;
+        stage.errors.push(`Big dataset: MySQL and PostgreSQL references disagree (${parity.reason}): ${parity.message}`);
+      } else {
+        stage.details.push(`Big dataset: MySQL == Postgres (${my.rows.length} rows)`);
+      }
+    }
+  }
+  if (!stage.passed) return stage;
+
+  for (const slow of spec.slowQueries) {
+    const dialects: Dialect[] = slow.dialect === "both" ? ["mysql", "postgres"] : [slow.dialect];
+    for (const dialect of dialects) {
+      const runner = dialect === "mysql" ? runners.mysql : runners.postgres;
+      let correct = true;
+      for (const tc of problem.testCases) {
+        const expected = expectedByTestId.get(tc.id);
+        if (!expected) continue;
+        const run = await runner.runInSandbox({
+          ddl: dialect === "mysql" ? problem.ddl.mysql : problem.ddl.postgres,
+          seed: dialect === "mysql" ? tc.seedMysql : tc.seedPostgres,
+          queries: [{ id: "slow", sql: slow.sql }],
+        });
+        const out = run.outcomes.slow;
+        const ok =
+          out?.ok &&
+          out.table &&
+          compareTables({
+            expectedColumns: expected.columns,
+            expectedRows: expected.rows,
+            actualColumns: out.table.columns,
+            actualRows: out.table.rows,
+            rules: problem.gradingRules,
+            crossDialectBool: true,
+          }).passed;
+        if (!ok) {
+          correct = false;
+          stage.passed = false;
+          stage.errors.push(
+            `Slow query "${slow.label}" (${dialect}) is not correct on "${tc.id}" (${out?.errorMessage ?? "wrong rows"}); a slow query must be a right answer.`
+          );
+          break;
+        }
+      }
+      if (!correct) continue;
+
+      const perf = await runPerformanceCheck({
+        problem,
+        dialect,
+        userSql: slow.sql,
+        runner,
+        cachedReference: refs[dialect],
+      });
+      if (perf.wrongOnBigData) {
+        stage.passed = false;
+        stage.errors.push(`Slow query "${slow.label}" (${dialect}) gives different rows on the big dataset.`);
+      } else if (perf.result.status !== "slow") {
+        stage.passed = false;
+        stage.errors.push(`Slow query "${slow.label}" (${dialect}) was NOT flagged: ${perf.result.message}`);
+      } else {
+        stage.details.push(`Slow "${slow.label}" (${dialect}) flagged: ${perf.result.message}`);
+      }
+    }
+  }
+  return stage;
 }

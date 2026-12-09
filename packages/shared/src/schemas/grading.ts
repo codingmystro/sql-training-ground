@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { DialectSchema, TrapTagSchema } from "./problem.js";
 import type { Verdict } from "./event.js";
+import type { PerformanceResult } from "../grading/performance.js";
+import type { StyleReport } from "../grading/style.js";
 
 export type CellValue = string | number | boolean | null;
 
@@ -64,6 +66,10 @@ export interface GradingResponse {
   totalExecTimeMs: number;
   triggeredTraps: z.infer<typeof TrapTagSchema>[];
   testResults: TestCaseGradingResult[];
+  /** Submit + AC on a problem with a speed check. */
+  performance?: PerformanceResult;
+  /** Submit + AC: neatness notes compared with the reference. */
+  style?: StyleReport;
   eventId?: string;
 }
 
