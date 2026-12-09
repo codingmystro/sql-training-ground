@@ -15,6 +15,7 @@ import {
   Code2,
   Eye,
   History,
+  List,
   Loader2,
   Lock,
   Play,
@@ -35,6 +36,7 @@ import type {
   Dialect,
   GradingResponse,
   ProblemExamplePreview,
+  ProblemListItem,
   PublicProblemDetail,
   SolutionResponse,
   SubmissionEvaluatedEvent,
@@ -48,6 +50,7 @@ import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
+import { COURSE_SHORT_LABEL, CourseProblemDrawer } from "./CourseProblemDrawer";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
@@ -90,6 +93,27 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [solutionUnlockedInSession, setSolutionUnlockedInSession] = useState(false);
   const [recordingSolutionView, setRecordingSolutionView] = useState(false);
   const [scorecardOpen, setScorecardOpen] = useState(false);
+  const [allProblems, setAllProblems] = useState<ProblemListItem[]>([]);
+  const [loadingProblems, setLoadingProblems] = useState(false);
+  const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
+
+  // Load full problem list once for course Prev/Next navigation and the course drawer
+  useEffect(() => {
+    let active = true;
+    setLoadingProblems(true);
+    api
+      .getProblems()
+      .then((res) => {
+        if (active) setAllProblems(res.items);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingProblems(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Optional Timer (off by default to keep practice relaxed; preference saved in localStorage)
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -273,6 +297,23 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       const refreshed = await api.getProblem(problem.slug);
       setProblem(refreshed.problem);
       setSubmissions(refreshed.submissions);
+      setAllProblems((prev) =>
+        prev.map((item) =>
+          item.id === refreshed.problem.id
+            ? {
+                ...item,
+                status: {
+                  ...item.status,
+                  mysqlSolved: refreshed.problem.status.mysqlSolved,
+                  postgresSolved: refreshed.problem.status.postgresSolved,
+                  attempts: refreshed.problem.status.attempts,
+                  viewedSolution: refreshed.problem.status.viewedSolution,
+                  needsIndependentRetry: refreshed.problem.status.needsIndependentRetry,
+                },
+              }
+            : item
+        )
+      );
     } catch (err) {
       setGradeError((err as Error).message);
     } finally {
@@ -393,6 +434,13 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     (problem.status.mysqlSolved || problem.status.postgresSolved) && !problem.status.needsIndependentRetry
   );
   const canSeeSolutionUnblurred = isSolvedCleanly || solutionUnlockedInSession;
+
+  const courseProblems = allProblems.filter((item) => item.difficulty === problem.difficulty);
+  const courseIdx = courseProblems.findIndex((item) => item.slug === problem.slug || item.id === problem.id);
+  const prevCourseProblem = courseIdx > 0 ? courseProblems[courseIdx - 1] : null;
+  const nextCourseProblem =
+    courseIdx >= 0 && courseIdx < courseProblems.length - 1 ? courseProblems[courseIdx + 1] : null;
+  const dialectQuery = dialect === "postgres" ? "?dialect=postgres" : "";
 
   const navigateSessionItem = (target: NonNullable<typeof sessionItem>) => {
     if (!activeSession) return;
@@ -565,6 +613,49 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" />
           </Link>
+          {!activeSession && (
+            <div className="inline-flex shrink-0 items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+              <button
+                type="button"
+                onClick={() => setCourseDrawerOpen(true)}
+                className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-l-md px-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+                title={`Browse problems in ${COURSE_SHORT_LABEL[problem.difficulty]}`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Problem List</span>
+              </button>
+              <div className="h-4 w-px bg-[var(--border-subtle)]" />
+              <button
+                type="button"
+                disabled={!prevCourseProblem}
+                onClick={() => prevCourseProblem && router.push(`/problems/${prevCourseProblem.slug}${dialectQuery}`)}
+                title={
+                  prevCourseProblem
+                    ? `Previous: ${prevCourseProblem.displayNumber ? `${prevCourseProblem.displayNumber}. ` : ""}${prevCourseProblem.title}`
+                    : "First problem in this course"
+                }
+                aria-label="Previous problem"
+                className="inline-flex h-7 w-7 items-center justify-center text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <div className="h-4 w-px bg-[var(--border-subtle)]" />
+              <button
+                type="button"
+                disabled={!nextCourseProblem}
+                onClick={() => nextCourseProblem && router.push(`/problems/${nextCourseProblem.slug}${dialectQuery}`)}
+                title={
+                  nextCourseProblem
+                    ? `Next: ${nextCourseProblem.displayNumber ? `${nextCourseProblem.displayNumber}. ` : ""}${nextCourseProblem.title}`
+                    : "Last problem in this course"
+                }
+                aria-label="Next problem"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-r-md text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <h1 className="truncate text-sm font-semibold text-[var(--text-primary)]">
             {isBlindMock
               ? `Q${sessionIdx + 1}. ${problem.title}`
@@ -574,12 +665,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           </h1>
           {!isBlindMock && <DifficultyBadge difficulty={problem.difficulty} />}
           {!isBlindMock && (
-            <div className="hidden lg:block">
+            <div className="hidden xl:block">
               <TrackBadge track={problem.track} />
             </div>
           )}
           {!isBlindMock && (
-            <div className="hidden xl:block">
+            <div className="hidden 2xl:block">
               <DialectBadges
                 mysqlSolved={problem.status.mysqlSolved}
                 postgresSolved={problem.status.postgresSolved}
@@ -1125,6 +1216,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                                 {dialect === "mysql" ? "PostgreSQL 16" : "MySQL 8"} →
                               </button>
                             )}
+                            {!activeSession && nextCourseProblem && (
+                              <Link
+                                href={`/problems/${nextCourseProblem.slug}${dialectQuery}`}
+                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                              >
+                                Next Problem <ChevronRight className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
                           </div>
                         </div>
                       )}
@@ -1257,6 +1356,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           </div>
         </section>
       </div>
+
+      {!activeSession && (
+        <CourseProblemDrawer
+          open={courseDrawerOpen}
+          onClose={() => setCourseDrawerOpen(false)}
+          currentSlug={problem.slug}
+          currentDifficulty={problem.difficulty}
+          dialect={dialect}
+          problems={allProblems}
+          loading={loadingProblems}
+        />
+      )}
 
       {activeSession?.isMockTest && (
         <MockTestScorecardModal
