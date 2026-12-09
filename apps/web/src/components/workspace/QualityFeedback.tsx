@@ -15,7 +15,9 @@ export function QualityFeedback({ result }: { result: GradingResponse }) {
   const perfTone =
     perf?.status === "slow"
       ? "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-      : perf?.status === "fast"
+      : perf?.status === "average"
+        ? "border-sky-500/35 bg-sky-500/[0.07] text-sky-900 dark:text-sky-200"
+        : perf?.status === "fast"
         ? "border-emerald-500/35 bg-emerald-500/[0.07] text-emerald-900 dark:text-emerald-200"
         : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]";
 
@@ -27,14 +29,27 @@ export function QualityFeedback({ result }: { result: GradingResponse }) {
             <Gauge className="h-3.5 w-3.5" />
             <span>
               Speed check:{" "}
-              {perf.status === "slow" ? "correct, but slow" : perf.status === "fast" ? "fast enough" : "not measured"}
+              {perf.status === "slow"
+                ? "slow"
+                : perf.status === "average"
+                  ? "average"
+                  : perf.status === "fast"
+                    ? "quick"
+                    : "not measured"}
             </span>
           </div>
           <p className="mt-1 leading-relaxed">{perf.message}</p>
+          {perf.userMs !== undefined && (
+            <p className="mt-1 opacity-80">
+              Time on the big data: {perf.userMs} ms
+              {perf.referenceMs !== undefined ? ` (reference ${perf.referenceMs} ms)` : ""}. Shown for information
+              only: seconds change from machine to machine, rows read do not.
+            </p>
+          )}
           {perf.status === "slow" && (
             <p className="mt-1 leading-relaxed opacity-90">
-              It still counts as solved. In the Faster &amp; Cleaner course, and for a clean Dragon Warrior round, the
-              answer must also be fast. The Explain Plan tab shows where the rows are read.
+              It still counts as solved, and as clean in a Dragon Warrior round (tagged "slow" on your Profile). Only the
+              Faster &amp; Cleaner course asks for a quick answer. The Explain Plan tab shows where the rows are read.
             </p>
           )}
         </div>

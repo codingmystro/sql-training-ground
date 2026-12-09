@@ -199,6 +199,7 @@ export interface ProblemRoundResult {
   maxHintTier: 0 | 1 | 2 | 3;
   viewedSolution: boolean;
   trapsHit: TrapTag[];
+  slow?: boolean;
 }
 
 export interface ProblemGrowth {

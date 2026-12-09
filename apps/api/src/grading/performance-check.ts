@@ -21,6 +21,7 @@ export const BIG_DATA_TEST_ID = "tc_perf_big_data";
 export interface CachedReferencePerf {
   table: QueryTableResult;
   rowsRead: number;
+  execTimeMs?: number;
 }
 
 export interface PerformanceCheckOutcome {
@@ -60,6 +61,7 @@ export async function runPerformanceCheck(params: {
     return { result: judgePerformance({}) };
   }
   const budgetRatio = spec.maxRowsReadRatio;
+  const quickRatio = spec.quickRowsReadRatio;
   const datasetRows = spec.datasetRows;
   const refSql = dialect === "mysql" ? problem.reference.mysqlSql : problem.reference.postgresSql;
 
@@ -82,7 +84,7 @@ export async function runPerformanceCheck(params: {
   });
 
   const notMeasured = (why: string): PerformanceCheckOutcome => ({
-    result: { ...judgePerformance({ budgetRatio, datasetRows }), message: `The speed check could not run (${why}), so it does not count either way.` },
+    result: { ...judgePerformance({ budgetRatio, quickRatio, datasetRows }), message: `The speed check could not run (${why}), so it does not count either way.` },
   });
 
   if (!res.setupOk) return notMeasured(`big dataset setup failed: ${res.setupError ?? "unknown"}`);
@@ -94,7 +96,7 @@ export async function runPerformanceCheck(params: {
     if (!refOut?.ok || !refOut.table || refRows === undefined) {
       return notMeasured("the reference did not run on the big dataset");
     }
-    reference = { table: refOut.table, rowsRead: refRows };
+    reference = { table: refOut.table, rowsRead: refRows, execTimeMs: refOut.execTimeMs };
     onReference?.(reference);
   }
 
@@ -107,6 +109,7 @@ export async function runPerformanceCheck(params: {
           timeoutMs: PERF_QUERY_TIMEOUT_MS,
           referenceRowsRead: reference.rowsRead,
           budgetRatio,
+          quickRatio,
           datasetRows,
         }),
       };
@@ -125,7 +128,7 @@ export async function runPerformanceCheck(params: {
     if (!diff.passed) {
       return {
         result: {
-          ...judgePerformance({ budgetRatio, datasetRows }),
+          ...judgePerformance({ budgetRatio, quickRatio, datasetRows }),
           message: "Your rows differ from the reference on the big dataset, so speed was not judged.",
         },
         wrongOnBigData: {
@@ -150,16 +153,22 @@ export async function runPerformanceCheck(params: {
         timeoutMs: PERF_QUERY_TIMEOUT_MS,
         referenceRowsRead: reference.rowsRead,
         budgetRatio,
+        quickRatio,
         datasetRows,
       }),
     };
   }
   return {
-    result: judgePerformance({
-      userRowsRead: userRows,
-      referenceRowsRead: reference.rowsRead,
-      budgetRatio,
-      datasetRows,
-    }),
+    result: {
+      ...judgePerformance({
+        userRowsRead: userRows,
+        referenceRowsRead: reference.rowsRead,
+        budgetRatio,
+        quickRatio,
+        datasetRows,
+      }),
+      userMs: userOut.execTimeMs,
+      referenceMs: reference.execTimeMs,
+    },
   };
 }

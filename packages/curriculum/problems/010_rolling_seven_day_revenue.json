@@ -96,7 +96,8 @@
     },
     "description": "50,000 orders over three years, with several orders per day and regular days without orders.",
     "datasetRows": 50000,
-    "maxRowsReadRatio": 5,
+    "maxRowsReadRatio": 8,
+    "quickRowsReadRatio": 3,
     "seedPostgres": "INSERT INTO daily_orders SELECT g, DATE '2022-01-01' + (CASE WHEN (g * 37) % 1100 % 10 = 3 THEN (g * 37) % 1100 + 1 ELSE (g * 37) % 1100 END), (g * 13) % 500 + 0.25 FROM generate_series(1, 50000) AS g;\nANALYZE daily_orders;",
     "seedMysql": "INSERT INTO daily_orders WITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, DATE '2022-01-01' + INTERVAL (CASE WHEN (n * 37) % 1100 % 10 = 3 THEN (n * 37) % 1100 + 1 ELSE (n * 37) % 1100 END) DAY, (n * 13) % 500 + 0.25 FROM g WHERE n <= 50000;\nANALYZE TABLE daily_orders;",
     "slowQueries": [

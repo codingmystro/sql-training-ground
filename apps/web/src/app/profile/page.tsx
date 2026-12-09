@@ -64,7 +64,7 @@ function formatDate(ts: string): string {
 
 function resultTooltip(r: ProblemRoundResult): string {
   const parts: string[] = [];
-  if (r.status === "clean") parts.push("Clean: first submit correct, no help");
+  if (r.status === "clean") parts.push(r.slow ? "Clean · slow: correct with no help, but slow on big data" : "Clean: first submit correct, no help");
   else if (r.status === "solved") parts.push(`Solved after ${r.wrongBeforeAc ?? 0} wrong submit(s)`);
   else parts.push(r.submissions > 0 ? "Not solved" : "Opened help, never submitted");
   if (r.maxHintTier > 0) parts.push(`up to Hint ${r.maxHintTier}`);
@@ -90,6 +90,7 @@ function ResultCell({ result }: { result: ProblemRoundResult | undefined }) {
       className={`inline-flex min-w-8 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${m.cls}`}
     >
       {m.text}
+      {result.slow && <sup className="ml-0.5 text-[9px]">slow</sup>}
       {helped && <sup className="ml-0.5 text-[9px]">{result.viewedSolution ? "S" : `H${result.maxHintTier}`}</sup>}
     </span>
   );

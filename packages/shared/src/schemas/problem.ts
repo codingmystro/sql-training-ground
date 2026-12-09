@@ -68,7 +68,10 @@ export const PerformanceSpecSchema = z.object({
   seedPostgres: z.string().min(1),
   /** Rows in the biggest table, shown in messages. */
   datasetRows: z.number().int().positive(),
-  maxRowsReadRatio: z.number().positive().default(5),
+  /** Above this many times the reference's rows read, the answer is slow. */
+  maxRowsReadRatio: z.number().positive().default(8),
+  /** Up to this many times it is quick; in between it is average (counts fully). */
+  quickRowsReadRatio: z.number().positive().default(3),
   slowQueries: z.array(SlowQuerySchema).min(1),
   /** Other correct, reasonable answers that must NOT be flagged (guards against a budget that is too tight). */
   fastQueries: z.array(SlowQuerySchema).default([]),

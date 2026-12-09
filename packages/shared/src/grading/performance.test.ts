@@ -68,9 +68,18 @@ describe("pgRowsRead", () => {
 });
 
 describe("judgePerformance", () => {
-  it("is fast within the budget and slow past it", () => {
-    expect(judgePerformance({ userRowsRead: 4000, referenceRowsRead: 1000, budgetRatio: 5 }).status).toBe("fast");
-    expect(judgePerformance({ userRowsRead: 5000, referenceRowsRead: 1000, budgetRatio: 5 }).status).toBe("fast");
+  it("uses quick up to 3x, average up to 8x and slow past it by default", () => {
+    const at = (n: number) => judgePerformance({ userRowsRead: n, referenceRowsRead: 1000 }).status;
+    expect(at(1000)).toBe("fast");
+    expect(at(3000)).toBe("fast");
+    expect(at(3001)).toBe("average");
+    expect(at(8000)).toBe("average");
+    expect(at(8001)).toBe("slow");
+    expect(judgePerformance({ userRowsRead: 5000, referenceRowsRead: 1000 }).message).toContain("counts fully");
+  });
+  it("is quick within the quick ratio and slow past the budget", () => {
+    expect(judgePerformance({ userRowsRead: 4000, referenceRowsRead: 1000, budgetRatio: 5, quickRatio: 5 }).status).toBe("fast");
+    expect(judgePerformance({ userRowsRead: 5000, referenceRowsRead: 1000, budgetRatio: 5, quickRatio: 5 }).status).toBe("fast");
     const slow = judgePerformance({ userRowsRead: 5001, referenceRowsRead: 1000, budgetRatio: 5, datasetRows: 100000 });
     expect(slow.status).toBe("slow");
     expect(slow.ratio).toBe(5);

@@ -85,7 +85,8 @@
     },
     "description": "100,000 ledger orders from 2023 to mid-2025, a quarter of them paid in any month.",
     "datasetRows": 100000,
-    "maxRowsReadRatio": 5,
+    "maxRowsReadRatio": 8,
+    "quickRowsReadRatio": 3,
     "seedPostgres": "INSERT INTO ledger_orders (order_id, customer_id, status, created_at, amount)\nSELECT g, 1 + g % 5000, (ARRAY['paid','refunded','pending','cancelled'])[1 + g % 4], TIMESTAMP '2023-01-01 00:00:00' + g * INTERVAL '14 minutes', ((g * 37) % 2000) / 2.0\nFROM generate_series(1, 100000) AS g;\nANALYZE ledger_orders;",
     "seedMysql": "INSERT INTO ledger_orders (order_id, customer_id, status, created_at, amount)\nWITH d AS (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9),\ng AS (SELECT 1 + a.n + 10 * b.n + 100 * c.n + 1000 * e.n + 10000 * f.n AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f)\nSELECT n, 1 + n % 5000, ELT(1 + n % 4, 'paid', 'refunded', 'pending', 'cancelled'), TIMESTAMP('2023-01-01 00:00:00') + INTERVAL (n * 14) MINUTE, ((n * 37) % 2000) / 2.0\nFROM g;\nANALYZE TABLE ledger_orders;",
     "slowQueries": [
