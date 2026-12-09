@@ -103,6 +103,7 @@ describe("AI Provider & 3-Stage Self-Healing Generator", () => {
             explanationMd: "e",
             buggyQueries: [
               { label: "Buggy NOT IN", dialect: "both", sql: "SELECT /* BUGGY */ 1 AS id", trapTag: "null_not_in", mustFailTestIds: ["tc_hid"] },
+              { label: "Buggy inner join", dialect: "both", sql: "SELECT /* BUGGY */ 2 AS id", trapTag: "null_not_in", mustFailTestIds: ["tc_hid"] },
             ],
           },
         } as T;

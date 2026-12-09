@@ -87,4 +87,42 @@ describe("buildAdaptiveSession", () => {
     expect(p1Item?.reason).toBe("spaced_review");
     expect(p1Item?.suggestedDialect).toBe("postgres");
   });
+
+  it("never queues AI-generated (unreviewed) problems, in any mode, even when they are the only unsolved ones", () => {
+    const ai = (id: string, skill: ProblemDefinition["primarySkill"], traps: ProblemDefinition["traps"]) => ({
+      ...makeProblem(id, skill, traps),
+      source: "ai_generated" as const,
+    });
+    const mixed = [
+      makeProblem("c1", "select_filter_basics", ["empty_table"]),
+      ai("ai1", "anti_join_missing_records", ["null_not_in"]),
+      ai("ai2", "join_fanout_dedup", ["join_fanout"]),
+      ai("ai3", "top_n_per_group", ["tie_breaking"]),
+    ];
+    // The user keeps hitting null_not_in, the trap the AI problem ai1 drills.
+    const events: HistoryEvent[] = [
+      {
+        eventId: "e1",
+        type: "submission_evaluated",
+        ts: "2026-12-03T10:00:00.000Z",
+        machineId: "mac",
+        problemId: "c1",
+        dialect: "mysql",
+        sql: "SELECT 1",
+        verdict: "WA",
+        passedTests: 1,
+        totalTests: 2,
+        failedTestIds: ["t2"],
+        triggeredTraps: ["null_not_in"],
+        execTimeMs: 12,
+        hintsUsedMaxTier: 0,
+        durationSec: 90,
+      },
+    ];
+    const state = recomputeUserState(mixed, events, new Date("2026-12-05T10:00:00.000Z"));
+    for (const mode of ["balanced", "weakness_drill", "spaced_review", "topic_focus"] as const) {
+      const session = buildAdaptiveSession(mixed, state, { mode, count: 10, skillId: "anti_join_missing_records" });
+      expect(session.items.map((i) => i.problemId).filter((id) => id.startsWith("ai"))).toEqual([]);
+    }
+  });
 });

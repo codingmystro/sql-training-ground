@@ -367,7 +367,7 @@ export default function DashboardPage() {
           {/* 3 Course Cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {COURSE_META.map((c) => {
-              const items = problems.filter((p) => p.difficulty === c.level);
+              const items = problems.filter((p) => p.difficulty === c.level && p.source === "curated");
               const done = items.filter(
                 (p) => (p.status.mysqlSolved || p.status.postgresSolved) && !p.status.needsIndependentRetry
               ).length;

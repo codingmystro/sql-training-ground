@@ -31,7 +31,7 @@ import {
   type RecomputedUserState,
 } from "./adaptive/recompute.js";
 import { buildWeaknessReportMarkdown, formatLocalDate } from "./adaptive/weakness-report.js";
-import { buildAdaptiveSession } from "./adaptive/session-builder.js";
+import { buildAdaptiveSession, isCuratedProblem } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
@@ -610,9 +610,11 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       return [...priority, ...rest];
     };
 
-    const easyPool = prioritizePool(problems.filter((p) => p.difficulty === "easy"));
-    const medPool = prioritizePool(problems.filter((p) => p.difficulty === "medium"));
-    const hardPool = prioritizePool(problems.filter((p) => p.difficulty === "hard"));
+    // Blind mock tests only use human-reviewed problems (see isCuratedProblem).
+    const mockPool = problems.filter(isCuratedProblem);
+    const easyPool = prioritizePool(mockPool.filter((p) => p.difficulty === "easy"));
+    const medPool = prioritizePool(mockPool.filter((p) => p.difficulty === "medium"));
+    const hardPool = prioritizePool(mockPool.filter((p) => p.difficulty === "hard"));
 
     const quotas =
       mix === "foundation"
@@ -630,7 +632,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     // Fill up to count if any bucket had fewer items
     if (picked.length < count) {
       const usedIds = new Set(picked.map((p) => p.id));
-      for (const p of shuffle(problems)) {
+      for (const p of shuffle(mockPool)) {
         if (picked.length >= count) break;
         if (!usedIds.has(p.id)) {
           picked.push(p);
@@ -783,16 +785,17 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
 
   // GET /api/dashboard
   app.get("/api/dashboard", async () => {
+    const curated = problems.filter(isCuratedProblem);
     const nextProblem =
-      problems.find((p) => {
+      curated.find((p) => {
         const prog = userState.problemProgress[p.id];
         return !(prog?.mysqlSolved || prog?.postgresSolved);
       }) ??
-      problems.find((p) => {
+      curated.find((p) => {
         const prog = userState.problemProgress[p.id];
         return !(prog?.mysqlSolved && prog?.postgresSolved);
       }) ??
-      problems[0];
+      curated[0];
 
     return {
       kpis: userState.kpis,

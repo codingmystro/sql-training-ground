@@ -52,11 +52,19 @@ export interface AdaptiveSession {
  * Selects an optimal sequence of SQL problems for a training session
  * based on Weakness/Trap profile, SM-2 due reviews, and Roadmap prerequisites.
  */
+/** True for human-reviewed problems; AI-generated ones are excluded from queues and mock tests. */
+export function isCuratedProblem(p: Pick<ProblemDefinition, "source">): boolean {
+  return p.source === "curated";
+}
+
 export function buildAdaptiveSession(
-  problems: ProblemDefinition[],
+  allProblems: ProblemDefinition[],
   state: RecomputedUserState,
   options: BuildSessionOptions
 ): AdaptiveSession {
+  // Practice queues only draw from human-reviewed problems. AI-generated problems are
+  // verified by machine only, so they stay available in the list but are never queued.
+  const problems = allProblems.filter(isCuratedProblem);
   const count = Math.min(Math.max(options.count ?? 4, 1), 10);
   const pickedIds = new Set<string>();
   const items: AdaptiveSessionItem[] = [];
