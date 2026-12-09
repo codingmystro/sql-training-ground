@@ -7,6 +7,8 @@ tags: [sql, sql-dictionary]
 summary: A query inside another query.
 ---
 
+New to this? Start with the step-by-step guide: [[How subqueries work]].
+
 ## What it does
 
 A subquery is a `SELECT` in brackets, used inside another query. Where you put it decides what it must return:

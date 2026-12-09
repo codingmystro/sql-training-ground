@@ -22,6 +22,7 @@ export type DictionaryEntrySummary = Omit<DictionaryEntry, "bodyMd">;
 /** Order of the groups in the app's sidebar. Unknown groups go last, alphabetically. */
 export const DICTIONARY_GROUP_ORDER = [
   "Start here",
+  "How it works",
   "Query building blocks",
   "Filtering",
   "NULL handling",

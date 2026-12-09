@@ -35,7 +35,9 @@ describe("SQL dictionary", () => {
     const broken: string[] = [];
     for (const e of entries) {
       for (const m of e.bodyMd.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)) {
-        if (!names.has(m[1]!)) broken.push(`${e.name} -> ${m[1]}`);
+        // In a table, Obsidian needs the alias pipe escaped: [[Target\|label]]
+        const target = m[1]!.replace(/\\$/, "");
+        if (!names.has(target)) broken.push(`${e.name} -> ${target}`);
       }
     }
     expect(broken).toEqual([]);

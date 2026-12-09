@@ -8,6 +8,8 @@ tags: [sql, sql-dictionary]
 summary: A CTE that refers to itself, for chains, trees and number lists.
 ---
 
+New to this? Start with the step-by-step guide: [[How CTEs work]].
+
 ## What it does
 
 A recursive CTE builds its result **in rounds**. It starts with some rows, then keeps adding rows based on the rows from the round before, until a round adds nothing.

@@ -8,6 +8,8 @@ tags: [sql, sql-dictionary]
 summary: How window functions work. Calculate across rows without squashing them into groups.
 ---
 
+New to this? Start with the step-by-step guide: [[How window functions work]].
+
 ## What it does
 
 `OVER (...)` turns a function into a **window function**. It calculates across a set of rows (the "window"), but unlike [[GROUP BY]], **every row stays** in the result.

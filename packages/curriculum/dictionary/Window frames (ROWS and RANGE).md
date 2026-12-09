@@ -8,6 +8,8 @@ tags: [sql, sql-dictionary]
 summary: Choose exactly which rows around the current row a window function looks at.
 ---
 
+New to this? Start with the step-by-step guide: [[How window functions work]].
+
 ## What it does
 
 A frame says which rows, **relative to the current row**, the function should use. This is how you get running totals and moving averages.

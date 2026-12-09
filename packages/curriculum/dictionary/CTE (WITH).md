@@ -8,6 +8,8 @@ tags: [sql, sql-dictionary]
 summary: Give a subquery a name at the top of the query, then use it like a table.
 ---
 
+New to this? Start with the step-by-step guide: [[How CTEs work]].
+
 ## What it does
 
 A CTE (common table expression) is a named, temporary result that only lives during one query. It lets you write a query **in steps**, top to bottom.
