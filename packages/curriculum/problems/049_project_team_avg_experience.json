@@ -11,14 +11,14 @@
   "traps": ["integer_division", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A bank's IT PMO tracks staff assigned to modernization projects in `assignments` and each specialist's tenure in `staff`.\n\nWrite a query to report `project_id` and `average_years` — the average `years` of experience of all employees assigned to each project, rounded to **2 decimal places**. Return the result in any order.",
-  "constraintsMd": "- Do **not** use integer division (`SUM(years) / COUNT(*)` truncates decimals in PostgreSQL!).\n- Round the result to **2 decimal places** (`ROUND(..., 2)`).",
+  "constraintsMd": "- Round `average_years` to **2 decimal places** (for example, `5 / 3` rounds to `1.67`).\n- Return one row per `project_id` that has at least one assigned employee.",
   "dialectNotes": {
     "mysql": "`ROUND(AVG(s.years), 2)` computes decimal averages cleanly in MySQL 8.",
     "postgres": "`ROUND(AVG(s.years)::numeric, 2)` works cleanly because `AVG(INT)` returns `numeric`, whereas `SUM(INT) / COUNT(*)` performs integer division and truncates!",
     "keyDifferences": ["In PostgreSQL, `SUM(INT) / COUNT(*)` is `BIGINT / BIGINT` (integer division, e.g., `5 / 3 = 1`); use `AVG()` or multiply by `1.0` before dividing."]
   },
   "hints": [
-    "Why does `SUM(s.years) / COUNT(*)` return `1` instead of `1.67` in PostgreSQL?",
+    "Why does `SUM(s.years) / COUNT(*)` return `1` instead of `1.67` in PostgreSQL? Integer division truncates decimals unless you use `AVG()` or cast to numeric/multiply by `1.0`.",
     "Join `assignments` to `staff` on `emp_id`, group by `project_id`, and wrap `AVG(s.years)` in `ROUND(..., 2)`.",
     "SELECT a.project_id, ROUND(AVG(s.years), 2) AS average_years\nFROM assignments a\nINNER JOIN staff s ON s.emp_id = a.emp_id\nGROUP BY a.project_id;"
   ],

@@ -11,8 +11,12 @@ tại `docs/reviews/2026-12-09-claude-sql50-problem-spec.md`.
 - Đúng schema JSON như các bài 037–040. `source: curated`, `track: sql50_core`.
 - Đánh số tiếp: PR B = `041`–`056`, PR C = `057`–`069`.
 - Skill/trap: **chỉ dùng id đã có** trong `packages/shared/src/taxonomy/`. Không thêm
-  taxonomy mới. Bài nào không có trap khớp thì để trap gần nhất và ghi rõ trong
-  `constraintsMd`.
+  taxonomy mới. Bài nào không có trap khớp thì để trap gần nhất và ghi chú điều đó
+  trong **mô tả PR** (không ghi vào bất cứ text nào người học nhìn thấy).
+- **`constraintsMd` hiện công khai trên trang đề (cả khi mock test).** Chỉ ghi yêu cầu
+  về *kết quả* (vd "bonus đúng 1000 bị loại", "khách không có bonus vẫn hiện, bonus =
+  NULL"). **Không** ghi cách giải, tên hàm, hay cơ chế của bẫy (UNKNOWN, chia nguyên,
+  fan-out…). Phần "vì sao / dùng gì" đặt trong `hints` tier 1–2 và `explanationMd`.
 - Mỗi bài: ≥ 1 test public + test ẩn phủ **mọi** trap ghi ở dưới; ≥ 2 `buggyQueries`
   (đã liệt kê sẵn, được thêm) và mỗi buggy phải trượt ≥ 1 test.
 - `orderSensitive: false` trừ khi đề yêu cầu thứ tự (đã ghi rõ ở bài cần).

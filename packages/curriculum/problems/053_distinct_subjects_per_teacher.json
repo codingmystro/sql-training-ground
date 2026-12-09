@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "An English and skills center tracks instructor schedules in `teaching`, where each row assigns a `teacher_id` to teach a `subject_id` in a specific `dept_id` (campus department).\n\nWrite a query to calculate `cnt` — the number of **distinct subjects** (`subject_id`) taught by each `teacher_id`. Teaching the same subject across multiple departments counts as **1** subject. Return `teacher_id, cnt` in any order.",
-  "constraintsMd": "- Count unique `subject_id` values (`COUNT(DISTINCT subject_id)`), not total rows (`COUNT(*)`) and not unique departments (`COUNT(DISTINCT dept_id)`).",
+  "constraintsMd": "- Teaching the same `subject_id` across multiple departments counts as **1** subject for that instructor.\n- Return `teacher_id` and `cnt` for every instructor present in `teaching`.",
   "dialectNotes": {
     "mysql": "`COUNT(DISTINCT subject_id)` grouped by `teacher_id` works identically in MySQL 8.",
     "postgres": "`COUNT(DISTINCT subject_id)` grouped by `teacher_id` works identically in PostgreSQL 16.",

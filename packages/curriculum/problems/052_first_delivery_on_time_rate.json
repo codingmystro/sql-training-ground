@@ -11,7 +11,7 @@
   "traps": ["date_boundary", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A local courier hub logs parcel bookings in `deliveries`. A delivery is called **immediate** if the customer's `preferred_date` equals their `order_date` (`order_date = preferred_date`); otherwise it is **scheduled**.\n\nEach customer has a unique earliest `order_date` (their **first order**). Write a query to compute `immediate_percentage` — the percentage of customers whose **first order** was immediate, rounded to **2 decimal places** (`0.00` if there are no deliveries).",
-  "constraintsMd": "- Evaluate **only each customer's earliest order** (`MIN(order_date)` per `customer_id`). Later orders by the same customer must not be counted.\n- If `deliveries` is empty, return a single row with `immediate_percentage = 0.00`.",
+  "constraintsMd": "- Only each customer's earliest order (by `order_date`) counts toward the percentage; later orders by the same customer do not.\n- Each customer has at most one order on their earliest `order_date`.\n- Round `immediate_percentage` to **2 decimal places**. If `deliveries` is empty, return a single row with `0.00`.",
   "dialectNotes": {
     "mysql": "Joining `deliveries` to `(SELECT customer_id, MIN(order_date) AS first_date FROM deliveries GROUP BY customer_id)` or using `(customer_id, order_date) IN (...)` both work cleanly in MySQL 8.",
     "postgres": "The same derived-table join or tuple `IN` works identically in PostgreSQL 16; cast `::numeric` inside `ROUND(..., 2)`.",

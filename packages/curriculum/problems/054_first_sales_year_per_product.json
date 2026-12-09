@@ -11,15 +11,15 @@
   "traps": ["duplicate_rows", "group_by_strict", "empty_table"],
   "track": "sql50_core",
   "statementMd": "An electronics chain wants to inspect launch-year orders for every product in `sales`.\n\nWrite a query to return `product_id`, `first_year`, `quantity`, and `price` for **every sale row** that occurred in the **first (earliest) year** each `product_id` was sold. If a product had multiple sale rows in its first year, include **all** of them. Return the result in any order.",
-  "constraintsMd": "- Selecting `quantity` and `price` alongside `MIN(year)` with `GROUP BY product_id` violates strict `GROUP BY` (`ONLY_FULL_GROUP_BY` in MySQL 8 and standard PostgreSQL 16) and also cannot return multiple rows per product.\n- Do **not** collapse multiple launch-year rows into 1 row with `ROW_NUMBER() = 1` (use `RANK()` / `DENSE_RANK()` or join on `MIN(year)`).",
+  "constraintsMd": "- If a product has multiple sale rows in its earliest year, **all** of those rows must be returned.\n- Return columns `product_id`, `first_year`, `quantity`, and `price`.",
   "dialectNotes": {
     "mysql": "Joining `sales` to `(SELECT product_id, MIN(year) AS first_year FROM sales GROUP BY product_id)` or using `(product_id, year) IN (...)` returns all launch-year rows cleanly under `ONLY_FULL_GROUP_BY`.",
     "postgres": "Identical ANSI join or `RANK() OVER (PARTITION BY product_id ORDER BY year ASC) = 1` works cleanly in PostgreSQL 16.",
     "keyDifferences": ["Both MySQL 8 (ONLY_FULL_GROUP_BY) and PostgreSQL 16 reject unaggregated `quantity, price` in `GROUP BY product_id`."]
   },
   "hints": [
-    "Why does `SELECT product_id, MIN(year), quantity, price FROM sales GROUP BY product_id` fail on strict SQL engines — and why does `ROW_NUMBER() = 1` still lose rows?",
-    "Compute `MIN(year) AS first_year` per `product_id` in a subquery/CTE, then `INNER JOIN` back to `sales` on `(product_id, year = first_year)` so all rows from that first year are kept.",
+    "Why does `SELECT product_id, MIN(year), quantity, price FROM sales GROUP BY product_id` fail under strict `GROUP BY` (`ONLY_FULL_GROUP_BY`), and why does `ROW_NUMBER() = 1` still lose rows?",
+    "Compute `MIN(year) AS first_year` per `product_id` in a subquery/CTE (or use `RANK() = 1`), then `INNER JOIN` back to `sales` on `(product_id, year = first_year)` so all rows from that first year are kept.",
     "SELECT s.product_id, s.year AS first_year, s.quantity, s.price\nFROM sales s\nINNER JOIN (\n  SELECT product_id, MIN(year) AS first_year\n  FROM sales\n  GROUP BY product_id\n) f ON f.product_id = s.product_id AND f.first_year = s.year;"
   ],
   "schemaMetadata": {

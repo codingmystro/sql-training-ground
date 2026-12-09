@@ -11,14 +11,14 @@
   "traps": ["null_comparison", "tie_breaking", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A weekend cinema club catalogs screenings in `films`. Curators want to pick films whose `id` is **odd** and whose `description` is **not `'boring'`** (films with a `NULL` description are considered **not boring** and must be included).\n\nWrite a query to return `id`, `title`, `description`, and `rating` for qualifying films, ordered by `rating DESC`, then `id ASC` for ties.",
-  "constraintsMd": "- `description` may be `NULL`: `description <> 'boring'` evaluates to `UNKNOWN` for `NULL` and drops those rows unless you explicitly include `description IS NULL`.\n- All descriptions in the dataset use lowercase `'boring'`.\n- Output order is **strict**: `ORDER BY rating DESC, id ASC`.",
+  "constraintsMd": "- A film whose `description` is `NULL` is treated as not boring and is included when its `id` is odd.\n- All descriptions in the dataset use lowercase `'boring'`.\n- Order the output by `rating` descending, then `id` ascending.",
   "dialectNotes": {
     "mysql": "`MOD(id, 2) = 1` (or `id % 2 = 1`) with `(description IS NULL OR description <> 'boring')` works cleanly in MySQL 8.",
     "postgres": "`MOD(id, 2) = 1` (or `id % 2 = 1`) with `description IS DISTINCT FROM 'boring'` (or `description IS NULL OR description <> 'boring'`) works in PostgreSQL 16.",
     "keyDifferences": ["PostgreSQL supports `description IS DISTINCT FROM 'boring'` (NULL-safe inequality); MySQL uses `NOT (description <=> 'boring')`. Writing `(description IS NULL OR description <> 'boring')` is portable across both."]
   },
   "hints": [
-    "Check two pitfalls: what happens to `description <> 'boring'` when `description` is `NULL`, and what breaks ties when two films have the exact same `rating`?",
+    "Check two pitfalls: `description <> 'boring'` evaluates to `UNKNOWN` when `description` is `NULL` (silently dropping those rows), and tied ratings need a deterministic secondary sort key.",
     "Filter with `MOD(id, 2) = 1 AND (description IS NULL OR description <> 'boring')` and sort with `ORDER BY rating DESC, id ASC`.",
     "SELECT id, title, description, rating\nFROM films\nWHERE MOD(id, 2) = 1\n  AND (description IS NULL OR description <> 'boring')\nORDER BY rating DESC, id ASC;"
   ],

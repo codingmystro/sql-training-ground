@@ -11,7 +11,7 @@
   "traps": ["left_join_where_trap", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A retail bank branch maintains a roster of employees in `staff` and a separate security table `badges` for NFC building access cards.\n\nWrite a query to show `badge_code` and `name` for **every employee** in `staff`. If an employee has not been issued a badge yet, display `NULL` for `badge_code`. Return the result in any order.",
-  "constraintsMd": "- Preserve `NULL` for employees without a badge — do **not** replace `NULL` with `0` or an empty string.\n- Return columns in order: `badge_code`, `name`.",
+  "constraintsMd": "- Employees without a badge must still appear with `badge_code` equal to `NULL` (not `0` or an empty string).\n- Return columns in order: `badge_code`, `name`.",
   "dialectNotes": {
     "mysql": "Standard ANSI `LEFT JOIN` preserves unmatched left-table rows with `NULL` in right-table columns.",
     "postgres": "Standard ANSI `LEFT JOIN` behaves identically in PostgreSQL 16.",

@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A regional bank stores its reporting structure in a single `employees` table, where `manager_id` references the `id` of each employee's direct manager.\n\nWrite a query to return the `name` of every manager who has **at least 5** direct reports. Return the result in any order.",
-  "constraintsMd": "- A manager with **exactly 5** direct reports must be **included** (`>= 5`).\n- Two different managers can share the **exact same name** with different `id`s: count each manager's reports by `id`, not by `name` (if two managers both qualify, return their name twice).\n- Some `manager_id` values may point to an `id` that no longer exists in `employees`; ignore those dangling references.",
+  "constraintsMd": "- A manager with **exactly 5** direct reports is included.\n- Two different managers can share the exact same `name` with different `id`s: each manager is evaluated independently (if both qualify, return their name twice).\n- Some `manager_id` values may point to an `id` not present in `employees`; those references do not correspond to an active manager.",
   "dialectNotes": {
     "mysql": "Self-join `employees m INNER JOIN employees e ON e.manager_id = m.id` and `GROUP BY m.id, m.name HAVING COUNT(*) >= 5` works cleanly under `ONLY_FULL_GROUP_BY`.",
     "postgres": "Identical ANSI SQL self-join + `GROUP BY m.id, m.name HAVING COUNT(*) >= 5` works in PostgreSQL 16.",

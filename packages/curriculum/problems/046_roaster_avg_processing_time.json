@@ -11,15 +11,15 @@
   "traps": ["join_fanout", "empty_table"],
   "track": "sql50_core",
   "statementMd": "A coffee roastery logs batch timestamps in `machine_log`, recording a `'start'` row and an `'end'` row (in seconds) for each `(machine_id, process_id)` roasting batch.\n\nWrite a query to calculate `processing_time` — the average duration `(end_ts - start_ts)` across all **completed** batches — for each `machine_id`, rounded to **3 decimal places**. Exclude unfinished batches that only have a `'start'` entry (and machines with no completed batches). Return `machine_id, processing_time` in any order.",
-  "constraintsMd": "- Each completed `(machine_id, process_id)` pair has exactly one `'start'` row and one `'end'` row with `end_ts >= start_ts`.\n- Incomplete batches with only a `'start'` row **must be ignored**: taking `AVG(end) - AVG(start)` across all rows corrupts the average when an unfinished batch is present.\n- Self-join on **both** `machine_id` AND `process_id` to prevent cross-batch fan-out.",
+  "constraintsMd": "- Each completed `(machine_id, process_id)` pair has one `'start'` row and one `'end'` row with `end_ts >= start_ts`.\n- Incomplete batches with only a `'start'` entry must be ignored, and machines with no completed batches must not appear.\n- Round `processing_time` to **3 decimal places**.",
   "dialectNotes": {
     "mysql": "`ROUND(AVG(e.ts - s.ts), 3)` returns 3-decimal precision directly on `DECIMAL(10,3)` values.",
     "postgres": "Cast to `numeric` inside `ROUND`: `ROUND(AVG(e.ts - s.ts)::numeric, 3)` works cleanly on PostgreSQL 16.",
     "keyDifferences": ["PostgreSQL `ROUND(value, scale)` requires a `numeric` first argument; casting `::numeric` ensures compatibility."]
   },
   "hints": [
-    "What goes wrong if you compute `AVG(end_ts) - AVG(start_ts)` when a roaster has an in-progress batch with a `'start'` timestamp and no `'end'` timestamp yet?",
-    "Self-join `machine_log s` (`'start'`) to `machine_log e` (`'end'`) on **both** `s.machine_id = e.machine_id` AND `s.process_id = e.process_id` so incomplete batches drop out and every start matches only its own end.",
+    "What goes wrong if you compute `AVG(end_ts) - AVG(start_ts)` across all rows when a machine has an unfinished `'start'`-only batch, or if you self-join only on `machine_id`?",
+    "Self-join `machine_log s` (`'start'`) to `machine_log e` (`'end'`) on **both** `s.machine_id = e.machine_id` AND `s.process_id = e.process_id` to avoid cross-batch fan-out and automatically exclude unfinished batches.",
     "SELECT s.machine_id, ROUND(AVG(e.ts - s.ts), 3) AS processing_time\nFROM machine_log s\nINNER JOIN machine_log e\n  ON e.machine_id = s.machine_id\n AND e.process_id = s.process_id\n AND s.activity_type = 'start'\n AND e.activity_type = 'end'\nGROUP BY s.machine_id;"
   ],
   "schemaMetadata": {

@@ -11,14 +11,14 @@
   "traps": ["integer_division", "null_comparison", "empty_table"],
   "track": "sql50_core",
   "statementMd": "An electronics storefront logs search queries and relevance evaluations in `search_log`.\n\nFor each non-`NULL` `query_name`, compute:\n- `quality`: the average of `rating / position`, rounded to **2 decimal places**\n- `poor_pct`: the percentage of rows with `rating < 3` (strictly less than 3), rounded to **2 decimal places**\n\nExclude rows where `query_name IS NULL`. Return `query_name, quality, poor_pct` in any order.",
-  "constraintsMd": "- `rating` and `position` are integers (`position >= 1`): cast or multiply by `1.0` before computing `rating / position` so PostgreSQL does not truncate via integer division.\n- Poor results are strictly `rating < 3` (ratings of `3` are **not** poor).\n- Rows with `query_name IS NULL` must be excluded from the output (`WHERE query_name IS NOT NULL` — tracked under `null_comparison` trap and `null_in_aggregates` secondary skill).",
+  "constraintsMd": "- For every row, `position >= 1` and `rating` is an integer.\n- A result is counted as poor only when `rating` is strictly less than `3` (`rating = 3` is **not** poor).\n- Rows where `query_name` is `NULL` must be excluded from the output.\n- Round both `quality` and `poor_pct` to **2 decimal places**.",
   "dialectNotes": {
     "mysql": "`ROUND(AVG(rating * 1.0 / position), 2)` and `ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2)` work directly in MySQL 8.",
     "postgres": "Multiply `rating * 1.0 / position` before `AVG` so PostgreSQL avoids `INT / INT` truncation, and cast `::numeric` inside `ROUND(..., 2)`.",
     "keyDifferences": ["In PostgreSQL, `rating / position` performs integer division (e.g., `5 / 2 = 2` instead of `2.5`); multiplying by `1.0` ensures floating/numeric division on both engines."]
   },
   "hints": [
-    "Check three edge cases: `rating / position` in PostgreSQL (`INT / INT`), `rating < 3` vs `<= 3`, and rows where `query_name IS NULL`.",
+    "Check three edge cases: `rating / position` truncates via integer division in PostgreSQL unless you multiply by `1.0` / cast to numeric, `rating < 3` is strict (3 is not poor), and `GROUP BY query_name` will emit a `NULL` group unless you filter it out.",
     "Filter `WHERE query_name IS NOT NULL`, use `AVG(rating * 1.0 / position)` for `quality`, and `AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END)` for `poor_pct`.",
     "SELECT query_name,\n       ROUND(AVG(rating * 1.0 / position), 2) AS quality,\n       ROUND(AVG(CASE WHEN rating < 3 THEN 100.0 ELSE 0.0 END), 2) AS poor_pct\nFROM search_log\nWHERE query_name IS NOT NULL\nGROUP BY query_name;"
   ],

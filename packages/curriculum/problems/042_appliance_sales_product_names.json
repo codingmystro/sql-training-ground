@@ -11,7 +11,7 @@
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
   "statementMd": "An electronics retailer records individual purchase orders in `sales` and keeps SKU names in `products`.\n\nWrite a query to report `product_name`, `year`, and `price` for **every sale** in `sales`. Return the result in any order.",
-  "constraintsMd": "- Do **not** deduplicate rows: if the same appliance was sold twice in the same year at the same price, both rows must appear in the output.\n- Products that have never been sold must **not** appear in the output.",
+  "constraintsMd": "- Every row in `sales` must appear in the output: if the same appliance was sold twice in the same year at the same price, both rows must be returned.\n- Products that have never been sold must **not** appear in the output.",
   "dialectNotes": {
     "mysql": "Standard ANSI `INNER JOIN` between `sales` and `products` works identically in MySQL 8.",
     "postgres": "Standard ANSI `INNER JOIN` between `sales` and `products` works identically in PostgreSQL 16.",

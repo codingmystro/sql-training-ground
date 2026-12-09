@@ -11,15 +11,15 @@
   "traps": ["empty_table", "single_row_or_all_same"],
   "track": "sql50_core",
   "statementMd": "A specialty coffee chain moderates customer feedback posted to its mobile app. A review is flagged as **detailed** if its `content` has strictly **more than 30 characters**.\n\nWrite a query to return the `review_id` of every detailed review. Return the result in any order.",
-  "constraintsMd": "- Count **characters**, not UTF-8 bytes! Reviews include Vietnamese accented text where a 24-character string can exceed 30 bytes (no dedicated taxonomy trap id exists for byte vs character length; use `CHAR_LENGTH`, not MySQL `LENGTH`).\n- Strictly greater than 30 characters (`> 30`): a review with exactly 30 characters must NOT be returned.",
+  "constraintsMd": "- Count **characters**, not bytes (reviews may contain accented Unicode characters).\n- A review with **exactly 30 characters** must **not** be returned.",
   "dialectNotes": {
     "mysql": "In MySQL 8, `LENGTH(str)` counts **bytes** (UTF-8 Vietnamese letters take 2–3 bytes each), whereas `CHAR_LENGTH(str)` counts **characters**. Always use `CHAR_LENGTH(content) > 30`.",
     "postgres": "In PostgreSQL 16, both `CHAR_LENGTH(content)` and `LENGTH(content)` count characters (`OCTET_LENGTH` counts bytes). Using `CHAR_LENGTH(content) > 30` is portable across both engines.",
     "keyDifferences": ["MySQL `LENGTH()` returns byte length while PostgreSQL `LENGTH()` returns character length; `CHAR_LENGTH()` counts characters identically on both engines."]
   },
   "hints": [
-    "Why might a 24-character Vietnamese review be longer than 30 in MySQL if you use `LENGTH()`? Check how your engine counts characters vs UTF-8 bytes.",
-    "Use ANSI `CHAR_LENGTH(content)` with a strict `> 30` comparison so exact 30-character strings and short multibyte strings are excluded.",
+    "Why might a 24-character Vietnamese review exceed 30 in MySQL if you use `LENGTH()`? Check whether your string-length function counts characters or UTF-8 bytes.",
+    "Use `CHAR_LENGTH(content)` (not MySQL's byte-counting `LENGTH()`) with strict `> 30` so exact 30-character strings and short multibyte strings are excluded.",
     "SELECT review_id\nFROM reviews\nWHERE CHAR_LENGTH(content) > 30;"
   ],
   "schemaMetadata": {

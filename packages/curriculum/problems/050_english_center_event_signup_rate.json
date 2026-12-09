@@ -11,14 +11,14 @@
   "traps": ["integer_division", "tie_breaking", "empty_table"],
   "track": "sql50_core",
   "statementMd": "An English language center tracks active students in `members` and speaking-club workshop registrations in `signups`.\n\nWrite a query to calculate `percentage` — the percentage of all `members` registered for each `event_id` that has at least one signup, rounded to **2 decimal places**.\n\nReturn `event_id, percentage` ordered by `percentage DESC`, and in case of a tie, by `event_id ASC`.",
-  "constraintsMd": "- Multiply by `100.0` (not integer `100`) before dividing by `(SELECT COUNT(*) FROM members)` so PostgreSQL does not perform integer division.\n- Output order is **strict**: `ORDER BY percentage DESC, event_id ASC`.",
+  "constraintsMd": "- Round `percentage` to **2 decimal places**.\n- Include only events that have at least one signup.\n- Order the output by `percentage` descending, then `event_id` ascending.",
   "dialectNotes": {
     "mysql": "`ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2)` computes exact 2-decimal percentages in MySQL 8.",
     "postgres": "Use `100.0` (or `::numeric`) so `COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members)` avoids integer division, then wrap in `ROUND(...::numeric, 2)`.",
     "keyDifferences": ["In PostgreSQL, `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` is `BIGINT / BIGINT` and drops the fractional part (`2 * 100 / 3 = 66` instead of `66.67`)."]
   },
   "hints": [
-    "In PostgreSQL, what does `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` return when 2 out of 3 members sign up?",
+    "In PostgreSQL, what does `COUNT(*) * 100 / (SELECT COUNT(*) FROM members)` return when 2 out of 3 members sign up? Integer division truncates the decimals unless you use `100.0` or cast to numeric.",
     "Multiply by `100.0` before dividing, round to 2 decimals, and sort by `percentage DESC, event_id ASC` to break ties deterministically.",
     "SELECT s.event_id,\n       ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM members), 2) AS percentage\nFROM signups s\nGROUP BY s.event_id\nORDER BY percentage DESC, s.event_id ASC;"
   ],

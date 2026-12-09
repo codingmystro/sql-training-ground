@@ -10,16 +10,16 @@
   "secondarySkills": ["correlated_subquery"],
   "traps": ["duplicate_rows", "empty_table"],
   "track": "sql50_core",
-  "statementMd": "A coffee roastery rewards loyalty members who have tried **every blend** in its current `catalog`. Member orders are logged in `purchases` (a customer may buy the same `product_key` multiple times).\n\nWrite a query to return the `customer_id` of every customer who has purchased **all** products in `catalog`. Return the result in any order.",
-  "constraintsMd": "- Buying the same product 3 times counts as only **1** distinct product (`COUNT(DISTINCT product_key)`).\n- Do **not** hardcode the catalog size — compare dynamically against `(SELECT COUNT(*) FROM catalog)`.",
+  "statementMd": "A coffee roastery rewards loyalty members who have tried **every blend** in its current `catalog`. Member orders are logged in `purchases` (a customer may buy the same `product_key` multiple times, and `purchases` may also include discontinued blends that are no longer listed in `catalog`).\n\nWrite a query to return the `customer_id` of every customer who has purchased **all** products currently in `catalog`. Return the result in any order.",
+  "constraintsMd": "- Buying the same product multiple times counts as **1** distinct product.\n- `purchases` may contain `product_key` values for discontinued blends not in `catalog`; only products currently in `catalog` count toward the requirement.\n- The number of products in `catalog` varies across test cases.",
   "dialectNotes": {
-    "mysql": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` works cleanly in MySQL 8.",
-    "postgres": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` works identically in PostgreSQL 16.",
-    "keyDifferences": ["No dialect differences — classic relational division pattern via GROUP BY + HAVING COUNT(DISTINCT)."]
+    "mysql": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` after joining `catalog` works cleanly in MySQL 8.",
+    "postgres": "`HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)` after joining `catalog` works identically in PostgreSQL 16.",
+    "keyDifferences": ["No dialect differences — classic relational division pattern via INNER JOIN + GROUP BY + HAVING COUNT(DISTINCT)."]
   },
   "hints": [
-    "If `catalog` has 3 products and a customer buys product `10` three times, what does `COUNT(product_key)` return vs `COUNT(DISTINCT product_key)`?",
-    "Group `purchases` (joined to `catalog` on `product_key`) by `customer_id`, and filter with `HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)`.",
+    "Think about two edge cases: what if a customer buys blend `10` three times, or buys 2 active blends plus 1 discontinued blend not in `catalog` when `catalog` has 3 active blends?",
+    "Join `purchases` to `catalog` on `product_key` to ignore discontinued products, group by `customer_id`, and filter with `HAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)`.",
     "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog);"
   ],
   "schemaMetadata": {
@@ -33,7 +33,7 @@
       },
       {
         "name": "purchases",
-        "description": "Customer blend purchases (duplicate customer/product pairs allowed).",
+        "description": "Customer blend purchases (duplicates and discontinued product_key values allowed).",
         "columns": [
           { "name": "customer_id", "type": "INT", "nullable": false },
           { "name": "product_key", "type": "INT", "nullable": false }
@@ -65,6 +65,15 @@
       "seedPostgres": "INSERT INTO catalog VALUES (10), (20), (30); INSERT INTO purchases VALUES (101, 10), (101, 10), (101, 10), (102, 10), (102, 20), (102, 30), (102, 10), (103, 10), (103, 20);"
     },
     {
+      "id": "tc_hidden_discontinued_product",
+      "name": "Hidden: Discontinued Product Purchased (Not in Catalog)",
+      "visibility": "hidden",
+      "trapsTested": ["duplicate_rows"],
+      "description": "Catalog has 3 active blends {10, 20, 30}. Customer 201 bought {10, 20} plus discontinued blend 99 (3 distinct keys total, but only 2 in catalog -> must NOT qualify). Customer 202 bought all 3 active blends plus 99 -> qualifies.",
+      "seedMysql": "INSERT INTO catalog VALUES (10), (20), (30); INSERT INTO purchases VALUES (201, 10), (201, 20), (201, 99), (202, 10), (202, 20), (202, 30), (202, 99);",
+      "seedPostgres": "INSERT INTO catalog VALUES (10), (20), (30); INSERT INTO purchases VALUES (201, 10), (201, 20), (201, 99), (202, 10), (202, 20), (202, 30), (202, 99);"
+    },
+    {
       "id": "tc_hidden_empty_purchases",
       "name": "Hidden: Non-Empty Catalog With Zero Purchases",
       "visibility": "hidden",
@@ -78,7 +87,7 @@
   "reference": {
     "mysqlSql": "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)",
     "postgresSql": "SELECT p.customer_id\nFROM purchases p\nINNER JOIN catalog c ON c.product_key = p.product_key\nGROUP BY p.customer_id\nHAVING COUNT(DISTINCT p.product_key) = (SELECT COUNT(*) FROM catalog)",
-    "explanationMd": "Joining `purchases` to `catalog` ensures only valid catalog keys are counted, `COUNT(DISTINCT p.product_key)` ignores repeat purchases of the same product, and comparing against `(SELECT COUNT(*) FROM catalog)` adapts to any catalog size.",
+    "explanationMd": "Joining `purchases` to `catalog` excludes discontinued `product_key` values not in `catalog`, `COUNT(DISTINCT p.product_key)` ignores repeat purchases of the same product, and comparing against `(SELECT COUNT(*) FROM catalog)` adapts to any catalog size.",
     "buggyQueries": [
       {
         "label": "Uses COUNT(product_key) without DISTINCT (counts buying the same item 3 times as 3 items)",
@@ -93,6 +102,13 @@
         "sql": "SELECT p.customer_id FROM purchases p INNER JOIN catalog c ON c.product_key = p.product_key GROUP BY p.customer_id HAVING COUNT(DISTINCT p.product_key) = 2",
         "trapTag": "duplicate_rows",
         "mustFailTestIds": ["tc_hidden_repeat_same_product"]
+      },
+      {
+        "label": "Skips joining catalog (counts discontinued products not in catalog toward total)",
+        "dialect": "both",
+        "sql": "SELECT customer_id FROM purchases GROUP BY customer_id HAVING COUNT(DISTINCT product_key) = (SELECT COUNT(*) FROM catalog)",
+        "trapTag": "duplicate_rows",
+        "mustFailTestIds": ["tc_hidden_discontinued_product"]
       }
     ]
   }
