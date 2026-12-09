@@ -107,7 +107,47 @@ Bất cứ thay đổi nào chạm tới Docker, đường dẫn file, quyền f
 
 Ví dụ có thật: `docker/mysql/my.cnf` chạy đúng trên Mac nhưng bị MySQL bỏ qua trên
 Windows, vì Docker Desktop mount file với quyền world-writable. Đọc code không bao
-giờ lộ ra lỗi đó.
+giờ lộ ra lỗi đó. (Từ đó cấu hình MySQL chuyển sang flag trong `command:` của
+`docker/docker-compose.yml`, không còn mount file `.cnf`.)
+
+#### Checklist Alex tự chạy khi PR chạm môi trường
+
+**Khi nào bắt buộc:** PR sửa bất cứ thứ gì trong `docker/`, script khởi động/dừng
+(`Start-*`, `Stop-*`, `scripts/launch-app.mjs`, `scripts/stop-app.mjs`,
+`scripts/update-app.ts`), xử lý đường dẫn file hay quyền file, hoặc biến môi trường
+trong `.env.example`.
+
+**Vì sao Alex phải tự chạy:** Claude chạy trên cloud, không có Docker. Antigravity
+verify trong Linux VM. Chưa agent nào chạy trên đúng hai máy Alex dùng. Lỗi loại
+này (như vụ `my.cnf` ở trên) chỉ lộ ra trên máy thật.
+
+**Agent mở PR phải** đánh dấu ngay đầu mô tả PR: `⚠️ Cần Alex verify trên Windows + Mac`,
+và liệt kê lệnh kiểm tra riêng cho thay đổi đó, nếu có, ngoài các bước dưới đây.
+
+Chạy trên **từng máy** (Windows PC, rồi MacBook), sau khi checkout nhánh của PR:
+
+1. Ghi lại đang test commit nào: `git log -1 --oneline`
+2. Khởi động lại DB: `pnpm db:down` rồi `pnpm db:up`. Nếu PR sửa
+   `docker/*/init.sql` thì dùng `pnpm db:reset` thay thế, vì `init.sql` chỉ chạy khi
+   volume trống. `db:reset` xoá dữ liệu trong container DB.
+3. Xác nhận MySQL nhận đúng cấu hình (đây là chỗ Windows từng âm thầm bỏ qua):
+   `docker exec stg-mysql8 mysql -uroot -pstg_root_pass -N -e "SELECT @@sql_mode, @@character_set_server, @@time_zone"`
+4. Xác nhận PostgreSQL: `docker exec stg-postgres16 psql -U postgres -d stg_sandbox -tAc "SHOW timezone"`
+5. Mở app bằng script thật (`Start-Windows.bat` / `Start-Mac.command`), vào
+   `http://localhost:3000`, nộp đúng 1 bài và thấy chấm điểm, rồi tắt bằng
+   `Stop-Windows.bat` / `Stop-Mac.command`.
+6. `git status` phải sạch. Script không được để lại file lạ trong repo, nếu không
+   updater sẽ từ chối chạy.
+
+Dán vào PR một comment cho mỗi máy, dạng:
+
+```
+### Windows — <commit>
+<output bước 1, 3, 4, 6>
+Bước 5: OK / lỗi gì
+```
+
+Thiếu output của một trong hai máy thì PR chưa được merge.
 
 ## Ý kiến và quyết định ghi ở đâu
 
