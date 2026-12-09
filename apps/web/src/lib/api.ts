@@ -12,6 +12,7 @@ import type {
   LauncherStatus,
   ProblemDetailResponse,
   ProblemListItem,
+  ProfileResponse,
   RoadmapResponse,
   SessionMode,
   ShutdownResult,
@@ -82,6 +83,14 @@ export const api = {
   },
 
   getRoadmap: () => apiFetch<RoadmapResponse>("/api/roadmap"),
+
+  getProfile: () => apiFetch<ProfileResponse>("/api/profile"),
+
+  startRound: (round: number) =>
+    apiFetch<{ ok: boolean; currentRound: number; alreadyStarted: boolean }>("/api/rounds/start", {
+      method: "POST",
+      body: JSON.stringify({ round }),
+    }),
 
   getProblems: (params?: Record<string, string | undefined>) => {
     const qs = new URLSearchParams();

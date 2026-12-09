@@ -73,3 +73,22 @@ export type SubmissionEvaluatedEvent = z.infer<typeof SubmissionEvaluatedEventSc
 export type HintUsedEvent = z.infer<typeof HintUsedEventSchema>;
 export type SolutionViewedEvent = z.infer<typeof SolutionViewedEventSchema>;
 export type HistoryEvent = z.infer<typeof HistoryEventSchema>;
+
+/**
+ * Practice rounds. Kept OUT of HistoryEventSchema on purpose: a round marker has no
+ * problemId, and every HistoryEvent consumer (SRS, recompute, weakness report) assumes
+ * one. It lives in the same history/*.jsonl files so it syncs across machines; an older
+ * app version simply fails to parse it and skips the line.
+ *
+ * A submission's round is derived from its timestamp (the latest round started at or
+ * before it), so existing history needs no migration.
+ */
+export const RoundStartedEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("round_started"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  round: z.number().int().min(2),
+});
+
+export type RoundStartedEvent = z.infer<typeof RoundStartedEventSchema>;

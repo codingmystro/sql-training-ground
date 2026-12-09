@@ -148,6 +148,9 @@ export interface DashboardResponse {
   };
   skillMastery: SkillMasteryItem[];
   trapStats: TrapStatItem[];
+  /** Practice round in progress. Round 1 is the unmeasured "mistake round". */
+  currentRound?: number;
+  firstMeasuredRound?: number;
   dueReviews: DueReviewItem[];
   recentSubmissions: Array<
     SubmissionEvaluatedEvent & {
@@ -169,6 +172,53 @@ export interface DashboardResponse {
 export interface RoadmapResponse {
   roadmap: RoadmapSkillNode[];
   kpis: DashboardResponse["kpis"];
+  currentRound?: number;
+}
+
+// Practice rounds (Profile page) — mirrors apps/api/src/adaptive/rounds.ts
+export type RoundResultStatus = "clean" | "solved" | "unsolved";
+export type GrowthStatus = "mastered" | "improving" | "struggling" | "not_retried" | "not_started";
+export type CleanRule = "strict" | "allow_hint_1";
+
+export interface ProblemRoundResult {
+  round: number;
+  status: RoundResultStatus;
+  submissions: number;
+  wrongBeforeAc: number | null;
+  maxHintTier: 0 | 1 | 2 | 3;
+  viewedSolution: boolean;
+  trapsHit: TrapTag[];
+}
+
+export interface ProblemGrowth {
+  problemId: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  primarySkill: SkillId;
+  results: ProblemRoundResult[];
+  status: GrowthStatus;
+}
+
+export interface RoundSummary {
+  round: number;
+  startedAt: string | null;
+  measured: boolean;
+  attempted: number;
+  clean: number;
+  solved: number;
+  unsolved: number;
+  wrongSubmissions: number;
+  trapHits: number;
+}
+
+export interface ProfileResponse {
+  currentRound: number;
+  firstMeasuredRound: number;
+  cleanRule: CleanRule;
+  rounds: RoundSummary[];
+  problems: ProblemGrowth[];
+  totals: Record<GrowthStatus, number>;
 }
 
 export type SessionMode = "balanced" | "weakness_drill" | "spaced_review" | "topic_focus";

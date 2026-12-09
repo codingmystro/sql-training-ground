@@ -3,9 +3,11 @@ import path from "node:path";
 import {
   HistoryEventSchema,
   ProblemDefinitionSchema,
+  RoundStartedEventSchema,
   type Dialect,
   type HistoryEvent,
   type ProblemDefinition,
+  type RoundStartedEvent,
 } from "@stg/shared";
 import type { AppConfig } from "../config.js";
 
@@ -75,8 +77,17 @@ export class DataDirStore {
    * and returns events ordered chronologically.
    */
   async loadAllHistoryEvents(): Promise<HistoryEvent[]> {
+    return (await this.loadHistory()).events;
+  }
+
+  /**
+   * Same files as loadAllHistoryEvents, but also returns practice-round markers, which
+   * are stored alongside history events and parsed with their own schema.
+   */
+  async loadHistory(): Promise<{ events: HistoryEvent[]; roundEvents: RoundStartedEvent[] }> {
     await this.ensureDirs();
     const byId = new Map<string, HistoryEvent>();
+    const roundsById = new Map<string, RoundStartedEvent>();
 
     let files: string[] = [];
     try {
@@ -86,7 +97,7 @@ export class DataDirStore {
         .map((e) => path.join(this.historyDir, e.name))
         .sort();
     } catch {
-      return [];
+      return { events: [], roundEvents: [] };
     }
 
     for (const filePath of files) {
@@ -97,9 +108,15 @@ export class DataDirStore {
           const trimmed = line.trim();
           if (!trimmed) continue;
           try {
-            const parsed = HistoryEventSchema.safeParse(JSON.parse(trimmed));
-            if (parsed.success && !byId.has(parsed.data.eventId)) {
-              byId.set(parsed.data.eventId, parsed.data);
+            const json: unknown = JSON.parse(trimmed);
+            const parsed = HistoryEventSchema.safeParse(json);
+            if (parsed.success) {
+              if (!byId.has(parsed.data.eventId)) byId.set(parsed.data.eventId, parsed.data);
+              continue;
+            }
+            const round = RoundStartedEventSchema.safeParse(json);
+            if (round.success && !roundsById.has(round.data.eventId)) {
+              roundsById.set(round.data.eventId, round.data);
             }
           } catch {
             // Skip malformed line without crashing
@@ -110,13 +127,16 @@ export class DataDirStore {
       }
     }
 
-    return Array.from(byId.values()).sort((a, b) => a.ts.localeCompare(b.ts));
+    return {
+      events: Array.from(byId.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
+      roundEvents: Array.from(roundsById.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
+    };
   }
 
   /**
    * Appends a single event to this machine's monthly JSONL file (conflict-free across devices).
    */
-  async appendEvent(event: HistoryEvent): Promise<void> {
+  async appendEvent(event: HistoryEvent | RoundStartedEvent): Promise<void> {
     await this.ensureDirs();
     const month = event.ts.slice(0, 7); // YYYY-MM
     const fileName = `${this.config.machineId}-${month}.jsonl`;

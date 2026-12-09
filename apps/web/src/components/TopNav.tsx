@@ -14,6 +14,7 @@ import {
   Power,
   RefreshCw,
   Sun,
+  UserRound,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { HealthResponse, LauncherStatus, UpdateCheckResult } from "@/lib/types";
@@ -133,6 +134,10 @@ export function TopNav() {
               <Link href="/problems" className={navLinkClass(pathname.startsWith("/problems"))}>
                 <ListChecks className="h-4 w-4" />
                 <span>Problems</span>
+              </Link>
+              <Link href="/profile" className={navLinkClass(pathname.startsWith("/profile"))}>
+                <UserRound className="h-4 w-4" />
+                <span>Profile</span>
               </Link>
             </nav>
           </div>

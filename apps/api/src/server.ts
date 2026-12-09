@@ -15,6 +15,7 @@ import {
   type HistoryEvent,
   type ProblemDefinition,
   type PublicProblemDetail,
+  type RoundStartedEvent,
   type SubmissionEvaluatedEvent,
 } from "@stg/shared";
 import { z } from "zod";
@@ -31,6 +32,13 @@ import {
   type RecomputedUserState,
 } from "./adaptive/recompute.js";
 import { buildWeaknessReportMarkdown, formatLocalDate } from "./adaptive/weakness-report.js";
+import {
+  FIRST_MEASURED_ROUND,
+  buildProfileReport,
+  buildRoundTimeline,
+  filterMeasuredEvents,
+  mergeRoadmapStatus,
+} from "./adaptive/rounds.js";
 import { buildAdaptiveSession, isCuratedProblem } from "./adaptive/session-builder.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
@@ -119,7 +127,18 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   let problemsBySlug = new Map<string, ProblemDefinition>();
   let displayNumberById = new Map<string, number>();
   let events: HistoryEvent[] = [];
+  let roundEvents: RoundStartedEvent[] = [];
+  // userState: every event (solved flags, SRS, sessions). measuredState: rounds >= 2 only
+  // (mastery, traps, Weakness Report), so the round-1 "mistake round" never hurts stats.
   let userState: RecomputedUserState = recomputeUserState([], []);
+  let measuredEvents: HistoryEvent[] = [];
+  let measuredState: RecomputedUserState = userState;
+
+  function recomputeAll(): void {
+    userState = recomputeUserState(problems, events);
+    measuredEvents = filterMeasuredEvents(events, buildRoundTimeline(roundEvents));
+    measuredState = recomputeUserState(problems, measuredEvents);
+  }
   let lastReloadedAt = new Date().toISOString();
 
   async function reloadState(): Promise<{ problemCount: number; eventCount: number; lastReloadedAt: string }> {
@@ -128,8 +147,8 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     problemsById = new Map(problems.map((p) => [p.id, p]));
     problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
     displayNumberById = new Map(problems.map((p, idx) => [p.id, idx + 1]));
-    events = await store.loadAllHistoryEvents();
-    userState = recomputeUserState(problems, events);
+    ({ events, roundEvents } = await store.loadHistory());
+    recomputeAll();
     lastReloadedAt = new Date().toISOString();
     return { problemCount: problems.length, eventCount: events.length, lastReloadedAt };
   }
@@ -233,8 +252,9 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
 
   // GET /api/roadmap
   app.get("/api/roadmap", async () => ({
-    roadmap: userState.roadmap,
-    kpis: userState.kpis,
+    roadmap: mergeRoadmapStatus(measuredState.roadmap, userState.roadmap),
+    kpis: { ...userState.kpis, overallMastery: measuredState.kpis.overallMastery },
+    currentRound: buildRoundTimeline(roundEvents).currentRound,
   }));
 
   // GET /api/problems
@@ -491,7 +511,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     watcher.markLocalWrite();
     await store.appendEvent(submissionEvent);
     events.push(submissionEvent);
-    userState = recomputeUserState(problems, events);
+    recomputeAll();
 
     return {
       ...result,
@@ -538,7 +558,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     watcher.markLocalWrite();
     await store.appendEvent(event);
     events.push(event);
-    userState = recomputeUserState(problems, events);
+    recomputeAll();
     return { ok: true, eventId: event.eventId };
   });
 
@@ -564,7 +584,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     watcher.markLocalWrite();
     await store.appendEvent(event);
     events.push(event);
-    userState = recomputeUserState(problems, events);
+    recomputeAll();
     return { ok: true, eventId: event.eventId };
   });
 
@@ -798,9 +818,11 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       curated[0];
 
     return {
-      kpis: userState.kpis,
-      skillMastery: userState.skillMastery,
-      trapStats: userState.trapStats,
+      kpis: { ...userState.kpis, overallMastery: measuredState.kpis.overallMastery },
+      skillMastery: measuredState.skillMastery,
+      trapStats: measuredState.trapStats,
+      currentRound: buildRoundTimeline(roundEvents).currentRound,
+      firstMeasuredRound: FIRST_MEASURED_ROUND,
       dueReviews: userState.dueReviews,
       recentSubmissions: userState.recentSubmissions,
       lastReloadedAt,
@@ -829,9 +851,10 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     const dateStr = formatLocalDate(now);
     const markdown = buildWeaknessReportMarkdown({
       problems,
-      events,
-      userState,
+      events: measuredEvents,
+      userState: measuredState,
       now,
+      currentRound: buildRoundTimeline(roundEvents).currentRound,
     });
 
     return reply
@@ -839,6 +862,44 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       .header("Content-Disposition", `attachment; filename="weakness-report-${dateStr}.md"`)
       .header("Access-Control-Expose-Headers", "Content-Disposition")
       .send(markdown);
+  });
+
+  // GET /api/profile — practice rounds and per-problem growth
+  // Course problems always; generated ones only once practiced, so they don't pad "not started".
+  app.get("/api/profile", async () => {
+    const practiced = new Set(events.map((e) => e.problemId));
+    const scope = problems.filter((p) => isCuratedProblem(p) || practiced.has(p.id));
+    return buildProfileReport(scope, events, roundEvents);
+  });
+
+  // POST /api/rounds/start { round } — `round` must be the next round, which makes a
+  // double click or a stale tab a no-op instead of skipping a round.
+  app.post("/api/rounds/start", async (req, reply) => {
+    const parsed = z.object({ round: z.number().int().min(FIRST_MEASURED_ROUND) }).safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Body must be { round: number >= 2 }" });
+    }
+    const current = buildRoundTimeline(roundEvents).currentRound;
+    if (parsed.data.round <= current) {
+      return { ok: true, currentRound: current, alreadyStarted: true };
+    }
+    if (parsed.data.round !== current + 1) {
+      return reply
+        .code(409)
+        .send({ error: `You are in Round ${current}; the next round is ${current + 1}.` });
+    }
+    const event: RoundStartedEvent = {
+      eventId: ulid(),
+      type: "round_started",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      round: parsed.data.round,
+    };
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    roundEvents.push(event);
+    recomputeAll();
+    return { ok: true, currentRound: buildRoundTimeline(roundEvents).currentRound, alreadyStarted: false };
   });
 
   // GET /api/drafts/:problemId/:dialect

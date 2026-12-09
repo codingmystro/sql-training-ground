@@ -300,9 +300,29 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-xs">
+          {data.currentRound !== undefined && (
+            <Link
+              href="/profile"
+              title={
+                data.currentRound < (data.firstMeasuredRound ?? 2)
+                  ? "Round 1 is your mistake round: nothing here lowers mastery, trap stats or the Weakness Report. Open Profile to start Round 2."
+                  : "Measured round: results count toward mastery, trap stats and the Weakness Report."
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-semibold transition ${
+                data.currentRound < (data.firstMeasuredRound ?? 2)
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                  : "border-sky-500/40 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+              }`}
+            >
+              Round {data.currentRound}
+              <span className="font-normal opacity-80">
+                · {data.currentRound < (data.firstMeasuredRound ?? 2) ? "mistake round" : "measured"}
+              </span>
+            </Link>
+          )}
           <div className="flex items-center gap-2.5">
             <span className="font-semibold text-[var(--text-primary)]">
-              {cleanlySolvedCount}/{problems.length} mastered
+              {cleanlySolvedCount}/{problems.length} solved
             </span>
             <div className="h-2 w-24 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
               <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${solvedPct}%` }} />

@@ -14,6 +14,8 @@ export interface WeaknessReportInput {
   events: HistoryEvent[];
   userState: RecomputedUserState;
   now: Date;
+  /** When set, the header says which practice round is running and that round 1 is excluded. */
+  currentRound?: number;
 }
 
 export const MAX_WEAK_SKILLS = 8;
@@ -96,7 +98,7 @@ interface HeavyHelpEntry {
  * never reads the system clock directly.
  */
 export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string {
-  const { problems, events, userState, now } = input;
+  const { problems, events, userState, now, currentRound } = input;
   const problemById = new Map(problems.map((p) => [p.id, p]));
 
   // Ignore events whose problem was removed from the curriculum
@@ -145,6 +147,11 @@ export function buildWeaknessReportMarkdown(input: WeaknessReportInput): string 
       `- **Exported:** ${exportedDate}`,
       `- **Problems Attempted / AC:** ${attemptedProblemIds.size} attempted / ${acceptedProblemCount} AC (${problems.length} total)`,
       `- **Data Range:** ${dataRangeLabel}`,
+      ...(currentRound !== undefined
+        ? [
+            `- **Practice Round:** ${currentRound}${currentRound < 2 ? " (mistake round)" : ""} — Round 1 is excluded from this report${currentRound < 2 ? ", so it stays empty until Round 2 starts" : ""}`,
+          ]
+        : []),
     ].join("\n")
   );
 
