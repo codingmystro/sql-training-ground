@@ -57,7 +57,9 @@ function splitMarkdownTableRow(line: string): string[] {
     .replace(/^\|/, "")
     .replace(/\|$/, "")
     .split("|")
-    .map((cell) => cell.trim());
+    .map((cell) => cell.trim())
+    // A cell wrapped in backticks (like `'  ann SMITH '`) is code in Markdown; the panel shows plain text.
+    .map((cell) => cell.replace(/^`(.*)`$/, "$1"));
 }
 
 /**

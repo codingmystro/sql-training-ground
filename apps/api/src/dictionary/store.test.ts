@@ -82,6 +82,11 @@ describe("SQL dictionary", () => {
       ["products", 3],
     ]);
     expect(tables.every((t) => t.columns.length > 0 && Boolean(t.note))).toBe(true);
+    // Backticks around a cell are Markdown code marks, not data; the extra spaces are kept
+    const contacts = tables.find((t) => t.name === "contacts")!;
+    expect(contacts.rows[0]![1]).toBe("'  ann SMITH '");
+    // The note under products describes the single result shown, not two different ones
+    expect(tables.find((t) => t.name === "products")!.note).not.toMatch(/two results/);
   });
 
   it("attaches only the input sample tables actually queried by each entry", () => {

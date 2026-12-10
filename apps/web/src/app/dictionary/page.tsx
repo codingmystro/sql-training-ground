@@ -109,7 +109,7 @@ function SampleTablesPanel({
                     {table.rows.map((row, rowIdx) => (
                       <tr key={rowIdx}>
                         {row.map((cell, cellIdx) => (
-                          <td key={cellIdx} className="whitespace-nowrap px-2.5 py-1 text-[var(--text-secondary)]">
+                          <td key={cellIdx} className="whitespace-pre px-2.5 py-1 text-[var(--text-secondary)]">
                             {cell === "NULL" ? (
                               <em className="text-[var(--text-muted)]">NULL</em>
                             ) : (
