@@ -51,7 +51,13 @@ import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
 import { QualityFeedback } from "./QualityFeedback";
-import { COURSE_SHORT_LABEL, CourseProblemDrawer } from "./CourseProblemDrawer";
+import {
+  buildWorkspaceProblemHref,
+  COURSE_SHORT_LABEL,
+  CourseProblemDrawer,
+  getCourseProblems,
+  type CourseLevel,
+} from "./CourseProblemDrawer";
 
 type LeftTab = "description" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
@@ -61,6 +67,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const searchParams = useSearchParams();
   const sessionParam = searchParams.get("session");
   const dialectParam = searchParams.get("dialect");
+  const courseParam = searchParams.get("course");
 
   const [activeSession, setActiveSession] = useState<AdaptiveSession | null>(null);
   const [problem, setProblem] = useState<PublicProblemDetail | null>(null);
@@ -309,6 +316,10 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   ...item.status,
                   mysqlSolved: refreshed.problem.status.mysqlSolved,
                   postgresSolved: refreshed.problem.status.postgresSolved,
+                  mysqlFast: refreshed.problem.status.mysqlFast,
+                  postgresFast: refreshed.problem.status.postgresFast,
+                  mysqlNeat: refreshed.problem.status.mysqlNeat,
+                  postgresNeat: refreshed.problem.status.postgresNeat,
                   attempts: refreshed.problem.status.attempts,
                   viewedSolution: refreshed.problem.status.viewedSolution,
                   needsIndependentRetry: refreshed.problem.status.needsIndependentRetry,
@@ -438,12 +449,20 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   );
   const canSeeSolutionUnblurred = isSolvedCleanly || solutionUnlockedInSession;
 
-  const courseProblems = allProblems.filter((item) => item.difficulty === problem.difficulty);
+  const currentListItem = allProblems.find((item) => item.slug === problem.slug || item.id === problem.id);
+  const activeCourse: CourseLevel =
+    currentListItem?.isTidyLesson || (courseParam === "faster" && Boolean(currentListItem?.speedLesson))
+      ? "faster"
+      : problem.difficulty;
+  const courseProblems = getCourseProblems(allProblems, activeCourse);
   const courseIdx = courseProblems.findIndex((item) => item.slug === problem.slug || item.id === problem.id);
   const prevCourseProblem = courseIdx > 0 ? courseProblems[courseIdx - 1] : null;
   const nextCourseProblem =
     courseIdx >= 0 && courseIdx < courseProblems.length - 1 ? courseProblems[courseIdx + 1] : null;
-  const dialectQuery = dialect === "postgres" ? "?dialect=postgres" : "";
+  const formatCourseProblemTitle = (item: ProblemListItem) =>
+    activeCourse === "faster" && item.speedLesson
+      ? `Lesson ${item.speedLesson.order}: ${item.speedLesson.title}`
+      : `${item.displayNumber ? `${item.displayNumber}. ` : ""}${item.title}`;
 
   const navigateSessionItem = (target: NonNullable<typeof sessionItem>) => {
     if (!activeSession) return;
@@ -622,7 +641,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 type="button"
                 onClick={() => setCourseDrawerOpen(true)}
                 className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-l-md px-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
-                title={`Browse problems in ${COURSE_SHORT_LABEL[problem.difficulty]}`}
+                title={`Browse lessons in ${COURSE_SHORT_LABEL[activeCourse]}`}
               >
                 <List className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Problem List</span>
@@ -631,11 +650,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               <button
                 type="button"
                 disabled={!prevCourseProblem}
-                onClick={() => prevCourseProblem && router.push(`/problems/${prevCourseProblem.slug}${dialectQuery}`)}
+                onClick={() =>
+                  prevCourseProblem &&
+                  router.push(buildWorkspaceProblemHref(prevCourseProblem.slug, activeCourse, dialect))
+                }
                 title={
                   prevCourseProblem
-                    ? `Previous: ${prevCourseProblem.displayNumber ? `${prevCourseProblem.displayNumber}. ` : ""}${prevCourseProblem.title}`
-                    : "First problem in this course"
+                    ? `Previous: ${formatCourseProblemTitle(prevCourseProblem)}`
+                    : "First lesson in this course"
                 }
                 aria-label="Previous problem"
                 className="inline-flex h-7 w-7 items-center justify-center text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
@@ -646,11 +668,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               <button
                 type="button"
                 disabled={!nextCourseProblem}
-                onClick={() => nextCourseProblem && router.push(`/problems/${nextCourseProblem.slug}${dialectQuery}`)}
+                onClick={() =>
+                  nextCourseProblem &&
+                  router.push(buildWorkspaceProblemHref(nextCourseProblem.slug, activeCourse, dialect))
+                }
                 title={
                   nextCourseProblem
-                    ? `Next: ${nextCourseProblem.displayNumber ? `${nextCourseProblem.displayNumber}. ` : ""}${nextCourseProblem.title}`
-                    : "Last problem in this course"
+                    ? `Next: ${formatCourseProblemTitle(nextCourseProblem)}`
+                    : "Last lesson in this course"
                 }
                 aria-label="Next problem"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-r-md text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
@@ -1222,7 +1247,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             )}
                             {!activeSession && nextCourseProblem && (
                               <Link
-                                href={`/problems/${nextCourseProblem.slug}${dialectQuery}`}
+                                href={buildWorkspaceProblemHref(nextCourseProblem.slug, activeCourse, dialect)}
                                 className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
                               >
                                 Next Problem <ChevronRight className="h-3.5 w-3.5" />
@@ -1370,7 +1395,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           open={courseDrawerOpen}
           onClose={() => setCourseDrawerOpen(false)}
           currentSlug={problem.slug}
-          currentDifficulty={problem.difficulty}
+          currentCourse={activeCourse}
           dialect={dialect}
           problems={allProblems}
           loading={loadingProblems}

@@ -14,11 +14,13 @@ import { SKILL_MAP } from "@stg/shared";
 import type { Dialect, Difficulty, ProblemListItem } from "@/lib/types";
 import { DialectBadges } from "../Badges";
 
+export type CourseLevel = Difficulty | "faster";
+
 const COURSE_TABS: Array<{
-  level: Difficulty;
+  level: CourseLevel;
   step: string;
   name: string;
-  tagline: string;
+  shortTab: string;
   accentText: string;
   barColor: string;
 }> = [
@@ -26,7 +28,7 @@ const COURSE_TABS: Array<{
     level: "easy",
     step: "Course 1",
     name: "Beginner",
-    tagline: "Warm-up SELECT/WHERE, NULL logic, GROUP BY & Basic LEFT JOIN.",
+    shortTab: "Beginner",
     accentText: "text-emerald-600 dark:text-emerald-400",
     barColor: "bg-emerald-500",
   },
@@ -34,7 +36,7 @@ const COURSE_TABS: Array<{
     level: "medium",
     step: "Course 2",
     name: "Intermediate",
-    tagline: "SQL 50 traps: Anti-Join, ON vs WHERE, Subqueries, Windows & Dates.",
+    shortTab: "Interm.",
     accentText: "text-amber-600 dark:text-amber-400",
     barColor: "bg-amber-500",
   },
@@ -42,23 +44,60 @@ const COURSE_TABS: Array<{
     level: "hard",
     step: "Course 3",
     name: "Advanced",
-    tagline: "Rolling frames, Median, Gaps & Islands, Cohorts, Funnels & Recursive CTE.",
+    shortTab: "Advanced",
     accentText: "text-rose-600 dark:text-rose-400",
     barColor: "bg-rose-500",
   },
+  {
+    level: "faster",
+    step: "Course 4",
+    name: "Faster & Cleaner",
+    shortTab: "Faster",
+    accentText: "text-sky-600 dark:text-sky-400",
+    barColor: "bg-sky-500",
+  },
 ];
 
-export const COURSE_SHORT_LABEL: Record<Difficulty, string> = {
+export const COURSE_SHORT_LABEL: Record<CourseLevel, string> = {
   easy: "Course 1 · Beginner",
   medium: "Course 2 · Intermediate",
   hard: "Course 3 · Advanced",
+  faster: "Course 4 · Faster & Cleaner",
 };
+
+/** Lessons belonging to a course, in teaching order (matches Dashboard page.tsx). */
+export function getCourseProblems(problems: ProblemListItem[], level: CourseLevel): ProblemListItem[] {
+  if (level === "faster") {
+    return problems
+      .filter((p) => Boolean(p.speedLesson))
+      .sort((a, b) => (a.speedLesson?.order ?? 0) - (b.speedLesson?.order ?? 0));
+  }
+  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson);
+}
+
+/** Whether a lesson counts as done for a given course. */
+export function isCourseLessonDone(item: ProblemListItem, level: CourseLevel): boolean {
+  if (level === "faster") {
+    return item.isTidyLesson
+      ? Boolean(item.status.mysqlNeat || item.status.postgresNeat)
+      : Boolean(item.status.mysqlFast || item.status.postgresFast);
+  }
+  return item.status.mysqlSolved || item.status.postgresSolved;
+}
+
+export function buildWorkspaceProblemHref(slug: string, course: CourseLevel, dialect: Dialect): string {
+  const params = new URLSearchParams();
+  if (course === "faster") params.set("course", "faster");
+  if (dialect === "postgres") params.set("dialect", "postgres");
+  const qs = params.toString();
+  return qs ? `/problems/${slug}?${qs}` : `/problems/${slug}`;
+}
 
 interface CourseProblemDrawerProps {
   open: boolean;
   onClose: () => void;
   currentSlug: string;
-  currentDifficulty: Difficulty;
+  currentCourse: CourseLevel;
   dialect: Dialect;
   problems: ProblemListItem[];
   loading: boolean;
@@ -75,12 +114,12 @@ export function CourseProblemDrawer({
   open,
   onClose,
   currentSlug,
-  currentDifficulty,
+  currentCourse,
   dialect,
   problems,
   loading,
 }: CourseProblemDrawerProps) {
-  const [selectedLevel, setSelectedLevel] = useState<Difficulty>(currentDifficulty);
+  const [selectedLevel, setSelectedLevel] = useState<CourseLevel>(currentCourse);
   const [showTags, setShowTags] = useState(false);
   const [unsolvedOnly, setUnsolvedOnly] = useState(false);
   const activeItemRef = useRef<HTMLAnchorElement | null>(null);
@@ -88,9 +127,9 @@ export function CourseProblemDrawer({
   // Sync drawer course tab to current problem's course whenever opened or problem changes
   useEffect(() => {
     if (open) {
-      setSelectedLevel(currentDifficulty);
+      setSelectedLevel(currentCourse);
     }
-  }, [open, currentDifficulty]);
+  }, [open, currentCourse]);
 
   // Close on Escape
   useEffect(() => {
@@ -114,26 +153,55 @@ export function CourseProblemDrawer({
   }, [open, selectedLevel, currentSlug, problems.length]);
 
   const courseProblems = useMemo(
-    () => problems.filter((p) => p.difficulty === selectedLevel),
+    () => getCourseProblems(problems, selectedLevel),
     [problems, selectedLevel]
   );
 
   const solvedCount = useMemo(
-    () => courseProblems.filter((p) => p.status.mysqlSolved || p.status.postgresSolved).length,
-    [courseProblems]
+    () => courseProblems.filter((p) => isCourseLessonDone(p, selectedLevel)).length,
+    [courseProblems, selectedLevel]
   );
 
-  const dualSolvedCount = useMemo(
-    () => courseProblems.filter((p) => p.status.mysqlSolved && p.status.postgresSolved).length,
-    [courseProblems]
-  );
+  const dualSolvedCount = useMemo(() => {
+    if (selectedLevel === "faster") {
+      return courseProblems.filter((p) =>
+        p.isTidyLesson
+          ? Boolean(p.status.mysqlNeat && p.status.postgresNeat)
+          : Boolean(p.status.mysqlFast && p.status.postgresFast)
+      ).length;
+    }
+    return courseProblems.filter((p) => p.status.mysqlSolved && p.status.postgresSolved).length;
+  }, [courseProblems, selectedLevel]);
 
   const visibleProblems = useMemo(() => {
     if (!unsolvedOnly) return courseProblems;
-    return courseProblems.filter((p) => !p.status.mysqlSolved && !p.status.postgresSolved);
-  }, [courseProblems, unsolvedOnly]);
+    return courseProblems.filter((p) => !isCourseLessonDone(p, selectedLevel));
+  }, [courseProblems, unsolvedOnly, selectedLevel]);
 
   const groups = useMemo<SkillGroupBucket[]>(() => {
+    if (selectedLevel === "faster") {
+      const result: SkillGroupBucket[] = [];
+      const speedItems = visibleProblems.filter((p) => !p.isTidyLesson);
+      const tidyItems = visibleProblems.filter((p) => p.isTidyLesson);
+      if (speedItems.length > 0) {
+        result.push({
+          groupKey: "faster_speed",
+          groupLabel: "Speed: read less data",
+          minOrder: 1,
+          items: speedItems,
+        });
+      }
+      if (tidyItems.length > 0) {
+        result.push({
+          groupKey: "faster_tidy",
+          groupLabel: "Tidy: same answer, easier to read",
+          minOrder: 2,
+          items: tidyItems,
+        });
+      }
+      return result;
+    }
+
     const byGroup = new Map<string, SkillGroupBucket>();
     for (const item of visibleProblems) {
       const skill = SKILL_MAP[item.primarySkill];
@@ -154,13 +222,17 @@ export function CourseProblemDrawer({
       }
     }
     return [...byGroup.values()].sort((a, b) => a.minOrder - b.minOrder);
-  }, [visibleProblems]);
+  }, [visibleProblems, selectedLevel]);
 
   if (!open) return null;
 
   const activeMeta = COURSE_TABS.find((c) => c.level === selectedLevel) ?? COURSE_TABS[0]!;
   const progressPct = courseProblems.length > 0 ? Math.round((solvedCount / courseProblems.length) * 100) : 0;
-  const dialectQuery = dialect === "postgres" ? "?dialect=postgres" : "";
+  const headerHref = selectedLevel === "faster" ? "/" : `/problems?difficulty=${selectedLevel}`;
+  const headerTitle =
+    selectedLevel === "faster"
+      ? "Back to Dashboard Course 4"
+      : "Open full Problem Bank filtered to this course";
 
   const diffTextClass: Record<Difficulty, string> = {
     easy: "text-emerald-600 dark:text-emerald-400",
@@ -188,10 +260,10 @@ export function CourseProblemDrawer({
         {/* Top Bar */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
           <Link
-            href={`/problems?difficulty=${selectedLevel}`}
+            href={headerHref}
             onClick={onClose}
             className="inline-flex items-center gap-1 text-sm font-bold text-[var(--text-primary)] hover:text-sky-500"
-            title="Open full Problem Bank filtered to this course"
+            title={headerTitle}
           >
             <span>
               {activeMeta.step} · {activeMeta.name}
@@ -211,7 +283,7 @@ export function CourseProblemDrawer({
         {/* Course Switcher + Progress Summary */}
         <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-4 py-3">
           {/* Course Tabs */}
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-xs">
+          <div className="grid grid-cols-4 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[11px]">
             {COURSE_TABS.map((course) => {
               const active = course.level === selectedLevel;
               return (
@@ -219,13 +291,14 @@ export function CourseProblemDrawer({
                   key={course.level}
                   type="button"
                   onClick={() => setSelectedLevel(course.level)}
-                  className={`rounded-md px-2 py-1 font-semibold transition ${
+                  title={`${course.step} · ${course.name}`}
+                  className={`rounded-md px-1.5 py-1 font-semibold transition ${
                     active
                       ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  {course.name}
+                  {course.shortTab}
                 </button>
               );
             })}
@@ -238,7 +311,7 @@ export function CourseProblemDrawer({
                 <strong className="text-[var(--text-primary)]">
                   {solvedCount}/{courseProblems.length}
                 </strong>{" "}
-                solved
+                {selectedLevel === "faster" ? "done" : "solved"}
                 {dualSolvedCount > 0 && (
                   <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
                     ({dualSolvedCount} both dialects)
@@ -288,13 +361,13 @@ export function CourseProblemDrawer({
           ) : groups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">
               {unsolvedOnly
-                ? "All problems in this course are solved!"
-                : "No problems found in this course."}
+                ? "All lessons in this course are done!"
+                : "No lessons found in this course."}
             </div>
           ) : (
             groups.map((group) => {
-              const groupSolved = group.items.filter(
-                (item) => item.status.mysqlSolved || item.status.postgresSolved
+              const groupSolved = group.items.filter((item) =>
+                isCourseLessonDone(item, selectedLevel)
               ).length;
               return (
                 <section
@@ -310,26 +383,53 @@ export function CourseProblemDrawer({
                   <div className="divide-y divide-[var(--border-subtle)]/70">
                     {group.items.map((item) => {
                       const isCurrent = item.slug === currentSlug;
-                      const bothSolved = item.status.mysqlSolved && item.status.postgresSolved;
+                      const isFaster = selectedLevel === "faster";
+                      const bothDone = isFaster
+                        ? item.isTidyLesson
+                          ? Boolean(item.status.mysqlNeat && item.status.postgresNeat)
+                          : Boolean(item.status.mysqlFast && item.status.postgresFast)
+                        : item.status.mysqlSolved && item.status.postgresSolved;
+                      const anyDone = isCourseLessonDone(item, selectedLevel);
                       const anySolved = item.status.mysqlSolved || item.status.postgresSolved;
                       const attempted = item.status.attempts > 0;
                       const skillDef = SKILL_MAP[item.primarySkill];
 
-                      const statusTitle = bothSolved
-                        ? "Solved on MySQL 8 & PostgreSQL 16"
-                        : item.status.mysqlSolved
-                          ? "Solved on MySQL 8"
-                          : item.status.postgresSolved
-                            ? "Solved on PostgreSQL 16"
-                            : attempted
-                              ? `Attempted (${item.status.attempts}x), not yet solved`
-                              : "Not attempted";
+                      const statusTitle = isFaster
+                        ? bothDone
+                          ? item.isTidyLesson
+                            ? "Solved neatly on MySQL 8 & PostgreSQL 16"
+                            : "Solved quickly on MySQL 8 & PostgreSQL 16"
+                          : anyDone
+                            ? item.isTidyLesson
+                              ? "Solved neatly on 1 dialect"
+                              : "Solved quickly on 1 dialect"
+                            : anySolved
+                              ? item.isTidyLesson
+                                ? "Correct — make it neater"
+                                : "Correct — make it faster"
+                              : attempted
+                                ? `Attempted (${item.status.attempts}x), not yet solved`
+                                : "Not attempted"
+                        : bothDone
+                          ? "Solved on MySQL 8 & PostgreSQL 16"
+                          : item.status.mysqlSolved
+                            ? "Solved on MySQL 8"
+                            : item.status.postgresSolved
+                              ? "Solved on PostgreSQL 16"
+                              : attempted
+                                ? `Attempted (${item.status.attempts}x), not yet solved`
+                                : "Not attempted";
+
+                      const rowLabel =
+                        isFaster && item.speedLesson
+                          ? `Lesson ${item.speedLesson.order}: ${item.speedLesson.title}`
+                          : `${item.displayNumber ? `${item.displayNumber}. ` : ""}${item.title}`;
 
                       return (
                         <Link
                           key={item.id}
                           ref={isCurrent ? activeItemRef : undefined}
-                          href={`/problems/${item.slug}${dialectQuery}`}
+                          href={buildWorkspaceProblemHref(item.slug, selectedLevel, dialect)}
                           onClick={onClose}
                           className={`flex items-start gap-2.5 px-3 py-2.5 text-xs transition ${
                             isCurrent
@@ -338,11 +438,11 @@ export function CourseProblemDrawer({
                           }`}
                         >
                           <span className="mt-0.5 shrink-0" title={statusTitle}>
-                            {bothSolved ? (
+                            {bothDone ? (
                               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                            ) : anySolved ? (
+                            ) : anyDone ? (
                               <CheckCircle2 className="h-4 w-4 text-emerald-400/80" />
-                            ) : attempted ? (
+                            ) : anySolved || attempted ? (
                               <CircleDot className="h-4 w-4 text-amber-500" />
                             ) : (
                               <Circle className="h-4 w-4 text-[var(--text-muted)]/50" />
@@ -357,10 +457,9 @@ export function CourseProblemDrawer({
                                     ? "font-semibold text-sky-600 dark:text-sky-400"
                                     : "font-medium text-[var(--text-primary)]"
                                 }`}
-                                title={`${item.displayNumber ? `${item.displayNumber}. ` : ""}${item.title}`}
+                                title={rowLabel}
                               >
-                                {item.displayNumber ? `${item.displayNumber}. ` : ""}
-                                {item.title}
+                                {rowLabel}
                               </span>
                               <span
                                 className={`shrink-0 text-[11px] font-medium capitalize ${diffTextClass[item.difficulty]}`}
