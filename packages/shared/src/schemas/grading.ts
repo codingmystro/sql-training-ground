@@ -26,6 +26,31 @@ export interface RowDiff {
   cells: CellDiff[];
 }
 
+/** One row in the side-by-side view, with whether the other side has the same row. */
+export interface ComparisonRow {
+  values: CellValue[];
+  /** match: both sides have this row. missing: only expected has it. extra: only yours has it. */
+  status: "match" | "missing" | "extra";
+}
+
+/**
+ * Display-only, set-style view of a failed result: your rows and the expected rows as two
+ * lists, each row marked as found on the other side or not. Rows are paired by value
+ * (matchRows), never by position, so one extra row does not make every later row look wrong.
+ * It never decides the verdict.
+ */
+export interface ResultComparison {
+  columns: string[];
+  /** Expected rows; status is "match" or "missing". */
+  expected: ComparisonRow[];
+  /** Your rows; status is "match" or "extra". */
+  actual: ComparisonRow[];
+  /** Order-sensitive problem where both sides hold the same rows, only in a different order. */
+  orderOnly: boolean;
+  /** Either list was cut at the display limit. */
+  truncated: boolean;
+}
+
 export interface TableDiffResult {
   passed: boolean;
   reason?:
@@ -40,6 +65,8 @@ export interface TableDiffResult {
   actualRowCount: number;
   rows: RowDiff[];
   truncatedDiff: boolean;
+  /** Present on failed results whose columns match (see ResultComparison). */
+  comparison?: ResultComparison;
 }
 
 export interface TestCaseGradingResult {
