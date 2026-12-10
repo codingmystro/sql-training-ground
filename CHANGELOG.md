@@ -4,8 +4,17 @@ All notable changes to **SQL Training Ground** are documented here.
 Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-10
 ### Added
-- **Dictionary guides:** a new **How it works** group at the top of the Dictionary with three step-by-step guides: **How CTEs work** (including recursive CTEs, round by round), **How subqueries work** (the four places they go, correlated vs plain, NULL traps) and **How window functions work** (PARTITION BY, ORDER BY, frames, the three families). They show up first when you search "CTE", "WITH", "subquery", "window" or "OVER", and the related entries link to them.
+- **Course 4: Faster & Cleaner SQL (#18, #19, #21):**
+  - Speed checks on 5 problems (`001`, `005`, `007`, `010`, `034`) comparing rows read on large hidden datasets against the reference solution on both MySQL 8 and PostgreSQL 16, rated in 3 tiers: **quick** (≤ 3×), **average** (3–8×), and **slow** (> 8×). In Dragon Warrior mode, slow answers still count as clean while tagged as slow on Profile.
+  - 3 **Tidy** lessons (`070`–`072`, bringing the total to **72 verified problems**) with starter SQL and deterministic neatness tips (`packages/shared/src/grading/style.ts`).
+- **Workspace Course Navigation & Problem List Drawer (#17, #22):** LeetCode-style slide-over drawer (`Problem List`) with all 4 courses (`Beginner`, `Intermediate`, `Advanced`, `Faster & Cleaner`), grouped lessons, solved/fast/neat progress, `Unsolved only` / `Show tags` toggles, header `Prev / Next` buttons, and a `Next Problem` button in the Accepted banner.
+- **Dictionary guides (#20):** a new **How it works** group at the top of the Dictionary with three step-by-step guides: **How CTEs work**, **How subqueries work**, and **How window functions work**.
+- **Dictionary input tables:** every Dictionary entry that queries sample tables now renders the exact raw input tables (`players`, `teams`, `orders`, `staff`, `daily_sales`, `contacts`, `products`) right above its examples so you can trace input → SQL → output without leaving the page.
+### Fixed
+- **SQL Editor autocomplete (#16):** disabled `acceptSuggestionOnEnter` and `acceptSuggestionOnCommitCharacter` so pressing `Enter` always inserts a newline while `Tab` or mouse click accepts suggestions.
 
 ## [1.2.0] - 2026-12-09
 ### Added

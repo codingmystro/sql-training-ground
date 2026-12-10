@@ -420,6 +420,14 @@ export interface DictionaryEntrySummary {
   aliases: string[];
 }
 
+export interface DictionarySampleTable {
+  name: string;
+  columns: string[];
+  rows: string[][];
+  note: string | null;
+}
+
 export interface DictionaryEntry extends DictionaryEntrySummary {
   bodyMd: string;
+  sampleTables: DictionarySampleTable[];
 }

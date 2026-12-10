@@ -150,7 +150,7 @@ Watch for: contact 1 has **extra spaces** and mixed upper/lower case. Contact 2 
 
 ## products
 
-`attrs` holds JSON (MySQL type `JSON`, PostgreSQL type `JSONB`). Both databases store the keys in their own order, which is why the two results below look different. The data is the same.
+`attrs` holds JSON (MySQL type `JSON`, PostgreSQL type `JSONB`). Both databases may reorder the keys inside a JSON value when they store it (here they happen to agree), so never rely on key order.
 
 <!-- run -->
 ```sql

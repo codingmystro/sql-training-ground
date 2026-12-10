@@ -263,7 +263,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
 
   // GET /api/dictionary — every entry without its body, for the sidebar and search
   app.get("/api/dictionary", async () => ({
-    entries: dictionary.map(({ bodyMd: _bodyMd, ...rest }) => rest),
+    entries: dictionary.map(({ bodyMd: _bodyMd, sampleTables: _sampleTables, ...rest }) => rest),
   }));
 
   // GET /api/dictionary/:slug — one full entry
