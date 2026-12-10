@@ -532,7 +532,7 @@ export default function DashboardPage() {
                   {nextLesson && (
                     <div className="mt-4 flex items-center justify-between pt-1">
                       <Link
-                        href={`/problems/${nextLesson.slug}`}
+                        href={`/problems/${nextLesson.slug}${c.level === "faster" ? "?course=faster" : ""}`}
                         onClick={(e) => e.stopPropagation()}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                       >
@@ -928,7 +928,7 @@ function ProblemRow({
 
   return (
     <Link
-      href={`/problems/${problem.slug}`}
+      href={`/problems/${problem.slug}${speedCourse ? "?course=faster" : ""}`}
       className="flex items-center justify-between gap-3 px-5 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/70"
     >
       <div className="flex min-w-0 items-center gap-3">
