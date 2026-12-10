@@ -76,7 +76,7 @@ export function loadConfig(): AppConfig {
       : process.env.AI_API_KEY || process.env.OPENAI_API_KEY) || "";
   const defaultModel =
     provider === "gemini"
-      ? "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
       : provider === "ollama"
         ? "qwen2.5-coder:7b"
         : "gpt-4o-mini";

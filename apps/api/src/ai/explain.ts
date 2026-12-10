@@ -61,7 +61,11 @@ export async function explainFailure(
   provider: AIProvider
 ): Promise<ExplainFailureResponse> {
   if (!provider.isConfigured()) {
-    return { mode: "offline_fallback", provider: "offline", contentMd: buildOfflineExplanation(req) };
+    return {
+      mode: "offline_fallback",
+      provider: "offline",
+      contentMd: `${buildOfflineExplanation(req)}\n\n*Add a free \`GEMINI_API_KEY\` to \`.env\` for an explanation written for your exact query.*`,
+    };
   }
 
   const allowed = [req.userSql, req.problem.statementMd, req.problem.constraintsMd ?? ""].join("\n");
@@ -258,6 +262,5 @@ export function buildOfflineExplanation(req: ExplainFailureRequest): string {
       `Look at the input rows behind ${formatComparisonRow(comparison.columns, missing.values)}. Which step of your query drops them, even though the question wants them kept?`
     );
   }
-  lines.push("*Add a free `GEMINI_API_KEY` to `.env` for an explanation written for your exact query.*");
   return lines.join("\n\n");
 }

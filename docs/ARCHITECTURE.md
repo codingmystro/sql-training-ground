@@ -565,7 +565,7 @@ export interface AIProvider {
 }
 ```
 
-- **Mặc định:** `GeminiProvider` sử dụng `@google/genai` (model cấu hình qua `AI_MODEL`, mặc định `gemini-2.5-flash` trên Free Tier, có structured JSON output và exponential backoff khi gặp HTTP 429).
+- **Mặc định:** `GeminiProvider` sử dụng `@google/genai` (model cấu hình qua `AI_MODEL`, mặc định `gemini-3.5-flash-lite` trên Free Tier, có structured JSON output và exponential backoff khi gặp HTTP 429).
 - **Mở rộng sau này:** Chỉ cần thêm class implement `AIProvider` (OpenAI, Anthropic, hoặc Ollama chạy local) và đổi `AI_PROVIDER` trong `.env`.
 
 ### 8.2. Auto-Verification Pipeline (3-Stage Quality Gate)
@@ -700,7 +700,7 @@ PG_PORT=15432
 
 # AI Provider (Optional - mặc định Gemini Free Tier)
 AI_PROVIDER=gemini
-AI_MODEL=gemini-2.5-flash
+AI_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=your_api_key_here
 ```
 

@@ -45,7 +45,7 @@ DATA_DIR=/Users/yourname/SynologyDrive/sql-training-ground-data
 
 # Optional AI (Free Gemini API or 100% local Ollama):
 AI_PROVIDER=gemini
-AI_MODEL=gemini-2.5-flash
+AI_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=
 ```
 
