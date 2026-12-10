@@ -64,30 +64,52 @@ describe("explain prompt", () => {
 });
 
 describe("findSolutionLeak", () => {
-  const allowed = USER_SQL + "\n" + problem.statementMd;
+  const allowed = problem.statementMd;
+  const leak = (reply: string) => findSolutionLeak(reply, [REF], allowed, USER_SQL);
+
   it("passes a plain explanation that talks about rows", () => {
     const ok =
       "Your query lists every author that appears in article_views. Author 3 is there because people viewed their articles, but author 3 never viewed their own. Which rows of the table actually show an author reading their own article?";
-    expect(findSolutionLeak(ok, [REF], allowed)).toBeNull();
+    expect(leak(ok)).toBeNull();
   });
-  it("blocks code blocks and query lines", () => {
-    expect(findSolutionLeak("Try:\n```sql\nSELECT 1\n```", [REF], allowed)).toBe("code block");
-    expect(findSolutionLeak("SELECT id FROM t", [REF], allowed)).toBe("query line");
+  it("allows quoting the learner's own query, split by clause, with comments on what it does", () => {
+    const ok = [
+      "**What your query does**",
+      "```sql",
+      "SELECT author_id AS id   -- takes the author of every row",
+      "FROM article_views",
+      "ORDER BY id;             -- sorts the ids",
+      "```",
+      "Every row is kept, so author 3 shows up.",
+    ].join("\n");
+    expect(leak(ok)).toBeNull();
+  });
+  it("blocks code that is not the learner's own", () => {
+    expect(leak("Try:\n```sql\nSELECT 1\n```")).toContain("not the learner's");
+    expect(leak("```sql\nSELECT author_id AS id\nFROM article_views\nWHERE author_id = viewer_id\n```")).toContain(
+      "WHERE author_id = viewer_id"
+    );
+    expect(leak("SELECT id FROM t")).toBe("query line");
+    expect(leak("```sql\nSELECT author_id AS id")).toBe("unclosed code block");
+  });
+  it("checks comments inside quoted code like prose", () => {
+    const sneaky = "```sql\nFROM article_views -- needs author_id = viewer_id here\n```";
+    expect(leak(sneaky)).toContain("author_id = viewer_id");
   });
   it("blocks a technique keyword the learner has not used", () => {
-    expect(findSolutionLeak("You should add DISTINCT.", [REF], allowed)).toContain("distinct");
-    expect(findSolutionLeak("Think about `distinct` values.", [REF], allowed)).toContain("distinct");
+    expect(leak("You should add DISTINCT.")).toContain("distinct");
+    expect(leak("Think about `distinct` values.")).toContain("distinct");
   });
   it("allows plain-English use of a common word", () => {
-    expect(findSolutionLeak("Each distinct author should appear once.", [REF], allowed)).toBeNull();
+    expect(leak("Each distinct author should appear once.")).toBeNull();
   });
   it("blocks a condition copied from the reference", () => {
-    expect(findSolutionLeak("You need author_id = viewer_id.", [REF], allowed)).toContain("author_id = viewer_id");
+    expect(leak("You need author_id = viewer_id.")).toContain("author_id = viewer_id");
   });
   it("allows fragments the learner already wrote or the statement shows", () => {
-    expect(findSolutionLeak("Your ORDER BY id is fine.", [REF], allowed)).toBeNull();
+    expect(leak("Your ORDER BY id is fine.")).toBeNull();
     const statementAllows = allowed + " (`author_id = viewer_id`)";
-    expect(findSolutionLeak("Remember author_id = viewer_id.", [REF], statementAllows)).toBeNull();
+    expect(findSolutionLeak("Remember author_id = viewer_id.", [REF], statementAllows, USER_SQL)).toBeNull();
   });
 });
 
@@ -105,10 +127,11 @@ describe("explainFailure", () => {
     expect(res.mode).toBe("ai");
     expect(p.prompts).toHaveLength(2);
     expect(p.prompts[1]).toContain("gave away part of the solution");
+    expect(p.prompts[1]).toContain("Quote only the learner's own code");
   });
 
   it("falls back offline when the AI leaks twice", async () => {
-    const p = fakeProvider(["Use DISTINCT.", "```sql\nSELECT DISTINCT\n```"]);
+    const p = fakeProvider(["Use DISTINCT.", "```sql\nSELECT DISTINCT author_id\n```"]);
     const res = await explainFailure(req, p);
     expect(res.mode).toBe("offline_fallback");
     expect(res.leakBlocked).toBe(true);

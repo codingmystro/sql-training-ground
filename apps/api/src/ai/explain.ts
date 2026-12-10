@@ -45,16 +45,26 @@ export interface ExplainFailureResponse {
 
 const MAX_PROMPT_ROWS = 40;
 
-const SYSTEM_PROMPT = `You are a patient SQL tutor. The learner is a beginner who is learning SQL for data analysis.
-Their query failed one test case. Explain, in plain and friendly English, what THEIR query actually did with this test's input data, and why that gives a different result from the expected one.
+const SYSTEM_PROMPT = `You are a warm, sharp SQL tutor. The learner is a beginner learning SQL for data analysis, and their query just failed one test case.
+Your job: show them exactly what THEIR code did with this test's data, and where its logic parts ways with the question. Never give them the answer.
 
-Strict rules:
-- Never write SQL: no code blocks, no query fragments, no corrected clause.
-- Never name the specific keyword, function or clause that would fix it (for example do not say "add DISTINCT", "use a LEFT JOIN", "filter with WHERE ...").
-- Do describe concretely which rows are extra or missing, and trace them back to the input rows that caused them.
-- Explain the reasoning gap (what the query assumed vs. what the question asks), not the fix.
-- End with ONE short guiding question that helps them find the fix themselves.
-- Keep it under 150 words. Use short paragraphs or bullets. No headings.`;
+Write in Markdown, in this shape:
+
+**What your query does**
+Quote the learner's query in a \`\`\`sql block, exactly as they wrote it. You may put each clause on its own line and add a short "-- ..." comment at the end of a line saying what that line does RIGHT NOW. Do not change, remove or add any code.
+Then walk through it against the input rows, step by step: which rows each part keeps, and what comes out at the end. A small Markdown table is fine when it makes the walk-through clearer.
+
+**Where it goes wrong**
+Point at the exact line(s) of their code responsible for the wrong rows. Explain in plain words, using the specific rows (for example "author 3's rows"), why those rows end up extra or missing. Contrast what their code assumes with what the question actually asks.
+
+**Think about it**
+One short question that nudges them toward the fix without naming it.
+
+Hard rules:
+- The only SQL you may write is the learner's own code, unchanged. No corrected query, no new clause, no fragment of a fix, not even in a comment.
+- Do not name the keyword, function, operator or clause that would fix it (no "add DISTINCT", "use a LEFT JOIN", "filter on ...").
+- Comments describe what the code does now, never what it should do.
+- Be direct and clear, like a good human tutor. No filler praise. Under 250 words.`;
 
 export async function explainFailure(
   req: ExplainFailureRequest,
@@ -68,7 +78,7 @@ export async function explainFailure(
     };
   }
 
-  const allowed = [req.userSql, req.problem.statementMd, req.problem.constraintsMd ?? ""].join("\n");
+  const allowed = [req.problem.statementMd, req.problem.constraintsMd ?? ""].join("\n");
   const refs = [req.problem.reference.mysqlSql, req.problem.reference.postgresSql];
   const userPrompt = buildExplainPrompt(req);
 
@@ -81,10 +91,10 @@ export async function explainFailure(
         userPrompt:
           attempt === 0
             ? userPrompt
-            : `${userPrompt}\n\nYour previous answer gave away part of the solution. Do not write SQL or name the fix. Describe only what the learner's query did.`,
-        temperature: 0.3,
+            : `${userPrompt}\n\nYour previous answer gave away part of the solution. Quote only the learner's own code, unchanged, and do not name the fix. Describe only what their query did.`,
+        temperature: 0.4,
       });
-      if (!findSolutionLeak(raw, refs, allowed)) {
+      if (!findSolutionLeak(raw, refs, allowed, req.userSql)) {
         return { mode: "ai", provider: `${provider.name}:${provider.model}`, contentMd: raw.trim() };
       }
       leakBlocked = true;
@@ -183,31 +193,64 @@ const COMMON_WORDS = new Set(["is", "not", "in", "null", "and", "or", "with", "w
 
 const isSignal = (tok: string) => /^[=<>*+/!-]/.test(tok) || /^'/.test(tok) || /^\d/.test(tok) || TECHNIQUE_WORDS.has(tok);
 
+/** Lowercase, single-spaced, without a trailing semicolon: for "is this the learner's own code?". */
+function normalizeCode(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").replace(/;\s*$/, "").trim();
+}
+
+/** Code lines the reply shows, with trailing "-- comment" removed. Comments are checked as prose. */
+function codeLinesOf(reply: string): string[] {
+  const lines: string[] = [];
+  for (const block of reply.match(/```[^\n]*\n([\s\S]*?)```/g) ?? []) {
+    const body = block.replace(/^```[^\n]*\n/, "").replace(/```$/, "");
+    for (const line of body.split("\n")) {
+      const code = line.replace(/--.*$/, "").trim();
+      if (code) lines.push(code);
+    }
+  }
+  return lines;
+}
+
 /**
  * Returns a reason when the reply gives away the answer, otherwise null.
- * - any code block, or a line that reads like a full query (SELECT ... FROM ...)
+ * - any code that is not the learner's own query quoted back (a code block line, or a prose
+ *   line reading like SELECT ... FROM ...). Comments in quoted code are checked as prose.
  * - a technique word from the reference (DISTINCT, LEFT JOIN, COALESCE...) that the learner
  *   has not used, written as SQL: in capitals or in `backticks`
  * - a 3-token run copied from the reference SQL that carries a technique word, operator or
  *   value, and is not already in the learner's own query or the problem statement
  *   (e.g. "author_id = viewer_id" when the learner never wrote it).
  */
-export function findSolutionLeak(reply: string, referenceSqls: string[], allowedText: string): string | null {
-  if (/```/.test(reply)) return "code block";
-  if (reply.split("\n").some((line) => /\bSELECT\b[\s\S]*\bFROM\b/.test(line))) return "query line";
+export function findSolutionLeak(reply: string, referenceSqls: string[], allowedText: string, userSql = ""): string | null {
+  // Code is allowed only when it is the learner's own query, quoted back. Every code line,
+  // and every prose line that reads like a query, must appear in what they wrote.
+  const own = normalizeCode(userSql);
+  const isOwnCode = (line: string) => own.length > 0 && own.includes(normalizeCode(line));
+  if ((reply.match(/```/g) ?? []).length % 2 !== 0) return "unclosed code block";
+  for (const line of codeLinesOf(reply)) {
+    if (!isOwnCode(line)) return `code that is not the learner's: "${line.slice(0, 60)}"`;
+  }
+  const prose = reply.replace(/```[^\n]*\n[\s\S]*?```/g, (block) =>
+    // keep the comments of quoted code: they are checked like prose
+    (block.match(/--.*$/gm) ?? []).join("\n")
+  );
+  for (const line of prose.split("\n")) {
+    const m = /\bSELECT\b[\s\S]*\bFROM\b.*/.exec(line);
+    if (m && !isOwnCode(m[0].replace(/`/g, ""))) return "query line";
+  }
 
-  const allowedTokens = tokenize(allowedText);
+  const allowedTokens = tokenize(allowedText + "\n" + userSql);
   const allowedWords = new Set(allowedTokens);
   const allowedGrams = ngrams(allowedTokens, 3);
-  const replyGrams = ngrams(tokenize(reply), 3);
-  const codeSpans = (reply.match(/`[^`]+`/g) ?? []).map((s) => s.slice(1, -1).toLowerCase());
+  const replyGrams = ngrams(tokenize(prose), 3);
+  const codeSpans = (prose.match(/`[^`]+`/g) ?? []).map((s) => s.slice(1, -1).toLowerCase());
 
   for (const ref of referenceSqls) {
     const refTokens = tokenize(ref);
     for (const word of new Set(refTokens)) {
       if (!TECHNIQUE_WORDS.has(word) || COMMON_WORDS.has(word) || allowedWords.has(word)) continue;
       const upper = new RegExp(`\\b${word.toUpperCase()}\\b`);
-      if (upper.test(reply) || codeSpans.some((c) => tokenize(c).includes(word))) {
+      if (upper.test(prose) || codeSpans.some((c) => tokenize(c).includes(word))) {
         return `technique word "${word}"`;
       }
     }
