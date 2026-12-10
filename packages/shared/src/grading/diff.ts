@@ -1,8 +1,21 @@
 import type { GradingRules } from "../schemas/problem.js";
-import type { CellDiff, CellValue, RowDiff, TableDiffResult } from "../schemas/grading.js";
+import type {
+  CellDiff,
+  CellValue,
+  ComparisonRow,
+  ResultComparison,
+  RowDiff,
+  TableDiffResult,
+} from "../schemas/grading.js";
 import { cellsEqual, normalizeCell, rowSortKey, type NormalizedCell } from "./normalizer.js";
 
 const MAX_DIFF_ROWS = 200;
+/**
+ * The side-by-side view pairs rows by value, which costs up to (expected x actual) row
+ * comparisons when most rows are wrong. Above this many rows on either side it is skipped
+ * and the UI falls back to the plain diff table.
+ */
+const MAX_COMPARISON_INPUT_ROWS = 2000;
 
 export interface CompareTablesInput {
   expectedColumns: string[];
@@ -110,6 +123,14 @@ export function compareTables(input: CompareTablesInput): TableDiffResult {
       passed: false,
       reason,
       message,
+      comparison: buildComparisonForDisplay(
+        expectedColumns,
+        normExpected,
+        normActual,
+        true,
+        rules.floatTolerance,
+        crossDialectBool
+      ),
       rows,
       truncatedDiff: Math.max(normExpected.length, normActual.length) > MAX_DIFF_ROWS,
     };
@@ -161,6 +182,7 @@ export function compareTables(input: CompareTablesInput): TableDiffResult {
     passed: false,
     reason,
     message,
+    comparison: comparisonFromMatch(expectedColumns, sortedExp, sortedAct, match, false),
     rows: diffRows.slice(0, MAX_DIFF_ROWS),
     truncatedDiff: diffRows.length > MAX_DIFF_ROWS,
   };
@@ -388,6 +410,58 @@ export function matchRows(
     if (e === -1) unmatchedAct.push(a);
   });
   return { pairs, unmatchedExp, unmatchedAct };
+}
+
+/**
+ * Builds the side-by-side view. Order-sensitive problems keep each side in its own order, so
+ * the learner sees their rows exactly as returned; the verdict is not recomputed here.
+ */
+function buildComparisonForDisplay(
+  columns: string[],
+  exp: NormalizedCell[][],
+  act: NormalizedCell[][],
+  orderSensitive: boolean,
+  floatTolerance: number,
+  crossDialectBool: boolean
+): ResultComparison | undefined {
+  if (exp.length > MAX_COMPARISON_INPUT_ROWS || act.length > MAX_COMPARISON_INPUT_ROWS) {
+    return undefined;
+  }
+  const match = matchRows(exp, act, floatTolerance, crossDialectBool);
+  return comparisonFromMatch(columns, exp, act, match, orderSensitive);
+}
+
+function comparisonFromMatch(
+  columns: string[],
+  exp: NormalizedCell[][],
+  act: NormalizedCell[][],
+  match: RowMatching,
+  orderSensitive: boolean
+): ResultComparison {
+  const expMatched = new Array<boolean>(exp.length).fill(false);
+  const actMatched = new Array<boolean>(act.length).fill(false);
+  for (const [e, a] of match.pairs) {
+    expMatched[e] = true;
+    actMatched[a] = true;
+  }
+  const toRows = (
+    rows: NormalizedCell[][],
+    matched: boolean[],
+    otherwise: "missing" | "extra"
+  ): ComparisonRow[] =>
+    rows.slice(0, MAX_DIFF_ROWS).map((row, i) => ({
+      values: row.map((c) => c.raw),
+      status: matched[i] ? "match" : otherwise,
+    }));
+
+  return {
+    columns,
+    expected: toRows(exp, expMatched, "missing"),
+    actual: toRows(act, actMatched, "extra"),
+    orderOnly:
+      orderSensitive && match.unmatchedExp.length === 0 && match.unmatchedAct.length === 0,
+    truncated: exp.length > MAX_DIFF_ROWS || act.length > MAX_DIFF_ROWS,
+  };
 }
 
 function matchedRowDiff(

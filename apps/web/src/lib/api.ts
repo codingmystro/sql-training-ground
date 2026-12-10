@@ -7,6 +7,7 @@ import type {
   Dialect,
   Difficulty,
   ExplainResponse,
+  FailureExplanationResponse,
   GenerationStreamEvent,
   GradingResponse,
   HealthResponse,
@@ -27,6 +28,7 @@ import type {
   UpdateCheckResult,
   Verdict,
 } from "./types";
+import type { ResultComparison, TestCaseGradingResult } from "@stg/shared";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 
@@ -233,6 +235,23 @@ export const api = {
     triggeredTraps?: TrapTag[];
   }) =>
     apiFetch<CoachResponse>("/api/coach/hint", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  explainFailure: (payload: {
+    problemId: string;
+    dialect: Dialect;
+    userSql: string;
+    testCaseId: string;
+    verdict: Verdict;
+    errorMessage?: string;
+    expectedColumns?: string[];
+    actualColumns?: string[];
+    comparison?: ResultComparison;
+    inputPreview?: TestCaseGradingResult["inputPreview"];
+  }) =>
+    apiFetch<FailureExplanationResponse>("/api/coach/explain", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

@@ -1,10 +1,14 @@
 "use client";
 
-import { AlertTriangle, Lightbulb, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Lightbulb, Loader2, MessageCircleQuestion, ShieldCheck, Sparkles, WifiOff } from "lucide-react";
 import { TRAP_MAP, type TestCaseGradingResult } from "@stg/shared";
-import type { Dialect } from "@/lib/types";
+import { api } from "@/lib/api";
+import type { Dialect, FailureExplanationResponse } from "@/lib/types";
+import { MarkdownView } from "../MarkdownView";
 
 interface FailureDiagnosisBoxProps {
+  problemId: string;
   testResult: TestCaseGradingResult;
   userSql: string;
   dialect: Dialect;
@@ -151,14 +155,19 @@ function analyzeFailure(
     });
   }
 
+  // The generic "too many / too few rows" notes below only repeat the counts with a list of
+  // possible causes. When the side-by-side view exists it names the exact rows instead, and
+  // "Explain my mistake" covers the why, so skip them.
+  const hasComparison = Boolean(diff.comparison);
+
   // Extra rows -> Join fan-out or missing DISTINCT / GROUP BY
-  if (actualRows > expectedRows) {
+  if (!hasComparison && actualRows > expectedRows) {
     tips.push({
       title: `Too many rows returned (${actualRows} vs expected ${expectedRows})`,
       detail:
         "Common causes: (1) 1-to-many `JOIN` multiplied rows (Join Fan-Out — aggregate before joining or use `DISTINCT` / `EXISTS`), or (2) a row that had both a matching and non-matching record wasn't fully excluded.",
     });
-  } else if (actualRows < expectedRows && tips.length === 0) {
+  } else if (!hasComparison && actualRows < expectedRows && tips.length === 0) {
     tips.push({
       title: `Too few rows returned (${actualRows} vs expected ${expectedRows})`,
       detail:
@@ -189,7 +198,7 @@ function analyzeFailure(
   }
 
   // Generic cell mismatch fallback
-  if (diff.reason === "cell_value_mismatch" && tips.length === 0) {
+  if (diff.reason === "cell_value_mismatch" && tips.length === 0 && !hasComparison) {
     tips.push({
       title: "Row count matches, but cell values or ordering differ",
       detail:
@@ -201,32 +210,80 @@ function analyzeFailure(
 }
 
 export function FailureDiagnosisBox({
+  problemId,
   testResult,
   userSql,
   dialect,
   orderSensitive,
   onAskAiCoach,
 }: FailureDiagnosisBoxProps) {
+  const [explanation, setExplanation] = useState<FailureExplanationResponse | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
+
+  // A new run or another test case gets a fresh explanation.
+  useEffect(() => {
+    setExplanation(null);
+    setExplainError(null);
+  }, [testResult]);
+
   if (testResult.verdict === "AC") return null;
 
   const autoTips = analyzeFailure(testResult, userSql, dialect, orderSensitive);
   const traps = testResult.trapsTested;
+
+  const handleExplain = async () => {
+    setExplaining(true);
+    setExplainError(null);
+    try {
+      const diff = testResult.diff;
+      const res = await api.explainFailure({
+        problemId,
+        dialect,
+        userSql,
+        testCaseId: testResult.testCaseId,
+        verdict: testResult.verdict,
+        errorMessage: testResult.errorMessage,
+        expectedColumns: diff?.expectedColumns,
+        actualColumns: diff?.actualColumns,
+        comparison: diff?.comparison,
+        inputPreview: testResult.inputPreview,
+      });
+      setExplanation(res);
+    } catch (err) {
+      setExplainError((err as Error).message);
+    } finally {
+      setExplaining(false);
+    }
+  };
 
   return (
     <div className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/[0.08] p-3.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
           <Lightbulb className="h-4 w-4 shrink-0" />
-          <span>Why This Test Failed (Edge-Case Explanation)</span>
+          <span>Why this test failed</span>
         </div>
-        <button
-          type="button"
-          onClick={onAskAiCoach}
-          className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50"
-        >
-          <Sparkles className="h-3 w-3 text-emerald-500" />
-          <span>Ask AI Coach</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="explain-mistake"
+            disabled={explaining}
+            onClick={() => void handleExplain()}
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+          >
+            {explaining ? <Loader2 className="h-3 w-3 animate-spin" /> : <MessageCircleQuestion className="h-3 w-3" />}
+            <span>{explanation ? "Explain again" : "Explain my mistake"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onAskAiCoach}
+            className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50"
+          >
+            <Sparkles className="h-3 w-3 text-emerald-500" />
+            <span>Hints</span>
+          </button>
+        </div>
       </div>
 
       {/* What edge case this specific test checks */}
@@ -234,6 +291,42 @@ export function FailureDiagnosisBox({
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-[var(--text-secondary)]">
           <strong className="text-[var(--text-primary)]">What this case tests: </strong>
           {testResult.description}
+        </div>
+      )}
+
+      {explainError && (
+        <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-rose-700 dark:text-rose-300">
+          {explainError}
+        </div>
+      )}
+
+      {explanation && (
+        <div className="rounded-lg border border-emerald-500/30 bg-[var(--bg-panel)] px-3 py-2.5">
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            {explanation.mode === "ai" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <Sparkles className="h-2.5 w-2.5" /> AI · {explanation.provider}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                <WifiOff className="h-2.5 w-2.5" /> Offline explanation
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
+              <ShieldCheck className="h-2.5 w-2.5" /> No answer given away · no score penalty
+            </span>
+          </div>
+          {explanation.aiError && (
+            <p className="mb-1.5 text-[11px] text-[var(--text-muted)]">
+              The AI could not answer ({explanation.aiError}), so this plain explanation is shown instead.
+            </p>
+          )}
+          {explanation.leakBlocked && (
+            <p className="mb-1.5 text-[11px] text-[var(--text-muted)]">
+              The AI&apos;s reply gave away part of the answer, so it was hidden and this plain explanation is shown instead.
+            </p>
+          )}
+          <MarkdownView content={explanation.contentMd} />
         </div>
       )}
 

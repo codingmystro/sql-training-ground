@@ -302,6 +302,14 @@ export interface SolutionResponse {
   explanationMd: string;
 }
 
+export interface FailureExplanationResponse {
+  mode: "ai" | "offline_fallback";
+  provider: string;
+  contentMd: string;
+  leakBlocked?: boolean;
+  aiError?: string;
+}
+
 export interface CoachResponse {
   mode: "ai" | "offline_fallback";
   provider: string;

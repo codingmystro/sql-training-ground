@@ -43,6 +43,7 @@ import { buildAdaptiveSession, isCuratedProblem } from "./adaptive/session-build
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
+import { explainFailure } from "./ai/explain.js";
 import { applyUpdate, checkForUpdates, getLocalAppVersion } from "./system/updater.js";
 import { loadDictionary, type DictionaryEntry } from "./dictionary/store.js";
 import { getLauncherStatus, installDesktopApp, scheduleAppShutdown } from "./system/launcher.js";
@@ -100,6 +101,34 @@ const CoachHintBodySchema = z.object({
   lastVerdict: VerdictSchema.optional(),
   lastError: z.string().optional(),
   triggeredTraps: z.array(TrapTagSchema).optional(),
+});
+
+const CellValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const ComparisonRowSchema = z.object({
+  values: z.array(CellValueSchema),
+  status: z.enum(["match", "missing", "extra"]),
+});
+const ExplainFailureBodySchema = z.object({
+  problemId: z.string().min(1),
+  dialect: DialectSchema,
+  userSql: z.string().max(20_000),
+  testCaseId: z.string().min(1),
+  verdict: VerdictSchema,
+  errorMessage: z.string().max(2_000).optional(),
+  expectedColumns: z.array(z.string()).max(50).optional(),
+  actualColumns: z.array(z.string()).max(50).optional(),
+  comparison: z
+    .object({
+      columns: z.array(z.string()).max(50),
+      expected: z.array(ComparisonRowSchema).max(200),
+      actual: z.array(ComparisonRowSchema).max(200),
+      orderOnly: z.boolean(),
+      truncated: z.boolean(),
+    })
+    .optional(),
+  inputPreview: z
+    .record(z.object({ columns: z.array(z.string()), rows: z.array(z.array(CellValueSchema)).max(500) }))
+    .optional(),
 });
 
 const CoachReviewBodySchema = z.object({
@@ -812,6 +841,21 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     events.push(event);
 
     return response;
+  });
+
+  // POST /api/coach/explain (Explain why one test failed, without revealing the answer.
+  // Not a hint: it describes the learner's own result, so it is not recorded as hint_used.)
+  app.post("/api/coach/explain", async (req, reply) => {
+    const parsed = ExplainFailureBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid explain request", issues: parsed.error.issues });
+    }
+    const problem =
+      problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: `Problem "${parsed.data.problemId}" not found.` });
+    }
+    return explainFailure({ ...parsed.data, problem }, aiProvider);
   });
 
   // POST /api/coach/review (Post-AC code review & cross-dialect comparison)

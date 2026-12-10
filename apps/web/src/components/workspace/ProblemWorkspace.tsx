@@ -49,6 +49,7 @@ import { AiCoachPanel } from "./AiCoachPanel";
 import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
+import { ResultComparisonView } from "./ResultComparisonView";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
 import { QualityFeedback } from "./QualityFeedback";
 import {
@@ -1308,8 +1309,22 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             </div>
                           </div>
 
+                          {activeResultTest.errorMessage && (
+                            <pre className="overflow-x-auto rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 font-mono text-xs text-rose-700 dark:text-rose-300">
+                              {activeResultTest.errorMessage}
+                            </pre>
+                          )}
+
+                          {/* What happened first (your rows vs expected rows), then why. */}
+                          {activeResultTest.diff?.comparison ? (
+                            <ResultComparisonView comparison={activeResultTest.diff.comparison} />
+                          ) : (
+                            activeResultTest.diff && <CellDiffTable diff={activeResultTest.diff} />
+                          )}
+
                           {activeResultTest.verdict !== "AC" && !isBlindMock && (
                             <FailureDiagnosisBox
+                              problemId={problem.id}
                               testResult={activeResultTest}
                               userSql={sqlByDialect[dialect]}
                               dialect={dialect}
@@ -1317,14 +1332,6 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               onAskAiCoach={() => setLeftTab("coach")}
                             />
                           )}
-
-                          {activeResultTest.errorMessage && (
-                            <pre className="overflow-x-auto rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 font-mono text-xs text-rose-700 dark:text-rose-300">
-                              {activeResultTest.errorMessage}
-                            </pre>
-                          )}
-
-                          {activeResultTest.diff && <CellDiffTable diff={activeResultTest.diff} />}
 
                           {/* Input Tables Preview (Public failed tests open by default; Hidden tests stay collapsed to train edge-case thinking) */}
                           {activeResultTest.inputPreview && Object.keys(activeResultTest.inputPreview).length > 0 && (
