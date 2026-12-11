@@ -38,6 +38,7 @@ export interface AppConfig {
   dataDir: string;
   curriculumDir: string;
   dictionaryDir: string;
+  casesDir: string;
   queryTimeoutMs: number;
   maxResultRows: number;
   mysql: {
@@ -88,6 +89,7 @@ export function loadConfig(): AppConfig {
     dataDir: resolveDataDir(process.env.DATA_DIR),
     curriculumDir: path.join(REPO_ROOT, "packages/curriculum/problems"),
     dictionaryDir: path.join(REPO_ROOT, "packages/curriculum/dictionary"),
+    casesDir: path.join(REPO_ROOT, "packages/curriculum/cases"),
     queryTimeoutMs: envInt("QUERY_TIMEOUT_MS", 3000),
     maxResultRows: envInt("MAX_RESULT_ROWS", 5000),
     mysql: {

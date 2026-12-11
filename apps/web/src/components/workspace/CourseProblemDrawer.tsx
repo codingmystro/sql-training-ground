@@ -14,7 +14,7 @@ import { SKILL_MAP } from "@stg/shared";
 import type { Dialect, Difficulty, ProblemListItem } from "@/lib/types";
 import { DialectBadges } from "../Badges";
 
-export type CourseLevel = Difficulty | "faster";
+export type CourseLevel = Difficulty | "faster" | "interview";
 
 const COURSE_TABS: Array<{
   level: CourseLevel;
@@ -56,6 +56,14 @@ const COURSE_TABS: Array<{
     accentText: "text-sky-600 dark:text-sky-400",
     barColor: "bg-sky-500",
   },
+  {
+    level: "interview",
+    step: "Course 5",
+    name: "Interview Ready",
+    shortTab: "Interview",
+    accentText: "text-violet-600 dark:text-violet-400",
+    barColor: "bg-violet-500",
+  },
 ];
 
 export const COURSE_SHORT_LABEL: Record<CourseLevel, string> = {
@@ -63,6 +71,7 @@ export const COURSE_SHORT_LABEL: Record<CourseLevel, string> = {
   medium: "Course 2 · Intermediate",
   hard: "Course 3 · Advanced",
   faster: "Course 4 · Faster & Cleaner",
+  interview: "Course 5 · Interview Ready",
 };
 
 /** Lessons belonging to a course, in teaching order (matches Dashboard page.tsx). */
@@ -72,7 +81,12 @@ export function getCourseProblems(problems: ProblemListItem[], level: CourseLeve
       .filter((p) => Boolean(p.speedLesson))
       .sort((a, b) => (a.speedLesson?.order ?? 0) - (b.speedLesson?.order ?? 0));
   }
-  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson);
+  if (level === "interview") {
+    return problems
+      .filter((p) => Boolean(p.interviewSchema))
+      .sort((a, b) => (a.interviewSchema?.order ?? 0) - (b.interviewSchema?.order ?? 0));
+  }
+  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson && !p.interviewSchema);
 }
 
 /** Whether a lesson counts as done for a given course. */
@@ -88,6 +102,7 @@ export function isCourseLessonDone(item: ProblemListItem, level: CourseLevel): b
 export function buildWorkspaceProblemHref(slug: string, course: CourseLevel, dialect: Dialect): string {
   const params = new URLSearchParams();
   if (course === "faster") params.set("course", "faster");
+  if (course === "interview") params.set("course", "interview");
   if (dialect === "postgres") params.set("dialect", "postgres");
   const qs = params.toString();
   return qs ? `/problems/${slug}?${qs}` : `/problems/${slug}`;
@@ -202,6 +217,18 @@ export function CourseProblemDrawer({
       return result;
     }
 
+    if (selectedLevel === "interview") {
+      if (visibleProblems.length === 0) return [];
+      return [
+        {
+          groupKey: "interview_big_schema",
+          groupLabel: "ShopPulse E-Commerce (16 tables)",
+          minOrder: 1,
+          items: visibleProblems,
+        },
+      ];
+    }
+
     const byGroup = new Map<string, SkillGroupBucket>();
     for (const item of visibleProblems) {
       const skill = SKILL_MAP[item.primarySkill];
@@ -228,11 +255,14 @@ export function CourseProblemDrawer({
 
   const activeMeta = COURSE_TABS.find((c) => c.level === selectedLevel) ?? COURSE_TABS[0]!;
   const progressPct = courseProblems.length > 0 ? Math.round((solvedCount / courseProblems.length) * 100) : 0;
-  const headerHref = selectedLevel === "faster" ? "/" : `/problems?difficulty=${selectedLevel}`;
+  const headerHref =
+    selectedLevel === "faster" || selectedLevel === "interview" ? "/" : `/problems?difficulty=${selectedLevel}`;
   const headerTitle =
     selectedLevel === "faster"
       ? "Back to Dashboard Course 4"
-      : "Open full Problem Bank filtered to this course";
+      : selectedLevel === "interview"
+        ? "Back to Dashboard Course 5"
+        : "Open full Problem Bank filtered to this course";
 
   const diffTextClass: Record<Difficulty, string> = {
     easy: "text-emerald-600 dark:text-emerald-400",
@@ -283,7 +313,7 @@ export function CourseProblemDrawer({
         {/* Course Switcher + Progress Summary */}
         <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-4 py-3">
           {/* Course Tabs */}
-          <div className="grid grid-cols-4 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[11px]">
+          <div className="grid grid-cols-5 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[11px]">
             {COURSE_TABS.map((course) => {
               const active = course.level === selectedLevel;
               return (
@@ -292,7 +322,7 @@ export function CourseProblemDrawer({
                   type="button"
                   onClick={() => setSelectedLevel(course.level)}
                   title={`${course.step} · ${course.name}`}
-                  className={`rounded-md px-1.5 py-1 font-semibold transition ${
+                  className={`rounded-md px-1 py-1 font-semibold transition ${
                     active
                       ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

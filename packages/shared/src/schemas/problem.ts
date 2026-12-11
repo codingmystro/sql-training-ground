@@ -19,6 +19,12 @@ export const ColumnMetadataSchema = z.object({
   type: z.string().min(1),
   nullable: z.boolean().default(true),
   isPrimaryKey: z.boolean().optional(),
+  foreignKey: z
+    .object({
+      table: z.string().min(1),
+      column: z.string().min(1),
+    })
+    .optional(),
   description: z.string().optional(),
 });
 
@@ -142,6 +148,13 @@ export const ProblemDefinitionSchema = z.object({
 
   performance: PerformanceSpecSchema.optional(),
   tidy: TidySpecSchema.optional(),
+  /** Optional metadata tagging problems that belong to a Course 5 Big Unfamiliar Database schema. */
+  interviewSchema: z
+    .object({
+      order: z.number().int().positive(),
+      schemaName: z.string().min(1),
+    })
+    .optional(),
 
   verificationMeta: z
     .object({
@@ -191,6 +204,8 @@ export interface PublicProblemDetail {
   /** True when submits also run the big-data speed check. */
   hasSpeedCheck?: boolean;
   speedLesson?: { order: number; title: string };
+  /** Set for Course 5 Big Unfamiliar Database problems. */
+  interviewSchema?: { order: number; schemaName: string };
   /** Set for "tidy this query" lessons: the editor starts with this query. */
   starterSql?: string;
   status: {

@@ -1,7 +1,14 @@
 import type {
+  CaseGradeResponse,
+  CellValue,
   Dialect,
   Difficulty,
   GradingResponse,
+  InterviewAttemptEvent,
+  InterviewQuestionResult,
+  InterviewSpeedTier,
+  PublicBusinessCaseDetail,
+  PublicBusinessCaseSummary,
   PublicProblemDetail,
   SkillGroupId,
   SkillId,
@@ -76,6 +83,7 @@ export interface ProblemListItem {
   hiddenTestCount: number;
   hasSpeedCheck?: boolean;
   speedLesson?: { order: number; title: string };
+  interviewSchema?: { order: number; schemaName: string };
   isTidyLesson?: boolean;
   status: {
     mysqlSolved: boolean;
@@ -224,6 +232,15 @@ export interface RoundSummary {
   trapHits: number;
 }
 
+export interface InterviewHistorySummary {
+  totalAttempts: number;
+  totalSolved: number;
+  totalQuestions: number;
+  averageScorePct: number;
+  bestTimeSec: number | null;
+  attempts: InterviewAttemptEvent[];
+}
+
 export interface ProfileResponse {
   mode: PracticeMode;
   currentRound: number;
@@ -232,6 +249,7 @@ export interface ProfileResponse {
   rounds: RoundSummary[];
   problems: ProblemGrowth[];
   totals: Record<GrowthStatus, number>;
+  interviewHistory?: InterviewHistorySummary;
 }
 
 export type SessionMode = "balanced" | "weakness_drill" | "spaced_review" | "topic_focus";
@@ -256,6 +274,16 @@ export interface AdaptiveSession {
   mockMix?: "full" | "foundation" | "advanced";
   mockFinished?: boolean;
   mockVerdicts?: Record<string, Verdict>;
+  isTimedInterview?: boolean;
+  timeLimitSec?: number;
+  poolSource?: "practiced" | "mixed_fallback";
+  practicedPoolSize?: number;
+  interviewStartedAt?: string;
+  interviewFinished?: boolean;
+  interviewTimedOut?: boolean;
+  interviewSaved?: boolean;
+  interviewQuestionTimes?: Record<string, number>;
+  interviewSpeedTiers?: Record<string, InterviewSpeedTier>;
   createdAt: string;
   items: AdaptiveSessionItem[];
   recommendedAiGap?: {
@@ -263,6 +291,26 @@ export interface AdaptiveSession {
     skillName: string;
     traps: TrapTag[];
   };
+}
+
+export interface ExplainAnswerResponse {
+  mode: "ai" | "offline_fallback";
+  provider: string;
+  whatWasClear: string;
+  whatWasMissing: string;
+  followUpQuestion: string;
+  leakBlocked?: boolean;
+  aiError?: string;
+}
+
+export interface CaseQueryRunResult {
+  ok: boolean;
+  columns: string[];
+  rows: CellValue[][];
+  rowCount: number;
+  truncated: boolean;
+  execTimeMs: number;
+  errorMessage?: string;
 }
 
 export interface ExampleTablePreview {
@@ -405,9 +453,16 @@ export interface ShutdownResult {
 }
 
 export type {
+  CaseGradeResponse,
+  CellValue,
   Dialect,
   Difficulty,
   GradingResponse,
+  InterviewAttemptEvent,
+  InterviewQuestionResult,
+  InterviewSpeedTier,
+  PublicBusinessCaseDetail,
+  PublicBusinessCaseSummary,
   PublicProblemDetail,
   SkillGroupId,
   SkillId,

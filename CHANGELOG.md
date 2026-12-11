@@ -5,6 +5,14 @@ Versioning follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+### Added
+- **Course 5: Interview Ready (4 parts):**
+  - **Timed Interview Mode:** 30-minute countdown session (`POST /api/sessions/interview`) picking 3 random problems the learner has attempted or mastered (with fallback if fewer than 3), locking hints, solutions, AI Coach, and mistake explanations while active. Shows a full end-of-round summary modal (solved/unsolved, time per problem, speed tier `quick` / `average` / `slow`) and saves every attempt to JSONL history (`POST /api/interview/attempts`) displayed on `/profile`.
+  - **Explain Your Answer:** After any passing Submit, prompts the learner to explain their SQL approach in 2–5 sentences and sends the question, DDL, learner SQL, and explanation (never reference SQL, protected by the existing `findSolutionLeak` guard) to Gemini (`POST /api/interview/explain-answer`) for interviewer-style feedback (`whatWasClear`, `whatWasMissing`, `followUpQuestion`), with graceful offline fallback.
+  - **4 Open-Ended Business Cases (`/interview/cases/[slug]`):** Realistic vague prompts (`Weekly Orders Drop`, `Checkout Conversion Dip`, `SME Portfolio Delinquency Spike`, `Gross Margin Erosion`) backed by identical MySQL 8 and PostgreSQL 16 datasets. Learners run multiple exploratory queries in a dedicated workbench, submit a written root-cause conclusion, and get checkpoint grading (`POST /api/cases/:slug/grade`) that confirms hit checkpoints while giving only guiding hint questions for missing ones.
+  - **Big Unfamiliar Database (`ShopPulse E-Commerce`, 16 tables, ~4,300 rows) + Schema Browser:** 6 new verified curated problems (`073`–`078`, bringing the total to **78 verified problems**) on a shared 16-table e-commerce schema seeded identically in MySQL 8 and PostgreSQL 16, paired with a searchable **Schema** tab showing tables, columns, primary keys, and foreign-key relationships.
+
 ## [1.3.0] - 2026-12-10
 ### Added
 - **Course 4: Faster & Cleaner SQL (#18, #19, #21):**
