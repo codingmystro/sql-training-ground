@@ -1,11 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  BusinessCaseSchema,
   HistoryEventSchema,
+  InterviewEventSchema,
   ProblemDefinitionSchema,
   TrainingEventSchema,
+  type BusinessCase,
   type Dialect,
   type HistoryEvent,
+  type InterviewEvent,
   type ProblemDefinition,
   type TrainingEvent,
 } from "@stg/shared";
@@ -42,6 +46,34 @@ export class DataDirStore {
       byId.set(p.id, p);
     }
     return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async loadAllBusinessCases(): Promise<BusinessCase[]> {
+    try {
+      const entries = await fs.readdir(this.config.casesDir, { withFileTypes: true });
+      const jsonFiles = entries
+        .filter((e) => e.isFile() && e.name.endsWith(".json"))
+        .map((e) => path.join(this.config.casesDir, e.name))
+        .sort();
+
+      const cases: BusinessCase[] = [];
+      for (const filePath of jsonFiles) {
+        try {
+          const raw = await fs.readFile(filePath, "utf8");
+          const parsed = BusinessCaseSchema.safeParse(JSON.parse(raw));
+          if (parsed.success) {
+            cases.push(parsed.data);
+          } else {
+            console.warn(`[DataDirStore] Skipping invalid business case JSON: ${filePath}`);
+          }
+        } catch (err) {
+          console.warn(`[DataDirStore] Failed reading ${filePath}:`, (err as Error).message);
+        }
+      }
+      return cases.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    } catch {
+      return [];
+    }
   }
 
   private async loadProblemsFromDir(dir: string): Promise<ProblemDefinition[]> {
@@ -81,13 +113,18 @@ export class DataDirStore {
   }
 
   /**
-   * Same files as loadAllHistoryEvents, but also returns Dragon Warrior Training markers, which
-   * are stored alongside history events and parsed with their own schema.
+   * Same files as loadAllHistoryEvents, but also returns Dragon Warrior Training markers
+   * and Course 5 Interview events (timed interview attempts & business case evaluations).
    */
-  async loadHistory(): Promise<{ events: HistoryEvent[]; trainingEvents: TrainingEvent[] }> {
+  async loadHistory(): Promise<{
+    events: HistoryEvent[];
+    trainingEvents: TrainingEvent[];
+    interviewEvents: InterviewEvent[];
+  }> {
     await this.ensureDirs();
     const byId = new Map<string, HistoryEvent>();
     const trainingById = new Map<string, TrainingEvent>();
+    const interviewById = new Map<string, InterviewEvent>();
 
     let files: string[] = [];
     try {
@@ -97,7 +134,7 @@ export class DataDirStore {
         .map((e) => path.join(this.historyDir, e.name))
         .sort();
     } catch {
-      return { events: [], trainingEvents: [] };
+      return { events: [], trainingEvents: [], interviewEvents: [] };
     }
 
     for (const filePath of files) {
@@ -115,8 +152,15 @@ export class DataDirStore {
               continue;
             }
             const training = TrainingEventSchema.safeParse(json);
-            if (training.success && !trainingById.has(training.data.eventId)) {
-              trainingById.set(training.data.eventId, training.data);
+            if (training.success) {
+              if (!trainingById.has(training.data.eventId)) {
+                trainingById.set(training.data.eventId, training.data);
+              }
+              continue;
+            }
+            const interview = InterviewEventSchema.safeParse(json);
+            if (interview.success && !interviewById.has(interview.data.eventId)) {
+              interviewById.set(interview.data.eventId, interview.data);
             }
           } catch {
             // Skip malformed line without crashing
@@ -130,13 +174,14 @@ export class DataDirStore {
     return {
       events: Array.from(byId.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
       trainingEvents: Array.from(trainingById.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
+      interviewEvents: Array.from(interviewById.values()).sort((a, b) => a.ts.localeCompare(b.ts)),
     };
   }
 
   /**
    * Appends a single event to this machine's monthly JSONL file (conflict-free across devices).
    */
-  async appendEvent(event: HistoryEvent | TrainingEvent): Promise<void> {
+  async appendEvent(event: HistoryEvent | TrainingEvent | InterviewEvent): Promise<void> {
     await this.ensureDirs();
     const month = event.ts.slice(0, 7); // YYYY-MM
     const fileName = `${this.config.machineId}-${month}.jsonl`;

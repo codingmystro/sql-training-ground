@@ -8,11 +8,14 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Briefcase,
   CalendarClock,
   Check,
   ChevronDown,
   CheckCircle2,
+  Clock,
   Copy,
+  Database,
   Download,
   Eye,
   Flame,
@@ -20,17 +23,26 @@ import {
   Layers,
   Loader2,
   Lock,
+  MessageSquareText,
   Play,
   Shuffle,
   Tag,
+  Timer,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { saveActiveSession } from "@/lib/session-storage";
-import type { DashboardResponse, Difficulty, ProblemListItem, SkillGroupId } from "@/lib/types";
+import type {
+  DashboardResponse,
+  Difficulty,
+  InterviewHistorySummary,
+  ProblemListItem,
+  PublicBusinessCaseSummary,
+  SkillGroupId,
+} from "@/lib/types";
 import { DifficultyBadge, VerdictBadge } from "@/components/Badges";
 
 type DashboardMode = "courses" | "mock_test" | "topics";
-type CourseLevel = "easy" | "medium" | "hard" | "faster";
+type CourseLevel = "easy" | "medium" | "hard" | "faster" | "interview";
 
 const COURSE_META: Array<{
   level: CourseLevel;
@@ -69,20 +81,34 @@ const COURSE_META: Array<{
     step: "Course 4",
     name: "Faster & Cleaner",
     tagline:
-      "Same answer, less work: index-friendly filters, one-pass joins and windows on big hidden data. A lesson counts only when your answer is also quick (up to 3 times the reference's work).",
+      "Same answer, less work: index-friendly filters, one-pass joins and windows on big hidden data.",
     accent: "border-sky-500/40 bg-sky-500/[0.06]",
     barColor: "bg-sky-500",
   },
+  {
+    level: "interview",
+    step: "Course 5",
+    name: "Interview Ready",
+    tagline:
+      "30-min timed interviews (no hints), Explain Your Answer, 4 open-ended business cases & 16-table ShopPulse database.",
+    accent: "border-violet-500/40 bg-violet-500/[0.06]",
+    barColor: "bg-violet-500",
+  },
 ];
 
-/** Lessons of a course, in teaching order. Course 4 is the problems that have a speed check. */
+/** Lessons of a course, in teaching order. */
 function courseItems(problems: ProblemListItem[], level: CourseLevel): ProblemListItem[] {
   if (level === "faster") {
     return problems
       .filter((p) => p.speedLesson)
       .sort((a, b) => (a.speedLesson?.order ?? 0) - (b.speedLesson?.order ?? 0));
   }
-  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson);
+  if (level === "interview") {
+    return problems
+      .filter((p) => Boolean(p.interviewSchema))
+      .sort((a, b) => (a.interviewSchema?.order ?? 0) - (b.interviewSchema?.order ?? 0));
+  }
+  return problems.filter((p) => p.difficulty === level && !p.isTidyLesson && !p.interviewSchema);
 }
 
 /** A lesson is done when solved without peeking; in Course 4 the answer must also be fast. */
@@ -156,6 +182,8 @@ export default function DashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [problems, setProblems] = useState<ProblemListItem[]>([]);
+  const [businessCases, setBusinessCases] = useState<PublicBusinessCaseSummary[]>([]);
+  const [interviewHistory, setInterviewHistory] = useState<InterviewHistorySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -164,6 +192,7 @@ export default function DashboardPage() {
   const [selectedTopicId, setSelectedTopicId] = useState<string>(TOPIC_BUCKETS[0]!.id);
   const [mockMix, setMockMix] = useState<"full" | "foundation" | "advanced">("full");
   const [startingMock, setStartingMock] = useState(false);
+  const [startingInterview, setStartingInterview] = useState(false);
   const [exportingReport, setExportingReport] = useState<"download" | "copy" | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -176,24 +205,40 @@ export default function DashboardPage() {
   }, [selectedCourse]);
 
   useEffect(() => {
-    Promise.all([api.getDashboard(), api.getProblems()])
-      .then(([dash, probRes]) => {
+    Promise.all([
+      api.getDashboard(),
+      api.getProblems(),
+      api.getBusinessCases().catch(() => ({ items: [] as PublicBusinessCaseSummary[], total: 0 })),
+      api.getProfile().catch(() => null),
+    ])
+      .then(([dash, probRes, casesRes, profileRes]) => {
         setData(dash);
         setProblems(probRes.items);
+        setBusinessCases(casesRes.items);
+        setInterviewHistory(profileRes?.interviewHistory ?? null);
         // Auto-select the lowest course level that still has unsolved / retry problems
         const hasEasyPending = probRes.items.some(
           (p) =>
             p.difficulty === "easy" &&
+            !p.interviewSchema &&
             (!(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry)
         );
         const hasMedPending = probRes.items.some(
           (p) =>
             p.difficulty === "medium" &&
+            !p.interviewSchema &&
+            (!(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry)
+        );
+        const hasHardPending = probRes.items.some(
+          (p) =>
+            p.difficulty === "hard" &&
+            !p.interviewSchema &&
             (!(p.status.mysqlSolved || p.status.postgresSolved) || p.status.needsIndependentRetry)
         );
         if (hasEasyPending) setSelectedCourse("easy");
         else if (hasMedPending) setSelectedCourse("medium");
-        else setSelectedCourse("hard");
+        else if (hasHardPending) setSelectedCourse("hard");
+        else setSelectedCourse("interview");
       })
       .catch((err) => setError((err as Error).message))
       .finally(() => setLoading(false));
@@ -226,6 +271,21 @@ export default function DashboardPage() {
       }
     } finally {
       setStartingMock(false);
+    }
+  };
+
+  const handleStartTimedInterview = async () => {
+    setStartingInterview(true);
+    try {
+      const session = await api.createTimedInterview({ count: 3, timeLimitSec: 1800 });
+      if (session.items.length > 0) {
+        const started = { ...session, interviewStartedAt: new Date().toISOString() };
+        saveActiveSession(started);
+        const first = started.items[0]!;
+        router.push(`/problems/${first.slug}?session=${started.sessionId}&dialect=${first.suggestedDialect}`);
+      }
+    } finally {
+      setStartingInterview(false);
     }
   };
 
@@ -494,12 +554,18 @@ export default function DashboardPage() {
       {/* MODE 1: COURSE PATH (Beginner -> Intermediate -> Advanced) */}
       {mode === "courses" && (
         <div className="space-y-6">
-          {/* 3 Course Cards */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {/* 5 Course Cards */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
             {COURSE_META.map((c) => {
               const items = courseItems(problems, c.level).filter((p) => p.source === "curated");
-              const done = items.filter((p) => lessonDone(p, c.level)).length;
-              const pct = items.length > 0 ? Math.round((done / items.length) * 100) : 0;
+              const isInterviewCourse = c.level === "interview";
+              const solvedProblems = items.filter((p) => lessonDone(p, c.level)).length;
+              const solvedCases = isInterviewCourse
+                ? businessCases.filter((bc) => bc.completed).length
+                : 0;
+              const totalCount = isInterviewCourse ? items.length + businessCases.length : items.length;
+              const done = isInterviewCourse ? solvedProblems + solvedCases : solvedProblems;
+              const pct = totalCount > 0 ? Math.round((done / totalCount) * 100) : 0;
               const nextLesson = items.find((p) => !lessonDone(p, c.level)) ?? items[0];
               const isSelected = selectedCourse === c.level;
 
@@ -507,7 +573,7 @@ export default function DashboardPage() {
                 <div
                   key={c.level}
                   onClick={() => setSelectedCourse(c.level)}
-                  className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-5 transition ${
+                  className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 transition ${
                     isSelected
                       ? `${c.accent} ring-1 ring-inset ring-current/15`
                       : "border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-sky-500/40"
@@ -519,30 +585,54 @@ export default function DashboardPage() {
                         {c.step}
                       </span>
                       <span className="font-mono text-xs font-bold text-[var(--text-primary)]">
-                        {done}/{items.length}
+                        {done}/{totalCount}
                       </span>
                     </div>
-                    <h2 className="text-lg font-bold text-[var(--text-primary)]">{c.name}</h2>
+                    <h2 className="text-base font-bold text-[var(--text-primary)]">{c.name}</h2>
                     <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{c.tagline}</p>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)] pt-0">
                       <div className={`h-full rounded-full ${c.barColor}`} style={{ width: `${pct}%` }} />
                     </div>
                   </div>
 
-                  {nextLesson && (
+                  {isInterviewCourse ? (
                     <div className="mt-4 flex items-center justify-between pt-1">
-                      <Link
-                        href={`/problems/${nextLesson.slug}${c.level === "faster" ? "?course=faster" : ""}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                      <button
+                        type="button"
+                        disabled={startingInterview}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleStartTimedInterview();
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-500 disabled:opacity-50"
                       >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>{done === 0 ? "Start Course" : done === items.length ? "Review" : "Continue"}</span>
-                      </Link>
+                        {startingInterview ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Timer className="h-3 w-3" />
+                        )}
+                        <span>30m Interview</span>
+                      </button>
                       <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                        {isSelected ? "Viewing lessons ↓" : "View lessons"}
+                        {isSelected ? "Viewing ↓" : "Open"}
                       </span>
                     </div>
+                  ) : (
+                    nextLesson && (
+                      <div className="mt-4 flex items-center justify-between pt-1">
+                        <Link
+                          href={`/problems/${nextLesson.slug}${c.level === "faster" ? "?course=faster" : ""}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>{done === 0 ? "Start Course" : done === items.length ? "Review" : "Continue"}</span>
+                        </Link>
+                        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                          {isSelected ? "Viewing ↓" : "View"}
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               );
@@ -551,6 +641,177 @@ export default function DashboardPage() {
 
           {/* Course Lessons List (left 8) + Needs Review & Recent (right 4) */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {selectedCourse === "interview" ? (
+              <div className="space-y-5 lg:col-span-8">
+                {/* Part 1 & 2: Timed Interview Mode + Explain Your Answer */}
+                <section className="rounded-2xl border border-violet-500/35 bg-[var(--bg-panel)] p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                        <Timer className="h-3 w-3" />
+                        Part 1 · Timed Interview Mode
+                      </div>
+                      <h3 className="text-base font-bold text-[var(--text-primary)]">
+                        30-Minute SQL Interview Simulation (3 Questions)
+                      </h3>
+                      <p className="max-w-xl text-xs leading-relaxed text-[var(--text-secondary)]">
+                        Picks 3 random problems you have attempted or mastered, with a strict 30-minute timer and no
+                        hints, solutions, or AI Coach. Every completed round is saved to your{" "}
+                        <Link href="/profile" className="font-semibold text-violet-600 hover:underline dark:text-violet-400">
+                          Profile
+                        </Link>{" "}
+                        with per-problem time and speed tier.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={startingInterview}
+                      onClick={() => void handleStartTimedInterview()}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-500 disabled:opacity-50"
+                    >
+                      {startingInterview ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Play className="h-4 w-4 fill-current" />
+                      )}
+                      <span>Start 30-Min Interview</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5">
+                      <div className="text-[11px] text-[var(--text-muted)]">Attempts Logged</div>
+                      <div className="mt-0.5 font-mono text-base font-bold text-[var(--text-primary)]">
+                        {interviewHistory?.totalAttempts ?? 0}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5">
+                      <div className="text-[11px] text-[var(--text-muted)]">Average Score</div>
+                      <div className="mt-0.5 font-mono text-base font-bold text-violet-700 dark:text-violet-300">
+                        {interviewHistory && interviewHistory.totalAttempts > 0
+                          ? `${interviewHistory.averageScorePct}%`
+                          : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5">
+                      <div className="text-[11px] text-[var(--text-muted)]">Best 3/3 Time</div>
+                      <div className="mt-0.5 font-mono text-base font-bold text-emerald-700 dark:text-emerald-300">
+                        {interviewHistory?.bestTimeSec != null
+                          ? `${String(Math.floor(interviewHistory.bestTimeSec / 60)).padStart(2, "0")}:${String(
+                              interviewHistory.bestTimeSec % 60
+                            ).padStart(2, "0")}`
+                          : "—"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Part 2 callout: Explain Your Answer */}
+                  <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs">
+                    <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                    <div className="text-[var(--text-secondary)]">
+                      <strong className="text-[var(--text-primary)]">Part 2 · Explain Your Answer:</strong> Every time
+                      your Submit passes in regular practice, write a 2–5 sentence explanation of your SQL approach to
+                      get interviewer-style feedback plus a realistic follow-up question.
+                    </div>
+                  </div>
+                </section>
+
+                {/* Part 3: Open-Ended Business Cases */}
+                <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <Briefcase className="h-4 w-4 text-sky-500" />
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        Part 3 · Open-Ended Business Cases ({businessCases.length} cases)
+                      </h3>
+                    </div>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      Run exploratory SQL, then submit your root-cause conclusion
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+                    {businessCases.map((bc) => {
+                      const doneCase = bc.completed;
+                      return (
+                        <Link
+                          key={bc.id}
+                          href={`/interview/cases/${bc.slug}`}
+                          className={`flex flex-col justify-between rounded-xl border p-4 text-xs transition ${
+                            doneCase
+                              ? "border-emerald-500/40 bg-emerald-500/[0.05] hover:border-emerald-500/70"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-sky-500/50"
+                          }`}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold text-[var(--text-muted)]">
+                                Case {bc.order}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <DifficultyBadge difficulty={bc.difficulty} />
+                                <span
+                                  className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
+                                    doneCase
+                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                      : bc.bestHitCount > 0
+                                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                        : "bg-[var(--bg-panel)] text-[var(--text-muted)]"
+                                  }`}
+                                >
+                                  {bc.bestHitCount}/{bc.totalCheckpoints} checkpoints
+                                </span>
+                              </div>
+                            </div>
+                            <h4 className="text-sm font-bold text-[var(--text-primary)]">{bc.title}</h4>
+                            <p className="line-clamp-2 leading-relaxed text-[var(--text-secondary)]">
+                              {bc.promptMd.replace(/\*\*/g, "")}
+                            </p>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">
+                            <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                              <Clock className="h-3 w-3" /> {bc.estimatedMinutes} min · {bc.tableCount} tables
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400">
+                              Investigate <ArrowRight className="h-3 w-3" />
+                            </span>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Part 4: Big Unfamiliar Database (ShopPulse 16 Tables) */}
+                <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <Database className="h-4 w-4 text-violet-500" />
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        Part 4 · Big Unfamiliar Database: ShopPulse E-Commerce ({courseProblems.length} problems)
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                      16 tables · ~4,300 rows · Schema Browser
+                    </span>
+                  </div>
+                  <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 px-5 py-2.5 text-xs text-[var(--text-secondary)]">
+                    Realistic multi-table e-commerce schema seeded identically on MySQL 8 and PostgreSQL 16. Finding
+                    which tables and foreign keys you need is part of each challenge.
+                  </div>
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {courseProblems.map((p) => (
+                      <ProblemRow
+                        key={p.id}
+                        problem={p}
+                        skillName={skillMetaById.get(p.primarySkill)?.name ?? p.primarySkill}
+                        interviewCourse
+                      />
+                    ))}
+                  </div>
+                </section>
+              </div>
+            ) : (
             <section className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-8">
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
                 <div className="flex items-center gap-2">
@@ -635,6 +896,7 @@ export default function DashboardPage() {
                 })}
               </div>
             </section>
+            )}
 
             <div className="space-y-5 lg:col-span-4">
               {/* Needs Review / Viewed Solution / Repeated Failures */}
@@ -913,10 +1175,12 @@ function ProblemRow({
   problem,
   skillName,
   speedCourse = false,
+  interviewCourse = false,
 }: {
   problem: ProblemListItem;
   skillName: string;
   speedCourse?: boolean;
+  interviewCourse?: boolean;
 }) {
   const solvedAny = problem.status.mysqlSolved || problem.status.postgresSolved;
   const needsRetry = Boolean(problem.status.needsIndependentRetry);
@@ -925,10 +1189,11 @@ function ProblemRow({
     : Boolean(problem.status.mysqlFast || problem.status.postgresFast);
   const solvedCleanly = (speedCourse ? fastAny : solvedAny) && !needsRetry;
   const solvedButSlow = speedCourse && solvedAny && !fastAny && !needsRetry;
+  const courseQuery = speedCourse ? "?course=faster" : interviewCourse ? "?course=interview" : "";
 
   return (
     <Link
-      href={`/problems/${problem.slug}${speedCourse ? "?course=faster" : ""}`}
+      href={`/problems/${problem.slug}${courseQuery}`}
       className="flex items-center justify-between gap-3 px-5 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/70"
     >
       <div className="flex min-w-0 items-center gap-3">

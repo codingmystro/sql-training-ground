@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   Code2,
+  Database,
   Eye,
   History,
   List,
@@ -24,6 +25,7 @@ import {
   SkipForward,
   Sparkles,
   TableProperties,
+  Timer,
   X,
   XCircle,
   Zap,
@@ -35,6 +37,8 @@ import type {
   AdaptiveSession,
   Dialect,
   GradingResponse,
+  InterviewQuestionResult,
+  InterviewSpeedTier,
   ProblemExamplePreview,
   ProblemListItem,
   PublicProblemDetail,
@@ -48,9 +52,12 @@ import { SqlEditor } from "./SqlEditor";
 import { AiCoachPanel } from "./AiCoachPanel";
 import { ExplainPlanViewer } from "./ExplainPlanViewer";
 import { LeetCodeProblemDescription } from "./LeetCodeProblemDescription";
+import { SchemaExplorer } from "./SchemaExplorer";
+import { ExplainAnswerCard } from "./ExplainAnswerCard";
 import { FailureDiagnosisBox } from "./FailureDiagnosisBox";
 import { ResultComparisonView } from "./ResultComparisonView";
 import { MockTestScorecardModal } from "./MockTestScorecardModal";
+import { TimedInterviewSummaryModal } from "./TimedInterviewSummaryModal";
 import { QualityFeedback } from "./QualityFeedback";
 import {
   buildWorkspaceProblemHref,
@@ -60,7 +67,7 @@ import {
   type CourseLevel,
 } from "./CourseProblemDrawer";
 
-type LeftTab = "description" | "solution" | "submissions" | "coach";
+type LeftTab = "description" | "schema" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
 
 export function ProblemWorkspace({ slug }: { slug: string }) {
@@ -102,6 +109,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [solutionUnlockedInSession, setSolutionUnlockedInSession] = useState(false);
   const [recordingSolutionView, setRecordingSolutionView] = useState(false);
   const [scorecardOpen, setScorecardOpen] = useState(false);
+  const [interviewModalOpen, setInterviewModalOpen] = useState(false);
+  const [savingInterview, setSavingInterview] = useState(false);
+  const [interviewRemainingSec, setInterviewRemainingSec] = useState(1800);
+  const [interviewTotalElapsedSec, setInterviewTotalElapsedSec] = useState(0);
+  const finishingInterviewRef = useRef(false);
+  const activeSessionRef = useRef<AdaptiveSession | null>(null);
   const [allProblems, setAllProblems] = useState<ProblemListItem[]>([]);
   const [loadingProblems, setLoadingProblems] = useState(false);
   const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
@@ -156,10 +169,32 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
 
-  // Load active Adaptive Session if present
   useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  // Load active Adaptive / Mock / Timed Interview Session if present
+  useEffect(() => {
+    finishingInterviewRef.current = false;
     if (sessionParam) {
-      setActiveSession(loadActiveSession(sessionParam));
+      const loaded = loadActiveSession(sessionParam);
+      if (loaded?.isTimedInterview && !loaded.interviewStartedAt) {
+        const initialized: AdaptiveSession = {
+          ...loaded,
+          interviewStartedAt: new Date().toISOString(),
+        };
+        saveActiveSession(initialized);
+        setActiveSession(initialized);
+      } else {
+        setActiveSession(loaded);
+      }
+      if (loaded?.isTimedInterview) {
+        const limit = loaded.timeLimitSec ?? 1800;
+        const startedMs = loaded.interviewStartedAt ? new Date(loaded.interviewStartedAt).getTime() : Date.now();
+        const elapsed = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+        setInterviewTotalElapsedSec(Math.min(limit, elapsed));
+        setInterviewRemainingSec(Math.max(0, limit - elapsed));
+      }
     } else {
       setActiveSession(null);
     }
@@ -224,6 +259,119 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [timerEnabled]);
+
+  const finishTimedInterview = useCallback(async (timedOut: boolean) => {
+    const current = activeSessionRef.current;
+    if (!current || !current.isTimedInterview) return;
+    if (current.interviewFinished) {
+      setInterviewModalOpen(true);
+      return;
+    }
+    if (finishingInterviewRef.current) return;
+    finishingInterviewRef.current = true;
+
+    const limitSec = current.timeLimitSec ?? 1800;
+    const startedMs = current.interviewStartedAt
+      ? new Date(current.interviewStartedAt).getTime()
+      : Date.now();
+    const totalTimeSec = timedOut
+      ? limitSec
+      : Math.min(limitSec, Math.max(1, Math.floor((Date.now() - startedMs) / 1000)));
+    setInterviewTotalElapsedSec(totalTimeSec);
+    if (timedOut) setInterviewRemainingSec(0);
+
+    const verdicts = current.mockVerdicts ?? {};
+    const qTimes = current.interviewQuestionTimes ?? {};
+    const tiers = current.interviewSpeedTiers ?? {};
+
+    const finishedSession: AdaptiveSession = {
+      ...current,
+      interviewFinished: true,
+      interviewTimedOut: timedOut,
+    };
+    activeSessionRef.current = finishedSession;
+    setActiveSession(finishedSession);
+    saveActiveSession(finishedSession);
+    setInterviewModalOpen(true);
+
+    if (!current.interviewSaved) {
+      setSavingInterview(true);
+      try {
+        const results: InterviewQuestionResult[] = current.items.map((item) => {
+          const verdict = verdicts[item.problemId];
+          return {
+            problemId: item.problemId,
+            slug: item.slug,
+            title: item.title,
+            difficulty: item.difficulty,
+            solved: verdict === "AC",
+            ...(verdict ? { verdict } : {}),
+            timeSpentSec: qTimes[item.problemId] ?? 0,
+            speedTier: tiers[item.problemId] ?? "not_measured",
+          };
+        });
+        await api.saveInterviewAttempt({
+          sessionId: current.sessionId,
+          timeLimitSec: limitSec,
+          totalTimeSec,
+          timedOut,
+          results,
+        });
+        const savedSession: AdaptiveSession = { ...finishedSession, interviewSaved: true };
+        activeSessionRef.current = savedSession;
+        setActiveSession(savedSession);
+        saveActiveSession(savedSession);
+      } catch {
+        // Keep modal open even if save fails; user can retry or see local summary
+      } finally {
+        setSavingInterview(false);
+      }
+    }
+  }, []);
+
+  // Timed Interview live countdown + per-question time tracking
+  useEffect(() => {
+    if (!activeSession?.isTimedInterview || activeSession.interviewFinished) return;
+    if (!activeSession.interviewStartedAt) return;
+    const limitSec = activeSession.timeLimitSec ?? 1800;
+    const startedMs = new Date(activeSession.interviewStartedAt).getTime();
+    const currentProblemId = problem?.id;
+
+    const tick = () => {
+      const elapsed = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+      const remaining = Math.max(0, limitSec - elapsed);
+      setInterviewTotalElapsedSec(Math.min(limitSec, elapsed));
+      setInterviewRemainingSec(remaining);
+
+      if (currentProblemId && activeSessionRef.current && !activeSessionRef.current.interviewFinished) {
+        const prevTimes = activeSessionRef.current.interviewQuestionTimes ?? {};
+        const nextSession: AdaptiveSession = {
+          ...activeSessionRef.current,
+          interviewQuestionTimes: {
+            ...prevTimes,
+            [currentProblemId]: (prevTimes[currentProblemId] ?? 0) + 1,
+          },
+        };
+        activeSessionRef.current = nextSession;
+        saveActiveSession(nextSession);
+        setActiveSession(nextSession);
+      }
+
+      if (remaining <= 0) {
+        void finishTimedInterview(true);
+      }
+    };
+
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [
+    activeSession?.isTimedInterview,
+    activeSession?.interviewFinished,
+    activeSession?.interviewStartedAt,
+    activeSession?.timeLimitSec,
+    problem?.id,
+    finishTimedInterview,
+  ]);
 
   const handleSqlChange = useCallback(
     (nextSql: string) => {
@@ -292,14 +440,31 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       const firstFail = res.testResults.findIndex((t) => t.verdict !== "AC");
       setSelectedResultIdx(firstFail >= 0 ? firstFail : 0);
 
-      // Record per-question verdict inside active Mock Test session
-      if (activeSession?.isMockTest) {
-        const prevVerdicts = activeSession.mockVerdicts ?? {};
+      // Record per-question verdict (and speed tier for Timed Interview)
+      const latestSession = activeSessionRef.current ?? activeSession;
+      if (latestSession?.isMockTest || latestSession?.isTimedInterview) {
+        const prevVerdicts = latestSession.mockVerdicts ?? {};
         const nextVerdict = prevVerdicts[problem.id] === "AC" ? "AC" : res.verdict;
+        const prevTiers = latestSession.interviewSpeedTiers ?? {};
+        let nextTiers = prevTiers;
+        if (latestSession.isTimedInterview && res.verdict === "AC") {
+          const rawSpeed = res.performance?.status;
+          const mappedTier: InterviewSpeedTier =
+            rawSpeed === "fast"
+              ? "quick"
+              : rawSpeed === "average"
+                ? "average"
+                : rawSpeed === "slow"
+                  ? "slow"
+                  : "not_measured";
+          nextTiers = { ...prevTiers, [problem.id]: mappedTier };
+        }
         const updatedSession: AdaptiveSession = {
-          ...activeSession,
+          ...latestSession,
           mockVerdicts: { ...prevVerdicts, [problem.id]: nextVerdict },
+          ...(latestSession.isTimedInterview ? { interviewSpeedTiers: nextTiers } : {}),
         };
+        activeSessionRef.current = updatedSession;
         setActiveSession(updatedSession);
         saveActiveSession(updatedSession);
       }
@@ -445,6 +610,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       : null;
 
   const isBlindMock = Boolean(activeSession?.isMockTest && !activeSession.mockFinished);
+  const isTimedInterview = Boolean(activeSession?.isTimedInterview);
+  const isTimedInterviewActive = Boolean(isTimedInterview && !activeSession?.interviewFinished);
+  const isExamLocked = isBlindMock || isTimedInterviewActive;
   const isSolvedCleanly = Boolean(
     (problem.status.mysqlSolved || problem.status.postgresSolved) && !problem.status.needsIndependentRetry
   );
@@ -452,9 +620,11 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   const currentListItem = allProblems.find((item) => item.slug === problem.slug || item.id === problem.id);
   const activeCourse: CourseLevel =
-    currentListItem?.isTidyLesson || (courseParam === "faster" && Boolean(currentListItem?.speedLesson))
-      ? "faster"
-      : problem.difficulty;
+    currentListItem?.interviewSchema || problem.interviewSchema || courseParam === "interview"
+      ? "interview"
+      : currentListItem?.isTidyLesson || (courseParam === "faster" && Boolean(currentListItem?.speedLesson))
+        ? "faster"
+        : problem.difficulty;
   const courseProblems = getCourseProblems(allProblems, activeCourse);
   const courseIdx = courseProblems.findIndex((item) => item.slug === problem.slug || item.id === problem.id);
   const prevCourseProblem = courseIdx > 0 ? courseProblems[courseIdx - 1] : null;
@@ -483,6 +653,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     void api.recordSkip({ problemId: problem.id, sessionId: activeSession.sessionId }).catch(() => undefined);
     if (nextSessionItem) {
       navigateSessionItem(nextSessionItem);
+    } else if (activeSession.isTimedInterview) {
+      void finishTimedInterview(false);
     } else if (activeSession.isMockTest) {
       handleFinishMockTest();
     } else {
@@ -493,9 +665,98 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   return (
     <div className="flex h-[calc(100vh-3.25rem)] flex-col overflow-hidden bg-[var(--bg-app)]">
-      {/* Blind Mock Test Strip OR Adaptive Session Strip */}
+      {/* Timed Interview Strip OR Blind Mock Test Strip OR Adaptive Session Strip */}
       {activeSession && sessionItem && (
-        activeSession.isMockTest ? (
+        activeSession.isTimedInterview ? (
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-violet-500/35 bg-violet-500/[0.09] px-3 text-xs">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-violet-700 dark:text-violet-300">
+                <Timer className="h-3.5 w-3.5" />
+                <span>{isTimedInterviewActive ? "Timed Interview" : "Interview Review"}</span>
+              </span>
+
+              {/* Countdown Timer */}
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${
+                  !isTimedInterviewActive
+                    ? "border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
+                    : interviewRemainingSec <= 60
+                      ? "border-rose-500/50 bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                      : interviewRemainingSec <= 300
+                        ? "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                        : "border-violet-500/40 bg-[var(--bg-panel)] text-violet-700 dark:text-violet-300"
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                <span>{formatTimer(interviewRemainingSec)}</span>
+              </span>
+
+              {/* Clickable Q1..Q3 Navigator */}
+              <div className="flex items-center gap-1">
+                {activeSession.items.map((it, i) => {
+                  const v = activeSession.mockVerdicts?.[it.problemId];
+                  const active = i === sessionIdx;
+                  return (
+                    <button
+                      key={it.problemId}
+                      type="button"
+                      onClick={() => navigateSessionItem(it)}
+                      className={`inline-flex h-6 items-center gap-1 rounded px-2 font-mono text-[11px] font-semibold transition ${
+                        active
+                          ? "bg-violet-600 text-white"
+                          : v === "AC"
+                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : v
+                              ? "border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              : "border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <span>Q{i + 1}</span>
+                      {v === "AC" && <span>✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isTimedInterviewActive && (
+                <span className="hidden items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[10.5px] font-medium text-violet-800 dark:text-violet-300 md:inline-flex">
+                  <Lock className="h-3 w-3" /> No hints · No AI Coach
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {nextSessionItem && (
+                <button
+                  type="button"
+                  onClick={() => navigateSessionItem(nextSessionItem)}
+                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-violet-500/40"
+                >
+                  Next Q <ChevronRight className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void finishTimedInterview(false)}
+                className="inline-flex items-center gap-1 rounded bg-violet-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-violet-500"
+              >
+                <Award className="h-3 w-3" />
+                <span>{activeSession.interviewFinished ? "View Summary" : "Finish Interview"}</span>
+              </button>
+              <button
+                type="button"
+                title="Exit Timed Interview"
+                onClick={() => {
+                  clearActiveSession();
+                  setActiveSession(null);
+                }}
+                className="ml-0.5 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : activeSession.isMockTest ? (
           <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-indigo-500/30 bg-indigo-500/[0.08] px-3 text-xs">
             <div className="flex min-w-0 items-center gap-2">
               <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-300">
@@ -686,19 +947,19 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             </div>
           )}
           <h1 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-            {isBlindMock
+            {isExamLocked
               ? `Q${sessionIdx + 1}. ${problem.title}`
               : problem.displayNumber
                 ? `${problem.displayNumber}. ${problem.title}`
                 : problem.title}
           </h1>
-          {!isBlindMock && <DifficultyBadge difficulty={problem.difficulty} />}
-          {!isBlindMock && (
+          {!isExamLocked && <DifficultyBadge difficulty={problem.difficulty} />}
+          {!isExamLocked && (
             <div className="hidden xl:block">
               <TrackBadge track={problem.track} />
             </div>
           )}
-          {!isBlindMock && (
+          {!isExamLocked && (
             <div className="hidden 2xl:block">
               <DialectBadges
                 mysqlSolved={problem.status.mysqlSolved}
@@ -792,9 +1053,19 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           className="flex min-h-[300px] min-w-0 shrink-0 flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:min-h-0 lg:border-b-0 lg:border-r"
         >
           <div className="flex h-full min-w-0 flex-col">
-            {/* Left Tab Header (4 clean tabs) */}
+            {/* Left Tab Header */}
             <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
               <TabButton active={leftTab === "description"} onClick={() => setLeftTab("description")} icon={<BookOpen className="h-3.5 w-3.5" />} label="Description" />
+              <TabButton
+                active={leftTab === "schema"}
+                onClick={() => setLeftTab("schema")}
+                icon={<Database className="h-3.5 w-3.5 text-violet-500" />}
+                label={
+                  problem.schemaMetadata.tables.length >= 6
+                    ? `Schema (${problem.schemaMetadata.tables.length})`
+                    : "Schema"
+                }
+              />
               <TabButton
                 active={leftTab === "solution"}
                 onClick={() => {
@@ -816,18 +1087,43 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   dialect={dialect}
                   examples={examples}
                   onOpenCoach={() => setLeftTab("coach")}
-                  blindMode={isBlindMock}
+                  onOpenSchema={() => setLeftTab("schema")}
+                  blindMode={isExamLocked}
                   blindQuestionIndex={sessionIdx >= 0 ? sessionIdx : undefined}
                 />
               )}
 
+              {leftTab === "schema" && (
+                <SchemaExplorer
+                  schemaMetadata={problem.schemaMetadata}
+                  ddl={problem.ddl}
+                  dialect={dialect}
+                  onInsertIdentifier={(id) =>
+                    handleSqlChange(sqlByDialect[dialect] ? `${sqlByDialect[dialect]} ${id}` : id)
+                  }
+                />
+              )}
+
               {leftTab === "coach" && (
-                isBlindMock ? (
-                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-6 text-center text-xs">
-                    <Lock className="mx-auto mb-2 h-6 w-6 text-indigo-500" />
-                    <div className="font-bold text-[var(--text-primary)]">AI Coach is Locked During Mock Test</div>
+                isExamLocked ? (
+                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-violet-500" />
+                    <div className="font-bold text-[var(--text-primary)]">
+                      {isTimedInterviewActive
+                        ? "Hints & AI Coach are Locked During Timed Interview"
+                        : "AI Coach is Locked During Mock Test"}
+                    </div>
                     <p className="mt-1 text-[var(--text-secondary)]">
-                      Complete your 5 questions and click <strong>Finish &amp; Grade Test</strong> above to unlock coaching and solutions.
+                      {isTimedInterviewActive ? (
+                        <>
+                          Solve the 3 interview questions on your own before the timer ends, or click{" "}
+                          <strong>Finish Interview</strong> above to review.
+                        </>
+                      ) : (
+                        <>
+                          Complete your 5 questions and click <strong>Finish &amp; Grade Test</strong> above to unlock coaching and solutions.
+                        </>
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -900,12 +1196,26 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               )}
 
               {leftTab === "solution" && (
-                isBlindMock ? (
-                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-6 text-center text-xs">
-                    <Lock className="mx-auto mb-2 h-6 w-6 text-indigo-500" />
-                    <div className="font-bold text-[var(--text-primary)]">Solution is Locked During Mock Test</div>
+                isExamLocked ? (
+                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-violet-500" />
+                    <div className="font-bold text-[var(--text-primary)]">
+                      {isTimedInterviewActive
+                        ? "Solution is Locked During Timed Interview"
+                        : "Solution is Locked During Mock Test"}
+                    </div>
                     <p className="mt-1 text-[var(--text-secondary)]">
-                      Solve as many of the 5 questions as you can on your own, then click <strong>Finish &amp; Grade Test</strong> to unlock all solutions.
+                      {isTimedInterviewActive ? (
+                        <>
+                          Work through your 3 questions under the 30-minute timer, then click{" "}
+                          <strong>Finish Interview</strong> to unlock all solutions.
+                        </>
+                      ) : (
+                        <>
+                          Solve as many of the 5 questions as you can on your own, then click{" "}
+                          <strong>Finish &amp; Grade Test</strong> to unlock all solutions.
+                        </>
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -1228,13 +1538,15 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setLeftTab("coach")}
-                              className="rounded-md border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
-                            >
-                              AI Code Review
-                            </button>
+                            {!isExamLocked && (
+                              <button
+                                type="button"
+                                onClick={() => setLeftTab("coach")}
+                                className="rounded-md border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                              >
+                                AI Code Review
+                              </button>
+                            )}
                             {((dialect === "mysql" && !problem.status.postgresSolved) ||
                               (dialect === "postgres" && !problem.status.mysqlSolved)) && (
                               <button
@@ -1260,6 +1572,15 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
                       {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
                         <QualityFeedback result={gradeResult} />
+                      )}
+
+                      {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && !isExamLocked && (
+                        <ExplainAnswerCard
+                          key={`${problem.id}-${dialect}-${gradeResult.totalExecTimeMs}`}
+                          problemId={problem.id}
+                          dialect={dialect}
+                          userSql={sqlByDialect[dialect]}
+                        />
                       )}
 
                       {/* Test Case Pills */}
@@ -1322,7 +1643,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             activeResultTest.diff && <CellDiffTable diff={activeResultTest.diff} />
                           )}
 
-                          {activeResultTest.verdict !== "AC" && !isBlindMock && (
+                          {activeResultTest.verdict !== "AC" && !isExamLocked && (
                             <FailureDiagnosisBox
                               problemId={problem.id}
                               testResult={activeResultTest}
@@ -1418,6 +1739,22 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             clearActiveSession();
             setActiveSession(null);
             setScorecardOpen(false);
+          }}
+        />
+      )}
+
+      {activeSession?.isTimedInterview && (
+        <TimedInterviewSummaryModal
+          open={interviewModalOpen}
+          session={activeSession}
+          totalTimeSec={interviewTotalElapsedSec}
+          saving={savingInterview}
+          savedToProfile={Boolean(activeSession.interviewSaved)}
+          onClose={() => setInterviewModalOpen(false)}
+          onExitInterview={() => {
+            clearActiveSession();
+            setActiveSession(null);
+            setInterviewModalOpen(false);
           }}
         />
       )}

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Code2,
   Copy,
+  Database,
   KeyRound,
   Lightbulb,
   Sparkles,
@@ -22,6 +23,7 @@ interface LeetCodeProblemDescriptionProps {
   dialect: Dialect;
   examples: ProblemExamplePreview[];
   onOpenCoach?: () => void;
+  onOpenSchema?: () => void;
   blindMode?: boolean;
   blindQuestionIndex?: number;
 }
@@ -45,6 +47,7 @@ export function LeetCodeProblemDescription({
   dialect,
   examples,
   onOpenCoach,
+  onOpenSchema,
   blindMode = false,
   blindQuestionIndex,
 }: LeetCodeProblemDescriptionProps) {
@@ -58,6 +61,7 @@ export function LeetCodeProblemDescription({
   const visibleExamples = examples.slice(0, 1);
   const cleanStatementMd =
     visibleExamples.length > 0 ? stripInlineTextExample(problem.statementMd) : problem.statementMd;
+  const isLargeSchema = problem.schemaMetadata.tables.length >= 6;
 
   const headingPrefix = blindMode
     ? blindQuestionIndex !== undefined
@@ -99,6 +103,17 @@ export function LeetCodeProblemDescription({
             </span>
           )}
 
+          {onOpenSchema && (
+            <button
+              type="button"
+              onClick={onOpenSchema}
+              className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 font-semibold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-300"
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span>Schema Browser ({problem.schemaMetadata.tables.length} tables)</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowDdl((v) => !v)}
@@ -109,7 +124,7 @@ export function LeetCodeProblemDescription({
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            <span>SQL Schema</span>
+            <span>SQL DDL</span>
           </button>
 
           <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-muted)]">
@@ -140,79 +155,123 @@ export function LeetCodeProblemDescription({
         </div>
       )}
 
-      {/* LeetCode-Style Schema Tables (Column Name | Type + PK/Table Description) */}
-      <div className="space-y-4">
-        {problem.schemaMetadata.tables.map((table) => {
-          const pks = table.columns.filter((c) => c.isPrimaryKey).map((c) => c.name);
-          return (
-            <div key={table.name} className="space-y-1.5">
-              <div className="text-xs font-semibold text-[var(--text-primary)]">
-                Table:{" "}
-                <code className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13px] font-bold">
-                  {table.name}
-                </code>
-              </div>
+      {/* Large Multi-Table Database Callout OR Inline Schema Tables */}
+      {isLargeSchema ? (
+        <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-violet-800 dark:text-violet-300">
+              <Database className="h-4 w-4" />
+              <span>
+                {problem.interviewSchema?.schemaName ?? "Multi-Table Database"} · {problem.schemaMetadata.tables.length} Tables
+              </span>
+            </div>
+            {onOpenSchema && (
+              <button
+                type="button"
+                onClick={onOpenSchema}
+                className="rounded-md bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-violet-500"
+              >
+                Open Schema Browser →
+              </button>
+            )}
+          </div>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+            Finding which tables and foreign keys you need is part of this challenge. Browse tables, columns, and FK links in the{" "}
+            <strong>Schema</strong> tab.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {problem.schemaMetadata.tables.map((t) => (
+              <span
+                key={t.name}
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+              >
+                {t.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {problem.schemaMetadata.tables.map((table) => {
+            const pks = table.columns.filter((c) => c.isPrimaryKey).map((c) => c.name);
+            return (
+              <div key={table.name} className="space-y-1.5">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  Table:{" "}
+                  <code className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13px] font-bold">
+                    {table.name}
+                  </code>
+                </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-left font-mono text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-                      <th className="w-1/2 border-r border-[var(--border-subtle)] px-3 py-1.5 font-semibold">
-                        Column Name
-                      </th>
-                      <th className="w-1/2 px-3 py-1.5 font-semibold">Type</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-panel)]">
-                    {table.columns.map((col) => (
-                      <tr key={col.name}>
-                        <td className="border-r border-[var(--border-subtle)] px-3 py-1.5 text-[var(--text-primary)]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span>{col.name}</span>
-                            {col.isPrimaryKey && (
-                              <span
-                                title="Primary Key"
-                                className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 py-0.2 text-[10px] font-sans font-semibold text-amber-700 dark:text-amber-300"
-                              >
-                                <KeyRound className="h-2.5 w-2.5" />
-                                PK
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
+                  <table className="w-full border-collapse text-left font-mono text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+                        <th className="w-1/2 border-r border-[var(--border-subtle)] px-3 py-1.5 font-semibold">
+                          Column Name
+                        </th>
+                        <th className="w-1/2 px-3 py-1.5 font-semibold">Type</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                      {table.columns.map((col) => (
+                        <tr key={col.name}>
+                          <td className="border-r border-[var(--border-subtle)] px-3 py-1.5 text-[var(--text-primary)]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{col.name}</span>
+                              {col.isPrimaryKey && (
+                                <span
+                                  title="Primary Key"
+                                  className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 py-0.2 text-[10px] font-sans font-semibold text-amber-700 dark:text-amber-300"
+                                >
+                                  <KeyRound className="h-2.5 w-2.5" />
+                                  PK
+                                </span>
+                              )}
+                              {col.foreignKey && (
+                                <span
+                                  title={`Foreign Key -> ${col.foreignKey.table}.${col.foreignKey.column}`}
+                                  className="inline-flex items-center gap-0.5 rounded bg-sky-500/15 px-1 py-0.2 text-[10px] font-sans font-semibold text-sky-700 dark:text-sky-300"
+                                >
+                                  FK → {col.foreignKey.table}.{col.foreignKey.column}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="px-3 py-1.5 text-[var(--text-secondary)]">
+                            <span>{col.type}</span>
+                            {col.nullable && (
+                              <span className="ml-1.5 font-sans text-[10px] text-[var(--text-muted)]">
+                                (nullable)
                               </span>
                             )}
-                          </span>
-                        </td>
-                        <td className="px-3 py-1.5 text-[var(--text-secondary)]">
-                          <span>{col.type}</span>
-                          {col.nullable && (
-                            <span className="ml-1.5 font-sans text-[10px] text-[var(--text-muted)]">
-                              (nullable)
-                            </span>
-                          )}
-                          {col.description && (
-                            <span className="ml-2 font-sans text-[11px] text-[var(--text-muted)]">
-                              — {col.description}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                            {col.description && (
+                              <span className="ml-2 font-sans text-[11px] text-[var(--text-muted)]">
+                                — {col.description}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
 
-              {(pks.length > 0 || table.description) && (
-                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                  {pks.length > 0 && (
-                    <span>
-                      <code className="font-mono text-[var(--text-secondary)]">({pks.join(", ")})</code> is the primary key for this table.{" "}
-                    </span>
-                  )}
-                  {table.description && <span>{table.description}</span>}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                {(pks.length > 0 || table.description) && (
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    {pks.length > 0 && (
+                      <span>
+                        <code className="font-mono text-[var(--text-secondary)]">({pks.join(", ")})</code> is the primary key for this table.{" "}
+                      </span>
+                    )}
+                    {table.description && <span>{table.description}</span>}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Problem Statement */}
       <div className="border-t border-[var(--border-subtle)] pt-4">
@@ -238,18 +297,36 @@ export function LeetCodeProblemDescription({
                 )}
               </div>
 
-              {/* Input Tables */}
-              <div className="space-y-2.5 pl-1">
-                <div className="text-xs font-semibold text-[var(--text-secondary)]">Input:</div>
-                {ex.inputTables.map((tbl) => (
-                  <div key={tbl.name} className="space-y-1">
-                    <div className="font-mono text-xs text-[var(--text-secondary)]">
-                      <span className="font-semibold text-[var(--text-primary)]">{tbl.name}</span> table:
-                    </div>
-                    <DataGridTable columns={tbl.columns} rows={tbl.rows} />
+              {/* Input Tables (collapse behind details for huge multi-table datasets) */}
+              {isLargeSchema ? (
+                <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs">
+                  <summary className="cursor-pointer font-semibold text-[var(--text-secondary)]">
+                    Sample Input Preview ({ex.inputTables.length} tables · click to inspect sample rows)
+                  </summary>
+                  <div className="mt-2.5 space-y-2.5">
+                    {ex.inputTables.map((tbl) => (
+                      <div key={tbl.name} className="space-y-1">
+                        <div className="font-mono text-xs text-[var(--text-secondary)]">
+                          <span className="font-semibold text-[var(--text-primary)]">{tbl.name}</span> ({tbl.rows.length} rows shown):
+                        </div>
+                        <DataGridTable columns={tbl.columns} rows={tbl.rows.slice(0, 8)} />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </details>
+              ) : (
+                <div className="space-y-2.5 pl-1">
+                  <div className="text-xs font-semibold text-[var(--text-secondary)]">Input:</div>
+                  {ex.inputTables.map((tbl) => (
+                    <div key={tbl.name} className="space-y-1">
+                      <div className="font-mono text-xs text-[var(--text-secondary)]">
+                        <span className="font-semibold text-[var(--text-primary)]">{tbl.name}</span> table:
+                      </div>
+                      <DataGridTable columns={tbl.columns} rows={tbl.rows} />
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Expected Output Table */}
               <div className="space-y-1.5 pl-1">

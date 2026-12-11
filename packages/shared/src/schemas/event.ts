@@ -112,3 +112,60 @@ export const TrainingEventSchema = z.discriminatedUnion("type", [
 export type TrainingModeEvent = z.infer<typeof TrainingModeEventSchema>;
 export type RoundStartedEvent = z.infer<typeof RoundStartedEventSchema>;
 export type TrainingEvent = z.infer<typeof TrainingEventSchema>;
+
+export const InterviewSpeedTierSchema = z.enum(["quick", "average", "slow", "not_measured"]);
+export type InterviewSpeedTier = z.infer<typeof InterviewSpeedTierSchema>;
+
+export const InterviewQuestionResultSchema = z.object({
+  problemId: z.string().min(1),
+  slug: z.string().min(1),
+  title: z.string().min(1),
+  difficulty: z.enum(["easy", "medium", "hard"]),
+  solved: z.boolean(),
+  verdict: VerdictSchema.optional(),
+  timeSpentSec: z.number().int().nonnegative(),
+  speedTier: InterviewSpeedTierSchema.default("not_measured"),
+});
+export type InterviewQuestionResult = z.infer<typeof InterviewQuestionResultSchema>;
+
+/**
+ * Timed Interview Mode attempt saved to monthly JSONL history so progress shows on Profile
+ * and syncs conflict-free across machines. Kept outside HistoryEventSchema so SRS and
+ * mastery stats stay unaffected.
+ */
+export const InterviewAttemptEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("interview_attempt"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  sessionId: z.string().min(1),
+  timeLimitSec: z.number().int().positive(),
+  totalTimeSec: z.number().int().nonnegative(),
+  timedOut: z.boolean().default(false),
+  solvedCount: z.number().int().nonnegative(),
+  totalQuestions: z.number().int().positive(),
+  results: z.array(InterviewQuestionResultSchema).min(1),
+});
+export type InterviewAttemptEvent = z.infer<typeof InterviewAttemptEventSchema>;
+
+/**
+ * Open-Ended Business Case grading record saved to monthly JSONL history.
+ */
+export const CaseEvaluatedEventSchema = z.object({
+  eventId: z.string().min(1),
+  type: z.literal("case_evaluated"),
+  ts: z.string(),
+  machineId: z.string().min(1),
+  caseId: z.string().min(1),
+  slug: z.string().min(1),
+  hitCheckpointIds: z.array(z.string()),
+  totalCheckpoints: z.number().int().positive(),
+  queryCount: z.number().int().nonnegative(),
+});
+export type CaseEvaluatedEvent = z.infer<typeof CaseEvaluatedEventSchema>;
+
+export const InterviewEventSchema = z.discriminatedUnion("type", [
+  InterviewAttemptEventSchema,
+  CaseEvaluatedEventSchema,
+]);
+export type InterviewEvent = z.infer<typeof InterviewEventSchema>;

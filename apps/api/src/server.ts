@@ -5,6 +5,7 @@ import {
   DialectSchema,
   DifficultySchema,
   GradeRequestSchema,
+  InterviewQuestionResultSchema,
   SkillIdSchema,
   SKILL_MAP,
   SKILLS,
@@ -12,8 +13,13 @@ import {
   TRAPS,
   TrapTagSchema,
   VerdictSchema,
+  type BusinessCase,
   type HistoryEvent,
+  type InterviewAttemptEvent,
+  type InterviewEvent,
   type ProblemDefinition,
+  type PublicBusinessCaseDetail,
+  type PublicBusinessCaseSummary,
   type PublicProblemDetail,
   type TrainingEvent,
   type SubmissionEvaluatedEvent,
@@ -40,10 +46,13 @@ import {
   mergeRoadmapStatus,
 } from "./adaptive/rounds.js";
 import { buildAdaptiveSession, isCuratedProblem } from "./adaptive/session-builder.js";
+import { buildTimedInterviewSession, summarizeInterviewAttempts } from "./adaptive/interview.js";
 import { createAIProvider } from "./ai/provider.js";
 import { generateVerifiedProblem } from "./ai/generator.js";
 import { getCoachHint, getPostAcReview } from "./ai/coach.js";
 import { explainFailure } from "./ai/explain.js";
+import { reviewApproachExplanation } from "./ai/interview-explain.js";
+import { gradeBusinessCase, runBusinessCaseQuery, summarizeCaseProgress } from "./interview/cases.js";
 import { applyUpdate, checkForUpdates, getLocalAppVersion } from "./system/updater.js";
 import { loadDictionary, type DictionaryEntry } from "./dictionary/store.js";
 import { getLauncherStatus, installDesktopApp, scheduleAppShutdown } from "./system/launcher.js";
@@ -158,6 +167,9 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
   let displayNumberById = new Map<string, number>();
   let events: HistoryEvent[] = [];
   let trainingEvents: TrainingEvent[] = [];
+  let interviewEvents: InterviewEvent[] = [];
+  let businessCases: BusinessCase[] = [];
+  let casesBySlug = new Map<string, BusinessCase>();
   // userState: every event (solved flags, SRS, sessions). measuredState: everything except
   // training round 1 (mastery, traps, Weakness Report), so the mistake round never hurts stats.
   let userState: RecomputedUserState = recomputeUserState([], []);
@@ -178,9 +190,11 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
     problemsById = new Map(problems.map((p) => [p.id, p]));
     problemsBySlug = new Map(problems.map((p) => [p.slug, p]));
     displayNumberById = new Map(problems.map((p, idx) => [p.id, idx + 1]));
-    ({ events, trainingEvents } = await store.loadHistory());
+    ({ events, trainingEvents, interviewEvents } = await store.loadHistory());
     recomputeAll();
     dictionary = await loadDictionary(config.dictionaryDir);
+    businessCases = await store.loadAllBusinessCases();
+    casesBySlug = new Map(businessCases.map((c) => [c.slug, c]));
     lastReloadedAt = new Date().toISOString();
     return { problemCount: problems.length, eventCount: events.length, lastReloadedAt };
   }
@@ -335,6 +349,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
           hasSpeedCheck: Boolean(p.performance),
           speedLesson: p.performance?.lesson ?? p.tidy?.lesson,
           isTidyLesson: Boolean(p.tidy),
+          interviewSchema: p.interviewSchema,
           status: {
             mysqlSolved: prog?.mysqlSolved ?? false,
             postgresSolved: prog?.postgresSolved ?? false,
@@ -433,6 +448,7 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       hiddenTestCount: problem.testCases.filter((tc) => tc.visibility === "hidden").length,
       hasSpeedCheck: Boolean(problem.performance),
       speedLesson: problem.performance?.lesson ?? problem.tidy?.lesson,
+      interviewSchema: problem.interviewSchema,
       starterSql: problem.tidy?.starterSql,
       status: {
         mysqlSolved: prog?.mysqlSolved ?? false,
@@ -952,12 +968,225 @@ export async function buildServer(config: AppConfig): Promise<ServerContext> {
       .send(markdown);
   });
 
-  // GET /api/profile — practice rounds and per-problem growth
+  // GET /api/profile — practice rounds, per-problem growth, and timed interview history
   // Course problems always; generated ones only once practiced, so they don't pad "not started".
   app.get("/api/profile", async () => {
     const practiced = new Set(events.map((e) => e.problemId));
     const scope = problems.filter((p) => isCuratedProblem(p) || practiced.has(p.id));
-    return buildProfileReport(scope, events, trainingEvents);
+    return {
+      ...buildProfileReport(scope, events, trainingEvents),
+      interviewHistory: summarizeInterviewAttempts(interviewEvents),
+    };
+  });
+
+  async function appendInterviewEvent(event: InterviewEvent): Promise<void> {
+    watcher.markLocalWrite();
+    await store.appendEvent(event);
+    interviewEvents.push(event);
+  }
+
+  // POST /api/sessions/interview — Timed Interview Mode (30 min, 3 random practiced problems, no hints/AI Coach)
+  app.post("/api/sessions/interview", async (req, reply) => {
+    const parsed = z
+      .object({
+        count: z.number().int().min(1).max(5).default(3),
+        timeLimitSec: z.number().int().min(60).max(7200).default(1800),
+        dialect: DialectSchema.optional(),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid interview options", issues: parsed.error.issues });
+    }
+    return buildTimedInterviewSession(problems, userState, parsed.data);
+  });
+
+  // POST /api/interview/attempts — Save a completed Timed Interview attempt to history
+  app.post("/api/interview/attempts", async (req, reply) => {
+    const parsed = z
+      .object({
+        sessionId: z.string().min(1),
+        timeLimitSec: z.number().int().positive(),
+        totalTimeSec: z.number().int().nonnegative(),
+        timedOut: z.boolean().default(false),
+        results: z.array(InterviewQuestionResultSchema).min(1),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid interview attempt payload", issues: parsed.error.issues });
+    }
+
+    const solvedCount = parsed.data.results.filter((r) => r.solved).length;
+    const event: InterviewAttemptEvent = {
+      eventId: ulid(),
+      type: "interview_attempt",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      sessionId: parsed.data.sessionId,
+      timeLimitSec: parsed.data.timeLimitSec,
+      totalTimeSec: parsed.data.totalTimeSec,
+      timedOut: parsed.data.timedOut,
+      solvedCount,
+      totalQuestions: parsed.data.results.length,
+      results: parsed.data.results,
+    };
+    await appendInterviewEvent(event);
+    return { ok: true, attempt: event };
+  });
+
+  // POST /api/interview/explain-answer — Post-AC "Explain Your Answer" interviewer feedback
+  app.post("/api/interview/explain-answer", async (req, reply) => {
+    const parsed = z
+      .object({
+        problemId: z.string().min(1),
+        dialect: DialectSchema,
+        userSql: z.string().min(1),
+        explanation: z.string().min(10).max(3000),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: "Please write a 2-5 sentence explanation (at least 10 characters).", issues: parsed.error.issues });
+    }
+
+    const problem = problemsById.get(parsed.data.problemId) ?? problemsBySlug.get(parsed.data.problemId);
+    if (!problem) {
+      return reply.code(404).send({ error: "Problem not found." });
+    }
+
+    return reviewApproachExplanation(
+      {
+        problem,
+        dialect: parsed.data.dialect,
+        userSql: parsed.data.userSql,
+        explanation: parsed.data.explanation,
+      },
+      aiProvider,
+    );
+  });
+
+  // GET /api/cases — List all Open-Ended Business Cases (without hidden checkpoints)
+  app.get("/api/cases", async () => {
+    const progress = summarizeCaseProgress(interviewEvents);
+    const items: PublicBusinessCaseSummary[] = businessCases.map((c) => {
+      const p = progress[c.id];
+      return {
+        id: c.id,
+        slug: c.slug,
+        order: c.order,
+        title: c.title,
+        difficulty: c.difficulty,
+        estimatedMinutes: c.estimatedMinutes,
+        promptMd: c.promptMd,
+        tableCount: c.schemaMetadata.tables.length,
+        totalCheckpoints: c.checkpoints.length,
+        bestHitCount: p?.bestHitCount ?? 0,
+        attempts: p?.attempts ?? 0,
+        completed: p?.completed ?? false,
+      };
+    });
+    return { items, total: items.length };
+  });
+
+  // GET /api/cases/:slug — One Open-Ended Business Case (never exposes hidden checkpoints)
+  app.get("/api/cases/:slug", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const businessCase = casesBySlug.get(slug) ?? businessCases.find((c) => c.id === slug);
+    if (!businessCase) {
+      return reply.code(404).send({ error: `Business case "${slug}" not found.` });
+    }
+    const progress = summarizeCaseProgress(interviewEvents)[businessCase.id];
+    const detail: PublicBusinessCaseDetail = {
+      id: businessCase.id,
+      slug: businessCase.slug,
+      order: businessCase.order,
+      title: businessCase.title,
+      difficulty: businessCase.difficulty,
+      estimatedMinutes: businessCase.estimatedMinutes,
+      promptMd: businessCase.promptMd,
+      contextMd: businessCase.contextMd,
+      tableCount: businessCase.schemaMetadata.tables.length,
+      totalCheckpoints: businessCase.checkpoints.length,
+      bestHitCount: progress?.bestHitCount ?? 0,
+      attempts: progress?.attempts ?? 0,
+      completed: progress?.completed ?? false,
+      schemaMetadata: businessCase.schemaMetadata,
+      ddl: businessCase.ddl,
+    };
+    return { businessCase: detail };
+  });
+
+  // POST /api/cases/:slug/query — Run an exploratory read-only query on a business case DB
+  app.post("/api/cases/:slug/query", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const businessCase = casesBySlug.get(slug) ?? businessCases.find((c) => c.id === slug);
+    if (!businessCase) {
+      return reply.code(404).send({ error: `Business case "${slug}" not found.` });
+    }
+    const parsed = z
+      .object({
+        dialect: DialectSchema,
+        sql: z.string().min(1),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: "Invalid query payload", issues: parsed.error.issues });
+    }
+    const runner = gradingService.getRunner(parsed.data.dialect);
+    return runBusinessCaseQuery(businessCase, parsed.data.dialect, parsed.data.sql, runner);
+  });
+
+  // POST /api/cases/:slug/grade — Grade learner's conclusion + exploratory queries against hidden checkpoints
+  app.post("/api/cases/:slug/grade", async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const businessCase = casesBySlug.get(slug) ?? businessCases.find((c) => c.id === slug);
+    if (!businessCase) {
+      return reply.code(404).send({ error: `Business case "${slug}" not found.` });
+    }
+    const parsed = z
+      .object({
+        conclusion: z.string().min(15).max(4000),
+        queries: z
+          .array(
+            z.object({
+              sql: z.string().min(1),
+              columns: z.array(z.string()).optional(),
+              rowCount: z.number().int().nonnegative().optional(),
+              sampleRows: z.array(z.array(CellValueSchema)).max(25).optional(),
+            }),
+          )
+          .max(30)
+          .default([]),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: "Please write a brief conclusion (at least 15 characters).", issues: parsed.error.issues });
+    }
+
+    const result = await gradeBusinessCase(
+      {
+        businessCase,
+        conclusion: parsed.data.conclusion,
+        queries: parsed.data.queries,
+      },
+      aiProvider,
+    );
+
+    await appendInterviewEvent({
+      eventId: ulid(),
+      type: "case_evaluated",
+      ts: new Date().toISOString(),
+      machineId: config.machineId,
+      caseId: businessCase.id,
+      slug: businessCase.slug,
+      hitCheckpointIds: result.hitCheckpoints.map((h) => h.id),
+      totalCheckpoints: result.totalCheckpoints,
+      queryCount: parsed.data.queries.length,
+    });
+
+    return result;
   });
 
   async function appendTrainingEvent(event: TrainingEvent): Promise<void> {

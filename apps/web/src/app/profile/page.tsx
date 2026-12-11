@@ -2,16 +2,31 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Loader2, RotateCcw, Swords, TrendingUp } from "lucide-react";
+import { BookOpen, CheckCircle2, Clock, Gauge, Loader2, RotateCcw, Swords, Timer, TrendingUp, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { DifficultyBadge } from "@/components/Badges";
 import type {
   GrowthStatus,
+  InterviewSpeedTier,
   ProblemGrowth,
   ProblemRoundResult,
   ProfileResponse,
   RoundSummary,
 } from "@/lib/types";
+
+function formatMmSs(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+
+function speedTierLabel(tier: InterviewSpeedTier): { text: string; cls: string } {
+  if (tier === "quick") return { text: "Quick", cls: "text-emerald-700 dark:text-emerald-300" };
+  if (tier === "average") return { text: "Average", cls: "text-amber-700 dark:text-amber-300" };
+  if (tier === "slow") return { text: "Slow", cls: "text-rose-700 dark:text-rose-300" };
+  return { text: "—", cls: "text-[var(--text-muted)]" };
+}
 
 const GROWTH_META: Record<GrowthStatus, { label: string; cls: string; help: string }> = {
   mastered: {
@@ -286,6 +301,126 @@ export default function ProfilePage() {
           </div>
           {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
         </div>
+      </section>
+
+      {/* Timed Interview History (Course 5) */}
+      <section className="rounded-2xl border border-violet-500/30 bg-[var(--bg-panel)] p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Timer className="h-4 w-4 text-violet-500" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Timed Interview History</h2>
+            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+              Course 5
+            </span>
+          </div>
+          {data.interviewHistory && data.interviewHistory.totalAttempts > 0 && (
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+              <span>
+                Attempts: <strong className="text-[var(--text-primary)]">{data.interviewHistory.totalAttempts}</strong>
+              </span>
+              <span>
+                Avg Score:{" "}
+                <strong className="text-violet-700 dark:text-violet-300">
+                  {data.interviewHistory.averageScorePct}%
+                </strong>
+              </span>
+              {data.interviewHistory.bestTimeSec !== null && (
+                <span>
+                  Best 3/3:{" "}
+                  <strong className="font-mono text-emerald-700 dark:text-emerald-300">
+                    {formatMmSs(data.interviewHistory.bestTimeSec)}
+                  </strong>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {!data.interviewHistory || data.interviewHistory.attempts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 p-5 text-center text-xs text-[var(--text-muted)]">
+            No Timed Interview attempts yet. Start a 30-minute, 3-question interview (no hints, no AI Coach) from{" "}
+            <Link href="/" className="font-semibold text-violet-600 hover:underline dark:text-violet-400">
+              Dashboard · Course 5 (Interview Ready)
+            </Link>{" "}
+            to track your interview pace over time.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {data.interviewHistory.attempts.map((attempt) => {
+              const scorePct =
+                attempt.totalQuestions > 0
+                  ? Math.round((attempt.solvedCount / attempt.totalQuestions) * 100)
+                  : 0;
+              return (
+                <div
+                  key={attempt.eventId}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-md px-2 py-0.5 font-mono font-bold ${
+                          attempt.solvedCount === attempt.totalQuestions
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                        }`}
+                      >
+                        {attempt.solvedCount}/{attempt.totalQuestions} ({scorePct}%)
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[var(--text-secondary)]">
+                        <Clock className="h-3.5 w-3.5" />
+                        {formatMmSs(attempt.totalTimeSec)} / {formatMmSs(attempt.timeLimitSec)}
+                      </span>
+                      {attempt.timedOut && (
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                          Timed Out
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {new Date(attempt.ts).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {attempt.results.map((q, idx) => {
+                      const tier = speedTierLabel(q.speedTier);
+                      return (
+                        <Link
+                          key={`${attempt.eventId}-${q.problemId}`}
+                          href={`/problems/${q.slug}`}
+                          className="flex items-start justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-2 transition hover:border-violet-500/40"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {q.solved ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                              ) : (
+                                <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-500" />
+                              )}
+                              <span className="truncate font-semibold text-[var(--text-primary)]">
+                                Q{idx + 1}. {q.title}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-[var(--text-muted)]">
+                              <span className="font-mono">{formatMmSs(q.timeSpentSec)}</span>
+                              {q.solved && q.speedTier !== "not_measured" && (
+                                <span className={`inline-flex items-center gap-0.5 font-semibold ${tier.cls}`}>
+                                  <Gauge className="h-2.5 w-2.5" />
+                                  {tier.text}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {data.currentRound === 0 ? (

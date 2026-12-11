@@ -1,0 +1,658 @@
+{
+  "id": "cur_073_shoppulse_net_category_revenue",
+  "slug": "shoppulse-net-category-revenue",
+  "version": 1,
+  "source": "curated",
+  "title": "ShopPulse: Top-Level Category Gross & Order Count",
+  "difficulty": "medium",
+  "estimatedMinutes": 15,
+  "primarySkill": "join_fanout_dedup",
+  "secondarySkills": [
+    "self_join_pairs",
+    "group_by_having"
+  ],
+  "traps": [
+    "join_fanout",
+    "null_comparison"
+  ],
+  "track": "advanced",
+  "interviewSchema": {
+    "order": 1,
+    "schemaName": "ShopPulse E-Commerce (16 tables)"
+  },
+  "statementMd": "You are dropped into the **ShopPulse** e-commerce database (16 tables \u2014 use the **Schema** tab to find the right tables and foreign keys).\n\nLeadership wants a summary of **completed orders** rolled up to each **top-level (parent) category**.\n\nFor every top-level category that has at least one completed order item, report:\n- `top_category`: name of the top-level category (if a product's category has a parent, roll it up to that parent)\n- `completed_orders`: number of distinct completed orders containing at least one item in that top-level category\n- `gross_revenue`: total item revenue (`quantity * unit_price`) across completed orders, rounded to 2 decimal places\n- `refunded_orders`: the number of **distinct** completed orders in that top-level category that have at least one refund record.\n\nReturn `top_category, completed_orders, gross_revenue, refunded_orders` ordered by `gross_revenue DESC, top_category ASC`.",
+  "constraintsMd": "- Only include orders whose status is `'completed'`.\n- Every product belongs to a category; if that category has a parent category, attribute it to the parent category.\n- An order can have multiple items AND multiple refund records \u2014 avoid inflating `gross_revenue` when checking refunds.\n- Round `gross_revenue` to 2 decimal places and order by `gross_revenue DESC, top_category ASC`.",
+  "dialectNotes": {
+    "mysql": "Pre-aggregate refunded order IDs in a CTE before joining to order items so multiple refunds on one order never multiply item revenue.",
+    "postgres": "Identical CTE + LEFT JOIN + ROUND(..., 2) works on PostgreSQL 16.",
+    "keyDifferences": [
+      "No dialect differences when refund existence is deduplicated per order before joining to line items."
+    ]
+  },
+  "hints": [
+    "What happens to gross revenue if an order has two line items and two refund rows and you join items directly to refunds?",
+    "Build a CTE of distinct refunded `order_id`s first. Then join completed `orders` \u2192 `order_items` \u2192 `products` \u2192 `categories` (and `LEFT JOIN` parent `categories` via `COALESCE(parent.category_name, child.category_name)`), plus `LEFT JOIN` the deduplicated refunded orders CTE.",
+    "WITH refunded AS (\n  SELECT DISTINCT order_id FROM refunds\n)\nSELECT COALESCE(parent.category_name, c.category_name) AS top_category,\n       COUNT(DISTINCT o.order_id) AS completed_orders,\n       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS gross_revenue,\n       COUNT(DISTINCT r.order_id) AS refunded_orders\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nJOIN products p ON p.product_id = oi.product_id\nJOIN categories c ON c.category_id = p.category_id\nLEFT JOIN categories parent ON parent.category_id = c.parent_category_id\nLEFT JOIN refunded r ON r.order_id = o.order_id\nWHERE o.status = 'completed'\nGROUP BY COALESCE(parent.category_name, c.category_name)\nORDER BY gross_revenue DESC, top_category ASC;"
+  ],
+  "schemaMetadata": {
+    "tables": [
+      {
+        "name": "countries",
+        "description": "Supported markets and currency codes.",
+        "columns": [
+          {
+            "name": "country_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "country_code",
+            "type": "VARCHAR(10)",
+            "nullable": false
+          },
+          {
+            "name": "country_name",
+            "type": "VARCHAR(50)",
+            "nullable": false
+          },
+          {
+            "name": "region",
+            "type": "VARCHAR(30)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "warehouses",
+        "description": "Fulfillment centers operated by ShopPulse.",
+        "columns": [
+          {
+            "name": "warehouse_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "warehouse_name",
+            "type": "VARCHAR(50)",
+            "nullable": false
+          },
+          {
+            "name": "country_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "countries",
+              "column": "country_id"
+            }
+          }
+        ]
+      },
+      {
+        "name": "users",
+        "description": "Registered customer accounts.",
+        "columns": [
+          {
+            "name": "user_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(100)",
+            "nullable": false
+          },
+          {
+            "name": "country_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "countries",
+              "column": "country_id"
+            }
+          },
+          {
+            "name": "signup_date",
+            "type": "DATE",
+            "nullable": false
+          },
+          {
+            "name": "is_vip",
+            "type": "INT",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "user_addresses",
+        "description": "Saved shipping and billing addresses.",
+        "columns": [
+          {
+            "name": "address_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "users",
+              "column": "user_id"
+            }
+          },
+          {
+            "name": "country_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "countries",
+              "column": "country_id"
+            }
+          },
+          {
+            "name": "city",
+            "type": "VARCHAR(50)",
+            "nullable": false
+          },
+          {
+            "name": "is_default",
+            "type": "INT",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "categories",
+        "description": "Two-level product category hierarchy (root categories have NULL parent_category_id).",
+        "columns": [
+          {
+            "name": "category_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "category_name",
+            "type": "VARCHAR(50)",
+            "nullable": false
+          },
+          {
+            "name": "parent_category_id",
+            "type": "INT",
+            "nullable": true,
+            "foreignKey": {
+              "table": "categories",
+              "column": "category_id"
+            }
+          }
+        ]
+      },
+      {
+        "name": "brands",
+        "description": "Product manufacturers and labels.",
+        "columns": [
+          {
+            "name": "brand_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "brand_name",
+            "type": "VARCHAR(50)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "products",
+        "description": "Catalog SKUs with list price and unit cost.",
+        "columns": [
+          {
+            "name": "product_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "sku",
+            "type": "VARCHAR(30)",
+            "nullable": false
+          },
+          {
+            "name": "product_name",
+            "type": "VARCHAR(80)",
+            "nullable": false
+          },
+          {
+            "name": "category_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "categories",
+              "column": "category_id"
+            }
+          },
+          {
+            "name": "brand_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "brands",
+              "column": "brand_id"
+            }
+          },
+          {
+            "name": "list_price",
+            "type": "DECIMAL(10,2)",
+            "nullable": false
+          },
+          {
+            "name": "unit_cost",
+            "type": "DECIMAL(10,2)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "inventory",
+        "description": "Current stock on hand per warehouse and product.",
+        "columns": [
+          {
+            "name": "warehouse_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true,
+            "foreignKey": {
+              "table": "warehouses",
+              "column": "warehouse_id"
+            }
+          },
+          {
+            "name": "product_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true,
+            "foreignKey": {
+              "table": "products",
+              "column": "product_id"
+            }
+          },
+          {
+            "name": "qty_on_hand",
+            "type": "INT",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "coupons",
+        "description": "Promotional coupon definitions.",
+        "columns": [
+          {
+            "name": "coupon_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "coupon_code",
+            "type": "VARCHAR(30)",
+            "nullable": false
+          },
+          {
+            "name": "discount_pct",
+            "type": "INT",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "orders",
+        "description": "Customer orders with status and optional coupon.",
+        "columns": [
+          {
+            "name": "order_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "users",
+              "column": "user_id"
+            }
+          },
+          {
+            "name": "coupon_id",
+            "type": "INT",
+            "nullable": true,
+            "foreignKey": {
+              "table": "coupons",
+              "column": "coupon_id"
+            }
+          },
+          {
+            "name": "order_date",
+            "type": "DATE",
+            "nullable": false
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(20)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "order_items",
+        "description": "Line items inside each order.",
+        "columns": [
+          {
+            "name": "order_item_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "order_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "orders",
+              "column": "order_id"
+            }
+          },
+          {
+            "name": "product_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "products",
+              "column": "product_id"
+            }
+          },
+          {
+            "name": "quantity",
+            "type": "INT",
+            "nullable": false
+          },
+          {
+            "name": "unit_price",
+            "type": "DECIMAL(10,2)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "payments",
+        "description": "Payment attempts per order (an order may have failed retries before a captured payment).",
+        "columns": [
+          {
+            "name": "payment_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "order_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "orders",
+              "column": "order_id"
+            }
+          },
+          {
+            "name": "payment_method",
+            "type": "VARCHAR(20)",
+            "nullable": false
+          },
+          {
+            "name": "payment_status",
+            "type": "VARCHAR(20)",
+            "nullable": false
+          },
+          {
+            "name": "amount",
+            "type": "DECIMAL(10,2)",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "refunds",
+        "description": "Refund records linked to an order and original payment.",
+        "columns": [
+          {
+            "name": "refund_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "order_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "orders",
+              "column": "order_id"
+            }
+          },
+          {
+            "name": "payment_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "payments",
+              "column": "payment_id"
+            }
+          },
+          {
+            "name": "refund_amount",
+            "type": "DECIMAL(10,2)",
+            "nullable": false
+          },
+          {
+            "name": "refund_date",
+            "type": "DATE",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "shipments",
+        "description": "Fulfillment shipments with promised and actual delivery dates (NULL while in transit).",
+        "columns": [
+          {
+            "name": "shipment_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "order_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "orders",
+              "column": "order_id"
+            }
+          },
+          {
+            "name": "warehouse_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "warehouses",
+              "column": "warehouse_id"
+            }
+          },
+          {
+            "name": "shipped_date",
+            "type": "DATE",
+            "nullable": false
+          },
+          {
+            "name": "promised_date",
+            "type": "DATE",
+            "nullable": false
+          },
+          {
+            "name": "delivered_date",
+            "type": "DATE",
+            "nullable": true
+          }
+        ]
+      },
+      {
+        "name": "sessions",
+        "description": "Web and mobile browsing sessions (anonymous sessions have NULL user_id).",
+        "columns": [
+          {
+            "name": "session_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "nullable": true,
+            "foreignKey": {
+              "table": "users",
+              "column": "user_id"
+            }
+          },
+          {
+            "name": "device_type",
+            "type": "VARCHAR(20)",
+            "nullable": false
+          },
+          {
+            "name": "session_date",
+            "type": "DATE",
+            "nullable": false
+          }
+        ]
+      },
+      {
+        "name": "events",
+        "description": "Clickstream events within sessions (product_view, add_to_cart, purchase).",
+        "columns": [
+          {
+            "name": "event_id",
+            "type": "INT",
+            "nullable": false,
+            "isPrimaryKey": true
+          },
+          {
+            "name": "session_id",
+            "type": "INT",
+            "nullable": false,
+            "foreignKey": {
+              "table": "sessions",
+              "column": "session_id"
+            }
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "nullable": true,
+            "foreignKey": {
+              "table": "users",
+              "column": "user_id"
+            }
+          },
+          {
+            "name": "product_id",
+            "type": "INT",
+            "nullable": true,
+            "foreignKey": {
+              "table": "products",
+              "column": "product_id"
+            }
+          },
+          {
+            "name": "event_type",
+            "type": "VARCHAR(30)",
+            "nullable": false
+          },
+          {
+            "name": "event_date",
+            "type": "DATE",
+            "nullable": false
+          }
+        ]
+      }
+    ]
+  },
+  "ddl": {
+    "mysql": "CREATE TABLE countries (\n  country_id INT PRIMARY KEY,\n  country_code VARCHAR(10) NOT NULL,\n  country_name VARCHAR(50) NOT NULL,\n  region VARCHAR(30) NOT NULL\n);\nCREATE TABLE warehouses (\n  warehouse_id INT PRIMARY KEY,\n  warehouse_name VARCHAR(50) NOT NULL,\n  country_id INT NOT NULL,\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE users (\n  user_id INT PRIMARY KEY,\n  email VARCHAR(100) NOT NULL,\n  country_id INT NOT NULL,\n  signup_date DATE NOT NULL,\n  is_vip INT NOT NULL,\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE user_addresses (\n  address_id INT PRIMARY KEY,\n  user_id INT NOT NULL,\n  country_id INT NOT NULL,\n  city VARCHAR(50) NOT NULL,\n  is_default INT NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE categories (\n  category_id INT PRIMARY KEY,\n  category_name VARCHAR(50) NOT NULL,\n  parent_category_id INT,\n  FOREIGN KEY (parent_category_id) REFERENCES categories(category_id)\n);\nCREATE TABLE brands (\n  brand_id INT PRIMARY KEY,\n  brand_name VARCHAR(50) NOT NULL\n);\nCREATE TABLE products (\n  product_id INT PRIMARY KEY,\n  sku VARCHAR(30) NOT NULL,\n  product_name VARCHAR(80) NOT NULL,\n  category_id INT NOT NULL,\n  brand_id INT NOT NULL,\n  list_price DECIMAL(10,2) NOT NULL,\n  unit_cost DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (category_id) REFERENCES categories(category_id),\n  FOREIGN KEY (brand_id) REFERENCES brands(brand_id)\n);\nCREATE TABLE inventory (\n  warehouse_id INT NOT NULL,\n  product_id INT NOT NULL,\n  qty_on_hand INT NOT NULL,\n  PRIMARY KEY (warehouse_id, product_id),\n  FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);\nCREATE TABLE coupons (\n  coupon_id INT PRIMARY KEY,\n  coupon_code VARCHAR(30) NOT NULL,\n  discount_pct INT NOT NULL\n);\nCREATE TABLE orders (\n  order_id INT PRIMARY KEY,\n  user_id INT NOT NULL,\n  coupon_id INT,\n  order_date DATE NOT NULL,\n  status VARCHAR(20) NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (coupon_id) REFERENCES coupons(coupon_id)\n);\nCREATE TABLE order_items (\n  order_item_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  product_id INT NOT NULL,\n  quantity INT NOT NULL,\n  unit_price DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);\nCREATE TABLE payments (\n  payment_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  payment_method VARCHAR(20) NOT NULL,\n  payment_status VARCHAR(20) NOT NULL,\n  amount DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\nCREATE TABLE refunds (\n  refund_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  payment_id INT NOT NULL,\n  refund_amount DECIMAL(10,2) NOT NULL,\n  refund_date DATE NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\nCREATE TABLE shipments (\n  shipment_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  warehouse_id INT NOT NULL,\n  shipped_date DATE NOT NULL,\n  promised_date DATE NOT NULL,\n  delivered_date DATE,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id)\n);\nCREATE TABLE sessions (\n  session_id INT PRIMARY KEY,\n  user_id INT,\n  device_type VARCHAR(20) NOT NULL,\n  session_date DATE NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id)\n);\nCREATE TABLE events (\n  event_id INT PRIMARY KEY,\n  session_id INT NOT NULL,\n  user_id INT,\n  product_id INT,\n  event_type VARCHAR(30) NOT NULL,\n  event_date DATE NOT NULL,\n  FOREIGN KEY (session_id) REFERENCES sessions(session_id),\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);",
+    "postgres": "CREATE TABLE countries (\n  country_id INT PRIMARY KEY,\n  country_code VARCHAR(10) NOT NULL,\n  country_name VARCHAR(50) NOT NULL,\n  region VARCHAR(30) NOT NULL\n);\nCREATE TABLE warehouses (\n  warehouse_id INT PRIMARY KEY,\n  warehouse_name VARCHAR(50) NOT NULL,\n  country_id INT NOT NULL,\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE users (\n  user_id INT PRIMARY KEY,\n  email VARCHAR(100) NOT NULL,\n  country_id INT NOT NULL,\n  signup_date DATE NOT NULL,\n  is_vip INT NOT NULL,\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE user_addresses (\n  address_id INT PRIMARY KEY,\n  user_id INT NOT NULL,\n  country_id INT NOT NULL,\n  city VARCHAR(50) NOT NULL,\n  is_default INT NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (country_id) REFERENCES countries(country_id)\n);\nCREATE TABLE categories (\n  category_id INT PRIMARY KEY,\n  category_name VARCHAR(50) NOT NULL,\n  parent_category_id INT,\n  FOREIGN KEY (parent_category_id) REFERENCES categories(category_id)\n);\nCREATE TABLE brands (\n  brand_id INT PRIMARY KEY,\n  brand_name VARCHAR(50) NOT NULL\n);\nCREATE TABLE products (\n  product_id INT PRIMARY KEY,\n  sku VARCHAR(30) NOT NULL,\n  product_name VARCHAR(80) NOT NULL,\n  category_id INT NOT NULL,\n  brand_id INT NOT NULL,\n  list_price DECIMAL(10,2) NOT NULL,\n  unit_cost DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (category_id) REFERENCES categories(category_id),\n  FOREIGN KEY (brand_id) REFERENCES brands(brand_id)\n);\nCREATE TABLE inventory (\n  warehouse_id INT NOT NULL,\n  product_id INT NOT NULL,\n  qty_on_hand INT NOT NULL,\n  PRIMARY KEY (warehouse_id, product_id),\n  FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);\nCREATE TABLE coupons (\n  coupon_id INT PRIMARY KEY,\n  coupon_code VARCHAR(30) NOT NULL,\n  discount_pct INT NOT NULL\n);\nCREATE TABLE orders (\n  order_id INT PRIMARY KEY,\n  user_id INT NOT NULL,\n  coupon_id INT,\n  order_date DATE NOT NULL,\n  status VARCHAR(20) NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (coupon_id) REFERENCES coupons(coupon_id)\n);\nCREATE TABLE order_items (\n  order_item_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  product_id INT NOT NULL,\n  quantity INT NOT NULL,\n  unit_price DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);\nCREATE TABLE payments (\n  payment_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  payment_method VARCHAR(20) NOT NULL,\n  payment_status VARCHAR(20) NOT NULL,\n  amount DECIMAL(10,2) NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\nCREATE TABLE refunds (\n  refund_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  payment_id INT NOT NULL,\n  refund_amount DECIMAL(10,2) NOT NULL,\n  refund_date DATE NOT NULL,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\nCREATE TABLE shipments (\n  shipment_id INT PRIMARY KEY,\n  order_id INT NOT NULL,\n  warehouse_id INT NOT NULL,\n  shipped_date DATE NOT NULL,\n  promised_date DATE NOT NULL,\n  delivered_date DATE,\n  FOREIGN KEY (order_id) REFERENCES orders(order_id),\n  FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id)\n);\nCREATE TABLE sessions (\n  session_id INT PRIMARY KEY,\n  user_id INT,\n  device_type VARCHAR(20) NOT NULL,\n  session_date DATE NOT NULL,\n  FOREIGN KEY (user_id) REFERENCES users(user_id)\n);\nCREATE TABLE events (\n  event_id INT PRIMARY KEY,\n  session_id INT NOT NULL,\n  user_id INT,\n  product_id INT,\n  event_type VARCHAR(30) NOT NULL,\n  event_date DATE NOT NULL,\n  FOREIGN KEY (session_id) REFERENCES sessions(session_id),\n  FOREIGN KEY (user_id) REFERENCES users(user_id),\n  FOREIGN KEY (product_id) REFERENCES products(product_id)\n);"
+  },
+  "testCases": [
+    {
+      "id": "tc_public_shoppulse_main",
+      "name": "ShopPulse Full 16-Table Dataset (~4,300 rows)",
+      "visibility": "public",
+      "trapsTested": [
+        "join_fanout"
+      ],
+      "description": "Full 16-table e-commerce database with 480 orders, 960 order items, and 72 refunds.",
+      "seedMysql": "INSERT INTO countries VALUES\n(1, 'VN', 'Vietnam', 'APAC'),\n(2, 'SG', 'Singapore', 'APAC'),\n(3, 'JP', 'Japan', 'APAC'),\n(4, 'US', 'United States', 'NA'),\n(5, 'DE', 'Germany', 'EU'),\n(6, 'UK', 'United Kingdom', 'EU');\n\nINSERT INTO warehouses VALUES\n(1, 'HCMC Hub', 1),\n(2, 'Singapore Central', 2),\n(3, 'Tokyo East', 3),\n(4, 'Dallas Fulfillment', 4),\n(5, 'Berlin Depot', 5),\n(6, 'London New', 6);\n\nINSERT INTO categories VALUES\n(1, 'Electronics', NULL),\n(2, 'Home & Living', NULL),\n(3, 'Apparel', NULL),\n(4, 'Audio', 1),\n(5, 'Computers', 1),\n(6, 'Kitchen', 2),\n(7, 'Lighting', 2),\n(8, 'Outerwear', 3),\n(9, 'Footwear', 3);\n\nINSERT INTO brands VALUES\n(1, 'ApexSound'),\n(2, 'NovaTech'),\n(3, 'HearthCo'),\n(4, 'LumaHome'),\n(5, 'TrailPeak'),\n(6, 'UrbanStep');\n\nINSERT INTO coupons VALUES\n(1, 'WELCOME10', 10),\n(2, 'SPRING15', 15),\n(3, 'VIP20', 20),\n(4, 'FLASH25', 25),\n(5, 'UNUSED50', 50);\n\n-- 240 users across countries 1..5 (country 6 UK has 0 users for LEFT JOIN edge case!)\nINSERT INTO users\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 240)\nSELECT\n  n,\n  CONCAT('user', n, '@shoppulse.io'),\n  MOD(n - 1, 5) + 1,\n  DATE_ADD('2025-06-01', INTERVAL (MOD(n * 3, 210)) DAY),\n  CASE WHEN MOD(n, 6) = 0 THEN 1 ELSE 0 END\nFROM seq;\n\n-- 240 user_addresses\nINSERT INTO user_addresses\nSELECT user_id, user_id, country_id, CONCAT('City-', country_id, '-', MOD(user_id, 5) + 1), 1\nFROM users;\n\n-- 60 products across leaf categories 4..9 and brands 1..6\nINSERT INTO products\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 60)\nSELECT\n  n,\n  CONCAT('SKU-', 1000 + n),\n  CONCAT('Product ', n),\n  4 + MOD(n - 1, 6),\n  1 + MOD(n - 1, 6),\n  20.00 + MOD(n * 17, 180),\n  10.00 + MOD(n * 9, 90)\nFROM seq;\n\n-- 180 inventory rows (3 warehouses per product; products 1..6 intentionally low stock)\nINSERT INTO inventory\nWITH RECURSIVE w(wid) AS (SELECT 1 UNION ALL SELECT wid + 1 FROM w WHERE wid < 3)\nSELECT\n  w.wid,\n  p.product_id,\n  CASE\n    WHEN p.product_id <= 6 THEN MOD(p.product_id + w.wid, 3)\n    WHEN p.product_id = 60 THEN 0\n    ELSE 15 + MOD(p.product_id * 7 + w.wid * 5, 45)\n  END\nFROM products p\nCROSS JOIN w\nWHERE NOT (p.product_id = 59);\n\n-- 480 orders across users 1..200 (users 201..240 have 0 orders; coupons 1..4 used, coupon 5 unused)\nINSERT INTO orders\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 480)\nSELECT\n  n,\n  CASE\n    WHEN n <= 200 THEN n\n    WHEN n <= 360 THEN MOD(n - 201, 120) + 1\n    ELSE MOD(n - 361, 60) + 1\n  END,\n  CASE\n    WHEN MOD(n, 4) = 0 THEN 1 + MOD(n / 4, 4)\n    ELSE NULL\n  END,\n  DATE_ADD('2026-01-01', INTERVAL (MOD(n * 2, 150)) DAY),\n  CASE\n    WHEN MOD(n, 10) = 0 THEN 'cancelled'\n    ELSE 'completed'\n  END\nFROM seq;\n\n-- 960 order_items (2 items per order \u2014 creates real multi-item fan-out trap with refunds/payments!)\nINSERT INTO order_items\nWITH RECURSIVE slot(s) AS (SELECT 1 UNION ALL SELECT 2)\nSELECT\n  (o.order_id - 1) * 2 + slot.s,\n  o.order_id,\n  CASE\n    WHEN slot.s = 1 AND MOD(o.order_id, 8) = 1 THEN 1 + MOD(o.order_id, 6)\n    ELSE 1 + MOD(o.order_id * 3 + slot.s * 7, 60)\n  END,\n  1 + MOD(o.order_id + slot.s, 3),\n  25.00 + MOD(o.order_id * 11 + slot.s * 13, 120)\nFROM orders o\nCROSS JOIN slot;\n\n-- 560 payments: 480 primary payments + 80 failed retry payments on completed orders\nINSERT INTO payments\nSELECT\n  o.order_id,\n  o.order_id,\n  CASE MOD(o.order_id, 3) WHEN 0 THEN 'card' WHEN 1 THEN 'wallet' ELSE 'bank' END,\n  CASE WHEN o.status = 'cancelled' THEN 'failed' ELSE 'captured' END,\n  (SELECT SUM(oi.quantity * oi.unit_price) FROM order_items oi WHERE oi.order_id = o.order_id)\nFROM orders o;\n\nINSERT INTO payments\nSELECT\n  1000 + o.order_id,\n  o.order_id,\n  'wallet',\n  'failed',\n  (SELECT SUM(oi.quantity * oi.unit_price) FROM order_items oi WHERE oi.order_id = o.order_id)\nFROM orders o\nWHERE o.status = 'completed' AND MOD(o.order_id, 6) = 0;\n\n-- 72 refunds on completed orders (every 6th completed order has a partial refund)\nINSERT INTO refunds\nSELECT\n  o.order_id,\n  o.order_id,\n  o.order_id,\n  ROUND(p.amount * 0.25, 2),\n  DATE_ADD('2026-01-10', INTERVAL (MOD(o.order_id * 2, 150)) DAY)\nFROM orders o\nJOIN payments p ON p.payment_id = o.order_id\nWHERE o.status = 'completed' AND MOD(o.order_id, 6) = 1;\n\n-- 432 shipments for completed orders across warehouses 1..5 (warehouse 6 London New has 0 shipments!)\nINSERT INTO shipments\nSELECT\n  o.order_id,\n  o.order_id,\n  1 + MOD(o.order_id - 1, 5),\n  DATE_ADD('2026-01-02', INTERVAL (MOD(o.order_id * 2, 150)) DAY),\n  DATE_ADD('2026-01-06', INTERVAL (MOD(o.order_id * 2, 150)) DAY),\n  CASE\n    WHEN MOD(o.order_id, 12) = 0 THEN NULL\n    WHEN MOD(o.order_id, 5) = 0 THEN DATE_ADD('2026-01-08', INTERVAL (MOD(o.order_id * 2, 150)) DAY)\n    ELSE DATE_ADD('2026-01-05', INTERVAL (MOD(o.order_id * 2, 150)) DAY)\n  END\nFROM orders o\nWHERE o.status = 'completed';\n\n-- 600 sessions across desktop, mobile, tablet\nINSERT INTO sessions\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 600)\nSELECT\n  n,\n  CASE WHEN MOD(n, 5) = 0 THEN NULL ELSE 1 + MOD(n - 1, 240) END,\n  CASE MOD(n, 3) WHEN 0 THEN 'desktop' WHEN 1 THEN 'mobile' ELSE 'tablet' END,\n  DATE_ADD('2026-03-01', INTERVAL (MOD(n, 60)) DAY)\nFROM seq;\n\n-- ~1,320 events: every session views a product (some view 2x!), ~55% add_to_cart (some 2x!), ~25% purchase\nINSERT INTO events\nSELECT\n  s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'product_view',\n  s.session_date\nFROM sessions s;\n\nINSERT INTO events\nSELECT\n  1000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id + 5, 60),\n  'product_view',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 2) = 0;\n\nINSERT INTO events\nSELECT\n  2000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'add_to_cart',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 10) < 6;\n\nINSERT INTO events\nSELECT\n  3000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'purchase',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 10) < 3;",
+      "seedPostgres": "INSERT INTO countries VALUES\n(1, 'VN', 'Vietnam', 'APAC'),\n(2, 'SG', 'Singapore', 'APAC'),\n(3, 'JP', 'Japan', 'APAC'),\n(4, 'US', 'United States', 'NA'),\n(5, 'DE', 'Germany', 'EU'),\n(6, 'UK', 'United Kingdom', 'EU');\n\nINSERT INTO warehouses VALUES\n(1, 'HCMC Hub', 1),\n(2, 'Singapore Central', 2),\n(3, 'Tokyo East', 3),\n(4, 'Dallas Fulfillment', 4),\n(5, 'Berlin Depot', 5),\n(6, 'London New', 6);\n\nINSERT INTO categories VALUES\n(1, 'Electronics', NULL),\n(2, 'Home & Living', NULL),\n(3, 'Apparel', NULL),\n(4, 'Audio', 1),\n(5, 'Computers', 1),\n(6, 'Kitchen', 2),\n(7, 'Lighting', 2),\n(8, 'Outerwear', 3),\n(9, 'Footwear', 3);\n\nINSERT INTO brands VALUES\n(1, 'ApexSound'),\n(2, 'NovaTech'),\n(3, 'HearthCo'),\n(4, 'LumaHome'),\n(5, 'TrailPeak'),\n(6, 'UrbanStep');\n\nINSERT INTO coupons VALUES\n(1, 'WELCOME10', 10),\n(2, 'SPRING15', 15),\n(3, 'VIP20', 20),\n(4, 'FLASH25', 25),\n(5, 'UNUSED50', 50);\n\n-- 240 users across countries 1..5 (country 6 UK has 0 users for LEFT JOIN edge case!)\nINSERT INTO users\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 240)\nSELECT\n  n,\n  CONCAT('user', n, '@shoppulse.io'),\n  MOD(n - 1, 5) + 1,\n  (DATE '2025-06-01' + (MOD(n * 3, 210))::int),\n  CASE WHEN MOD(n, 6) = 0 THEN 1 ELSE 0 END\nFROM seq;\n\n-- 240 user_addresses\nINSERT INTO user_addresses\nSELECT user_id, user_id, country_id, CONCAT('City-', country_id, '-', MOD(user_id, 5) + 1), 1\nFROM users;\n\n-- 60 products across leaf categories 4..9 and brands 1..6\nINSERT INTO products\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 60)\nSELECT\n  n,\n  CONCAT('SKU-', 1000 + n),\n  CONCAT('Product ', n),\n  4 + MOD(n - 1, 6),\n  1 + MOD(n - 1, 6),\n  20.00 + MOD(n * 17, 180),\n  10.00 + MOD(n * 9, 90)\nFROM seq;\n\n-- 180 inventory rows (3 warehouses per product; products 1..6 intentionally low stock)\nINSERT INTO inventory\nWITH RECURSIVE w(wid) AS (SELECT 1 UNION ALL SELECT wid + 1 FROM w WHERE wid < 3)\nSELECT\n  w.wid,\n  p.product_id,\n  CASE\n    WHEN p.product_id <= 6 THEN MOD(p.product_id + w.wid, 3)\n    WHEN p.product_id = 60 THEN 0\n    ELSE 15 + MOD(p.product_id * 7 + w.wid * 5, 45)\n  END\nFROM products p\nCROSS JOIN w\nWHERE NOT (p.product_id = 59);\n\n-- 480 orders across users 1..200 (users 201..240 have 0 orders; coupons 1..4 used, coupon 5 unused)\nINSERT INTO orders\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 480)\nSELECT\n  n,\n  CASE\n    WHEN n <= 200 THEN n\n    WHEN n <= 360 THEN MOD(n - 201, 120) + 1\n    ELSE MOD(n - 361, 60) + 1\n  END,\n  CASE\n    WHEN MOD(n, 4) = 0 THEN 1 + MOD(n / 4, 4)\n    ELSE NULL\n  END,\n  (DATE '2026-01-01' + (MOD(n * 2, 150))::int),\n  CASE\n    WHEN MOD(n, 10) = 0 THEN 'cancelled'\n    ELSE 'completed'\n  END\nFROM seq;\n\n-- 960 order_items (2 items per order \u2014 creates real multi-item fan-out trap with refunds/payments!)\nINSERT INTO order_items\nWITH RECURSIVE slot(s) AS (SELECT 1 UNION ALL SELECT 2)\nSELECT\n  (o.order_id - 1) * 2 + slot.s,\n  o.order_id,\n  CASE\n    WHEN slot.s = 1 AND MOD(o.order_id, 8) = 1 THEN 1 + MOD(o.order_id, 6)\n    ELSE 1 + MOD(o.order_id * 3 + slot.s * 7, 60)\n  END,\n  1 + MOD(o.order_id + slot.s, 3),\n  25.00 + MOD(o.order_id * 11 + slot.s * 13, 120)\nFROM orders o\nCROSS JOIN slot;\n\n-- 560 payments: 480 primary payments + 80 failed retry payments on completed orders\nINSERT INTO payments\nSELECT\n  o.order_id,\n  o.order_id,\n  CASE MOD(o.order_id, 3) WHEN 0 THEN 'card' WHEN 1 THEN 'wallet' ELSE 'bank' END,\n  CASE WHEN o.status = 'cancelled' THEN 'failed' ELSE 'captured' END,\n  (SELECT SUM(oi.quantity * oi.unit_price) FROM order_items oi WHERE oi.order_id = o.order_id)\nFROM orders o;\n\nINSERT INTO payments\nSELECT\n  1000 + o.order_id,\n  o.order_id,\n  'wallet',\n  'failed',\n  (SELECT SUM(oi.quantity * oi.unit_price) FROM order_items oi WHERE oi.order_id = o.order_id)\nFROM orders o\nWHERE o.status = 'completed' AND MOD(o.order_id, 6) = 0;\n\n-- 72 refunds on completed orders (every 6th completed order has a partial refund)\nINSERT INTO refunds\nSELECT\n  o.order_id,\n  o.order_id,\n  o.order_id,\n  ROUND(p.amount * 0.25, 2),\n  (DATE '2026-01-10' + (MOD(o.order_id * 2, 150))::int)\nFROM orders o\nJOIN payments p ON p.payment_id = o.order_id\nWHERE o.status = 'completed' AND MOD(o.order_id, 6) = 1;\n\n-- 432 shipments for completed orders across warehouses 1..5 (warehouse 6 London New has 0 shipments!)\nINSERT INTO shipments\nSELECT\n  o.order_id,\n  o.order_id,\n  1 + MOD(o.order_id - 1, 5),\n  (DATE '2026-01-02' + (MOD(o.order_id * 2, 150))::int),\n  (DATE '2026-01-06' + (MOD(o.order_id * 2, 150))::int),\n  CASE\n    WHEN MOD(o.order_id, 12) = 0 THEN NULL\n    WHEN MOD(o.order_id, 5) = 0 THEN (DATE '2026-01-08' + (MOD(o.order_id * 2, 150))::int)\n    ELSE (DATE '2026-01-05' + (MOD(o.order_id * 2, 150))::int)\n  END\nFROM orders o\nWHERE o.status = 'completed';\n\n-- 600 sessions across desktop, mobile, tablet\nINSERT INTO sessions\nWITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 600)\nSELECT\n  n,\n  CASE WHEN MOD(n, 5) = 0 THEN NULL ELSE 1 + MOD(n - 1, 240) END,\n  CASE MOD(n, 3) WHEN 0 THEN 'desktop' WHEN 1 THEN 'mobile' ELSE 'tablet' END,\n  (DATE '2026-03-01' + (MOD(n, 60))::int)\nFROM seq;\n\n-- ~1,320 events: every session views a product (some view 2x!), ~55% add_to_cart (some 2x!), ~25% purchase\nINSERT INTO events\nSELECT\n  s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'product_view',\n  s.session_date\nFROM sessions s;\n\nINSERT INTO events\nSELECT\n  1000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id + 5, 60),\n  'product_view',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 2) = 0;\n\nINSERT INTO events\nSELECT\n  2000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'add_to_cart',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 10) < 6;\n\nINSERT INTO events\nSELECT\n  3000 + s.session_id,\n  s.session_id,\n  s.user_id,\n  1 + MOD(s.session_id, 60),\n  'purchase',\n  s.session_date\nFROM sessions s\nWHERE MOD(s.session_id, 10) < 3;"
+    },
+    {
+      "id": "tc_hidden_multi_refund_fanout",
+      "name": "Hidden: Order With Multiple Line Items & Multiple Refunds",
+      "visibility": "hidden",
+      "trapsTested": [
+        "join_fanout",
+        "null_comparison"
+      ],
+      "description": "Order 1 has 2 items AND 2 refunds \u2014 naive direct join to refunds doubles gross_revenue!",
+      "seedMysql": "INSERT INTO countries VALUES (1, 'VN', 'Vietnam', 'APAC'), (2, 'US', 'United States', 'NA'), (3, 'UK', 'United Kingdom', 'EU');\nINSERT INTO warehouses VALUES (1, 'HCMC Hub', 1), (2, 'Dallas Hub', 2), (3, 'London New', 3);\nINSERT INTO categories VALUES (1, 'Electronics', NULL), (2, 'Home', NULL), (3, 'Audio', 1), (4, 'Kitchen', 2);\nINSERT INTO brands VALUES (1, 'ApexSound'), (2, 'HearthCo');\nINSERT INTO products VALUES\n  (1, 'SKU-1', 'Headphones', 3, 1, 100.00, 50.00),\n  (2, 'SKU-2', 'Speaker', 3, 1, 50.00, 25.00),\n  (3, 'SKU-3', 'Kettle', 4, 2, 40.00, 20.00);\nINSERT INTO inventory VALUES (1, 1, 2), (2, 1, 3), (1, 2, 50);\nINSERT INTO coupons VALUES (1, 'SAVE10', 10), (2, 'UNUSED20', 20);\nINSERT INTO users VALUES\n  (1, 'a@sp.io', 1, '2026-01-01', 1),\n  (2, 'b@sp.io', 1, '2026-01-02', 0),\n  (3, 'c@sp.io', 2, '2026-01-03', 0);\nINSERT INTO user_addresses VALUES (1, 1, 1, 'HCMC', 1), (2, 2, 1, 'Hanoi', 1), (3, 3, 2, 'Austin', 1);\nINSERT INTO orders VALUES\n  (1, 1, 1, '2026-02-01', 'completed'),\n  (2, 1, NULL, '2026-02-10', 'completed'),\n  (3, 2, 1, '2026-02-12', 'cancelled'),\n  (4, 3, NULL, '2026-02-15', 'completed');\nINSERT INTO order_items VALUES\n  (1, 1, 1, 2, 100.00),\n  (2, 1, 2, 1, 50.00),\n  (3, 2, 1, 3, 100.00),\n  (4, 3, 3, 1, 40.00),\n  (5, 4, 3, 2, 40.00);\nINSERT INTO payments VALUES\n  (1, 1, 'wallet', 'failed', 250.00),\n  (2, 1, 'card', 'captured', 250.00),\n  (3, 2, 'card', 'captured', 300.00),\n  (4, 3, 'card', 'failed', 40.00),\n  (5, 4, 'card', 'captured', 80.00);\nINSERT INTO refunds VALUES\n  (1, 1, 2, 50.00, '2026-02-05'),\n  (2, 1, 2, 20.00, '2026-02-06');\nINSERT INTO shipments VALUES\n  (1, 1, 1, '2026-02-02', '2026-02-05', '2026-02-04'),\n  (2, 2, 1, '2026-02-11', '2026-02-14', '2026-02-16'),\n  (3, 4, 2, '2026-02-16', '2026-02-20', NULL);\nINSERT INTO sessions VALUES\n  (1, 1, 'mobile', '2026-03-01'),\n  (2, 2, 'mobile', '2026-03-02'),\n  (3, NULL, 'desktop', '2026-03-03');\nINSERT INTO events VALUES\n  (1, 1, 1, 1, 'product_view', '2026-03-01'),\n  (2, 1, 1, 2, 'product_view', '2026-03-01'),\n  (3, 1, 1, 1, 'add_to_cart', '2026-03-01'),\n  (4, 1, 1, 1, 'purchase', '2026-03-01'),\n  (5, 2, 2, 2, 'product_view', '2026-03-02'),\n  (6, 3, NULL, 3, 'product_view', '2026-03-03'),\n  (7, 3, NULL, 3, 'add_to_cart', '2026-03-03');",
+      "seedPostgres": "INSERT INTO countries VALUES (1, 'VN', 'Vietnam', 'APAC'), (2, 'US', 'United States', 'NA'), (3, 'UK', 'United Kingdom', 'EU');\nINSERT INTO warehouses VALUES (1, 'HCMC Hub', 1), (2, 'Dallas Hub', 2), (3, 'London New', 3);\nINSERT INTO categories VALUES (1, 'Electronics', NULL), (2, 'Home', NULL), (3, 'Audio', 1), (4, 'Kitchen', 2);\nINSERT INTO brands VALUES (1, 'ApexSound'), (2, 'HearthCo');\nINSERT INTO products VALUES\n  (1, 'SKU-1', 'Headphones', 3, 1, 100.00, 50.00),\n  (2, 'SKU-2', 'Speaker', 3, 1, 50.00, 25.00),\n  (3, 'SKU-3', 'Kettle', 4, 2, 40.00, 20.00);\nINSERT INTO inventory VALUES (1, 1, 2), (2, 1, 3), (1, 2, 50);\nINSERT INTO coupons VALUES (1, 'SAVE10', 10), (2, 'UNUSED20', 20);\nINSERT INTO users VALUES\n  (1, 'a@sp.io', 1, '2026-01-01', 1),\n  (2, 'b@sp.io', 1, '2026-01-02', 0),\n  (3, 'c@sp.io', 2, '2026-01-03', 0);\nINSERT INTO user_addresses VALUES (1, 1, 1, 'HCMC', 1), (2, 2, 1, 'Hanoi', 1), (3, 3, 2, 'Austin', 1);\nINSERT INTO orders VALUES\n  (1, 1, 1, '2026-02-01', 'completed'),\n  (2, 1, NULL, '2026-02-10', 'completed'),\n  (3, 2, 1, '2026-02-12', 'cancelled'),\n  (4, 3, NULL, '2026-02-15', 'completed');\nINSERT INTO order_items VALUES\n  (1, 1, 1, 2, 100.00),\n  (2, 1, 2, 1, 50.00),\n  (3, 2, 1, 3, 100.00),\n  (4, 3, 3, 1, 40.00),\n  (5, 4, 3, 2, 40.00);\nINSERT INTO payments VALUES\n  (1, 1, 'wallet', 'failed', 250.00),\n  (2, 1, 'card', 'captured', 250.00),\n  (3, 2, 'card', 'captured', 300.00),\n  (4, 3, 'card', 'failed', 40.00),\n  (5, 4, 'card', 'captured', 80.00);\nINSERT INTO refunds VALUES\n  (1, 1, 2, 50.00, '2026-02-05'),\n  (2, 1, 2, 20.00, '2026-02-06');\nINSERT INTO shipments VALUES\n  (1, 1, 1, '2026-02-02', '2026-02-05', '2026-02-04'),\n  (2, 2, 1, '2026-02-11', '2026-02-14', '2026-02-16'),\n  (3, 4, 2, '2026-02-16', '2026-02-20', NULL);\nINSERT INTO sessions VALUES\n  (1, 1, 'mobile', '2026-03-01'),\n  (2, 2, 'mobile', '2026-03-02'),\n  (3, NULL, 'desktop', '2026-03-03');\nINSERT INTO events VALUES\n  (1, 1, 1, 1, 'product_view', '2026-03-01'),\n  (2, 1, 1, 2, 'product_view', '2026-03-01'),\n  (3, 1, 1, 1, 'add_to_cart', '2026-03-01'),\n  (4, 1, 1, 1, 'purchase', '2026-03-01'),\n  (5, 2, 2, 2, 'product_view', '2026-03-02'),\n  (6, 3, NULL, 3, 'product_view', '2026-03-03'),\n  (7, 3, NULL, 3, 'add_to_cart', '2026-03-03');"
+    }
+  ],
+  "gradingRules": {
+    "orderSensitive": true,
+    "columnNameSensitive": true,
+    "floatTolerance": 0.0001,
+    "allowDml": false
+  },
+  "reference": {
+    "mysqlSql": "WITH refunded AS (\n  SELECT DISTINCT order_id FROM refunds\n)\nSELECT COALESCE(parent.category_name, c.category_name) AS top_category,\n       COUNT(DISTINCT o.order_id) AS completed_orders,\n       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS gross_revenue,\n       COUNT(DISTINCT r.order_id) AS refunded_orders\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nJOIN products p ON p.product_id = oi.product_id\nJOIN categories c ON c.category_id = p.category_id\nLEFT JOIN categories parent ON parent.category_id = c.parent_category_id\nLEFT JOIN refunded r ON r.order_id = o.order_id\nWHERE o.status = 'completed'\nGROUP BY COALESCE(parent.category_name, c.category_name)\nORDER BY gross_revenue DESC, top_category ASC",
+    "postgresSql": "WITH refunded AS (\n  SELECT DISTINCT order_id FROM refunds\n)\nSELECT COALESCE(parent.category_name, c.category_name) AS top_category,\n       COUNT(DISTINCT o.order_id) AS completed_orders,\n       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS gross_revenue,\n       COUNT(DISTINCT r.order_id) AS refunded_orders\nFROM orders o\nJOIN order_items oi ON oi.order_id = o.order_id\nJOIN products p ON p.product_id = oi.product_id\nJOIN categories c ON c.category_id = p.category_id\nLEFT JOIN categories parent ON parent.category_id = c.parent_category_id\nLEFT JOIN refunded r ON r.order_id = o.order_id\nWHERE o.status = 'completed'\nGROUP BY COALESCE(parent.category_name, c.category_name)\nORDER BY gross_revenue DESC, top_category ASC",
+    "explanationMd": "Deduplicating refunded order IDs in a CTE prevents 1:N join fan-out from multiplying `order_items` revenue, while self-joining `categories` rolls leaf categories up to their top-level parent.",
+    "buggyQueries": [
+      {
+        "label": "Joins order_items directly to refunds without deduplicating refunds per order (inflates gross_revenue)",
+        "dialect": "both",
+        "sql": "SELECT COALESCE(parent.category_name, c.category_name) AS top_category, COUNT(DISTINCT o.order_id) AS completed_orders, ROUND(SUM(oi.quantity * oi.unit_price), 2) AS gross_revenue, COUNT(DISTINCT r.order_id) AS refunded_orders FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id JOIN categories c ON c.category_id = p.category_id LEFT JOIN categories parent ON parent.category_id = c.parent_category_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.status = 'completed' GROUP BY COALESCE(parent.category_name, c.category_name) ORDER BY gross_revenue DESC, top_category ASC",
+        "trapTag": "join_fanout",
+        "mustFailTestIds": [
+          "tc_hidden_multi_refund_fanout"
+        ]
+      },
+      {
+        "label": "Forgets to roll up child categories to parent_category_id (groups by leaf category)",
+        "dialect": "both",
+        "sql": "WITH refunded AS (SELECT DISTINCT order_id FROM refunds) SELECT c.category_name AS top_category, COUNT(DISTINCT o.order_id) AS completed_orders, ROUND(SUM(oi.quantity * oi.unit_price), 2) AS gross_revenue, COUNT(DISTINCT r.order_id) AS refunded_orders FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id JOIN categories c ON c.category_id = p.category_id LEFT JOIN refunded r ON r.order_id = o.order_id WHERE o.status = 'completed' GROUP BY c.category_name ORDER BY gross_revenue DESC, top_category ASC",
+        "trapTag": "null_comparison",
+        "mustFailTestIds": [
+          "tc_public_shoppulse_main",
+          "tc_hidden_multi_refund_fanout"
+        ]
+      }
+    ]
+  }
+}

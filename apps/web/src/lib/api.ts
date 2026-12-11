@@ -1,21 +1,29 @@
 import type {
   AdaptiveSession,
+  CaseGradeResponse,
+  CaseQueryRunResult,
+  CellValue,
   CoachResponse,
   DashboardResponse,
   DictionaryEntry,
   DictionaryEntrySummary,
   Dialect,
   Difficulty,
+  ExplainAnswerResponse,
   ExplainResponse,
   FailureExplanationResponse,
   GenerationStreamEvent,
   GradingResponse,
   HealthResponse,
   InstallDesktopAppResult,
+  InterviewAttemptEvent,
+  InterviewQuestionResult,
   LauncherStatus,
   ProblemDetailResponse,
   ProblemListItem,
   ProfileResponse,
+  PublicBusinessCaseDetail,
+  PublicBusinessCaseSummary,
   RoadmapResponse,
   SessionMode,
   ShutdownResult,
@@ -189,6 +197,64 @@ export const api = {
     apiFetch<AdaptiveSession>("/api/sessions/mock-test", {
       method: "POST",
       body: JSON.stringify(payload ?? { mix: "full", count: 5 }),
+    }),
+
+  createTimedInterview: (payload?: { count?: number; timeLimitSec?: number; dialect?: Dialect }) =>
+    apiFetch<AdaptiveSession>("/api/sessions/interview", {
+      method: "POST",
+      body: JSON.stringify(payload ?? { count: 3, timeLimitSec: 1800 }),
+    }),
+
+  saveInterviewAttempt: (payload: {
+    sessionId: string;
+    timeLimitSec: number;
+    totalTimeSec: number;
+    timedOut: boolean;
+    results: InterviewQuestionResult[];
+  }) =>
+    apiFetch<{ ok: boolean; attempt: InterviewAttemptEvent }>("/api/interview/attempts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  explainAnswer: (payload: {
+    problemId: string;
+    dialect: Dialect;
+    userSql: string;
+    explanation: string;
+  }) =>
+    apiFetch<ExplainAnswerResponse>("/api/interview/explain-answer", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getBusinessCases: () =>
+    apiFetch<{ items: PublicBusinessCaseSummary[]; total: number }>("/api/cases"),
+
+  getBusinessCase: (slug: string) =>
+    apiFetch<{ businessCase: PublicBusinessCaseDetail }>(`/api/cases/${encodeURIComponent(slug)}`),
+
+  runBusinessCaseQuery: (slug: string, payload: { dialect: Dialect; sql: string }) =>
+    apiFetch<CaseQueryRunResult>(`/api/cases/${encodeURIComponent(slug)}/query`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  gradeBusinessCase: (
+    slug: string,
+    payload: {
+      conclusion: string;
+      queries: Array<{
+        sql: string;
+        columns?: string[];
+        rowCount?: number;
+        sampleRows?: CellValue[][];
+      }>;
+    },
+  ) =>
+    apiFetch<CaseGradeResponse>(`/api/cases/${encodeURIComponent(slug)}/grade`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 
   getDraft: (problemId: string, dialect: Dialect) =>
