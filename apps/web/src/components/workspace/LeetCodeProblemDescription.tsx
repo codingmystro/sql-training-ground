@@ -78,8 +78,8 @@ export function LeetCodeProblemDescription({
   };
 
   return (
-    <div className="space-y-5 text-sm">
-      {/* LeetCode-style Numbered Title inside Description */}
+    <div className="max-w-[68ch] space-y-5 text-sm leading-relaxed">
+      {/* Problem Title inside Description */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
@@ -89,16 +89,16 @@ export function LeetCodeProblemDescription({
           {!blindMode && <DifficultyBadge difficulty={problem.difficulty} />}
           {problem.source === "ai_generated" && <AiUnreviewedBadge />}
           {!blindMode && problem.status.needsIndependentRetry && (
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-              Viewed Solution · Needs Retry
+            <span className="rounded border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+              Viewed solution · Needs retry
             </span>
           )}
         </div>
 
-        {/* Compact Metadata + LeetCode-style "SQL Schema" Toggle */}
+        {/* Compact Metadata + SQL Schema Toggle */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {!blindMode && (
-            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]">
+            <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-medium text-[var(--text-secondary)]">
               {primarySkillInfo?.name ?? problem.primarySkill}
             </span>
           )}
@@ -107,27 +107,27 @@ export function LeetCodeProblemDescription({
             <button
               type="button"
               onClick={onOpenSchema}
-              className="inline-flex items-center gap-1.5 rounded-md border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 font-semibold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-300"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 transition-colors hover:bg-sky-500/20 dark:text-sky-300"
             >
-              <Database className="h-3.5 w-3.5" />
-              <span>Schema Browser ({problem.schemaMetadata.tables.length} tables)</span>
+              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Schema browser ({problem.schemaMetadata.tables.length} tables)</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setShowDdl((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-medium transition ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1 font-medium transition-colors ${
               showDdl
-                ? "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                ? "border-sky-500/45 bg-sky-500/12 text-sky-700 dark:text-sky-300"
                 : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <Code2 className="h-3.5 w-3.5" />
+            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>SQL DDL</span>
           </button>
 
-          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-muted)]">
+          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[var(--text-muted)]">
             Order: {problem.gradingRules.orderSensitive ? "Strict" : "Any order"}
           </span>
         </div>
@@ -135,17 +135,17 @@ export function LeetCodeProblemDescription({
 
       {/* Collapsible Raw DDL (CREATE TABLE) */}
       {showDdl && (
-        <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2 text-xs">
+        <div className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-editor)]">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
             <span className="font-semibold text-[var(--text-secondary)]">
               SQL Schema ({dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"})
             </span>
             <button
               type="button"
               onClick={handleCopyDdl}
-              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {copiedDdl ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+              {copiedDdl ? <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
               <span>{copiedDdl ? "Copied" : "Copy DDL"}</span>
             </button>
           </div>
@@ -157,33 +157,33 @@ export function LeetCodeProblemDescription({
 
       {/* Large Multi-Table Database Callout OR Inline Schema Tables */}
       {isLargeSchema ? (
-        <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-3.5 text-xs">
+        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-semibold text-violet-800 dark:text-violet-300">
-              <Database className="h-4 w-4" />
+            <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+              <Database className="h-4 w-4 text-sky-500" aria-hidden="true" />
               <span>
-                {problem.interviewSchema?.schemaName ?? "Multi-Table Database"} · {problem.schemaMetadata.tables.length} Tables
+                {problem.interviewSchema?.schemaName ?? "Multi-table database"} · {problem.schemaMetadata.tables.length} tables
               </span>
             </div>
             {onOpenSchema && (
               <button
                 type="button"
                 onClick={onOpenSchema}
-                className="rounded-md bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-violet-500"
+                className="cursor-pointer rounded bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-sky-600"
               >
-                Open Schema Browser →
+                Open schema browser →
               </button>
             )}
           </div>
-          <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
             Finding which tables and foreign keys you need is part of this challenge. Browse tables, columns, and FK links in the{" "}
-            <strong>Schema</strong> tab.
+            <strong className="text-[var(--text-primary)]">Schema</strong> tab.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {problem.schemaMetadata.tables.map((t) => (
               <span
                 key={t.name}
-                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-primary)]"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)]"
               >
                 {t.name}
               </span>

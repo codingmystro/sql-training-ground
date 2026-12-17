@@ -61,8 +61,8 @@ const COURSE_TABS: Array<{
     step: "Course 5",
     name: "Interview Ready",
     shortTab: "Interview",
-    accentText: "text-violet-600 dark:text-violet-400",
-    barColor: "bg-violet-500",
+    accentText: "text-emerald-600 dark:text-emerald-400",
+    barColor: "bg-emerald-500",
   },
 ];
 
