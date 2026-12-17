@@ -60,15 +60,15 @@ export function SqlEditor({
         { token: "predefined.sql", foreground: "34D399" },
         { token: "string.sql", foreground: "FBBF24" },
         { token: "number", foreground: "F472B6" },
-        { token: "comment", foreground: "6B7C93", fontStyle: "italic" },
+        { token: "comment", foreground: "8594AB", fontStyle: "italic" },
         { token: "operator.sql", foreground: "A9B6C9" },
       ],
       colors: {
         "editor.background": "#0F141C",
         "editor.foreground": "#ECF1F8",
         "editor.lineHighlightBackground": "#161E2B",
-        "editorLineNumber.foreground": "#5C6C84",
-        "editorLineNumber.activeForeground": "#A9B6C9",
+        "editorLineNumber.foreground": "#8594AB",
+        "editorLineNumber.activeForeground": "#ECF1F8",
         "editor.selectionBackground": "#1E3A5F",
         "editorCursor.foreground": "#38BDF8",
         "editorGutter.background": "#0F141C",
@@ -140,7 +140,7 @@ export function SqlEditor({
           <span className="font-mono text-xs font-medium text-[var(--text-secondary)]">
             query.{dialect === "mysql" ? "mysql" : "pg"}.sql
           </span>
-          <span className="hidden text-[11px] text-[var(--text-muted)] xl:inline">
+          <span className="hidden text-xs text-[var(--text-muted)] xl:inline">
             · Tab accepts suggestion
           </span>
         </div>

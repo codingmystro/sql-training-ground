@@ -204,30 +204,28 @@ function TrackSection({
                 return (
                   <div
                     key={node.skillId}
-                    className={`flex flex-col justify-between gap-3 px-4 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/50 md:flex-row md:items-center ${
-                      node.status === "locked" ? "opacity-80" : ""
-                    }`}
+                    className="flex flex-col justify-between gap-3 px-4 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/50 md:flex-row md:items-center"
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <div className="mt-0.5 flex shrink-0 items-center gap-2">
                         {statusMeta.icon}
-                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-muted)]">
                           #{String(node.order).padStart(2, "0")}
                         </span>
                       </div>
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="font-semibold text-[var(--text-primary)]">{node.name}</h4>
-                          <span className="text-[11px] text-[var(--text-muted)]">· {statusMeta.label}</span>
+                          <span className="text-xs text-[var(--text-muted)]">· {statusMeta.label}</span>
                         </div>
                         <p className="max-w-[68ch] leading-relaxed text-[var(--text-secondary)]">{node.summary}</p>
                         {node.prerequisites.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[11px] text-[var(--text-muted)]">
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-[var(--text-muted)]">
                             <span>Prereq:</span>
                             {node.prerequisites.map((pid) => (
                               <span
                                 key={pid}
-                                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10.5px]"
+                                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]"
                               >
                                 {SKILL_MAP[pid]?.name ?? pid}
                               </span>

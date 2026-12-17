@@ -291,7 +291,7 @@ export function LeetCodeProblemDescription({
           {visibleExamples.map((ex, idx) => (
             <div key={ex.testId} className="space-y-3">
               <div className="flex items-baseline gap-2">
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">Example {idx + 1}:</h3>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Example {idx + 1}:</h2>
                 {ex.name && (
                   <span className="text-xs text-[var(--text-muted)]">{ex.name}</span>
                 )}

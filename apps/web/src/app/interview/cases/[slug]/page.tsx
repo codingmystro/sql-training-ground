@@ -597,8 +597,8 @@ export default function BusinessCasePage() {
                       value={conclusion}
                       onChange={(e) => setConclusion(e.target.value)}
                       rows={4}
-                      placeholder="Summarize what changed, which exact segment/dimension drove it, and the underlying root cause backed by numbers from your queries..."
-                      className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-editor)] p-3 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-sky-500 focus:outline-none"
+                      placeholder="Summarize what changed, which exact segment/dimension drove it, and the underlying root cause backed by numbers from your queries…"
+                      className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-editor)] p-3 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] tabular-nums text-[var(--text-muted)]">

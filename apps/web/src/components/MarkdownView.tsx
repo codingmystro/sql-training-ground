@@ -35,9 +35,9 @@ export function MarkdownView({
         }
         if (block.type === "heading") {
           return (
-            <h3 key={idx} className="pt-1 text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+            <h2 key={idx} className="pt-1 text-sm font-semibold tracking-tight text-[var(--text-primary)]">
               {inline(block.text)}
-            </h3>
+            </h2>
           );
         }
         if (block.type === "list") {
