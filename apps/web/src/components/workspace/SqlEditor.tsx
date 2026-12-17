@@ -51,6 +51,55 @@ export function SqlEditor({
   }, []);
 
   const handleMount: OnMount = (editor, monaco) => {
+    monaco.editor.defineTheme("night-workbench-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [
+        { token: "keyword", foreground: "7DD3FC", fontStyle: "bold" },
+        { token: "keyword.sql", foreground: "7DD3FC", fontStyle: "bold" },
+        { token: "predefined.sql", foreground: "34D399" },
+        { token: "string.sql", foreground: "FBBF24" },
+        { token: "number", foreground: "F472B6" },
+        { token: "comment", foreground: "6B7C93", fontStyle: "italic" },
+        { token: "operator.sql", foreground: "A9B6C9" },
+      ],
+      colors: {
+        "editor.background": "#0F141C",
+        "editor.foreground": "#ECF1F8",
+        "editor.lineHighlightBackground": "#161E2B",
+        "editorLineNumber.foreground": "#5C6C84",
+        "editorLineNumber.activeForeground": "#A9B6C9",
+        "editor.selectionBackground": "#1E3A5F",
+        "editorCursor.foreground": "#38BDF8",
+        "editorGutter.background": "#0F141C",
+        "editorWidget.background": "#141A23",
+        "editorWidget.border": "#283244",
+      },
+    });
+
+    monaco.editor.defineTheme("night-workbench-light", {
+      base: "vs",
+      inherit: true,
+      rules: [
+        { token: "keyword", foreground: "0369A1", fontStyle: "bold" },
+        { token: "keyword.sql", foreground: "0369A1", fontStyle: "bold" },
+        { token: "predefined.sql", foreground: "15803D" },
+        { token: "string.sql", foreground: "B45309" },
+        { token: "comment", foreground: "64748B", fontStyle: "italic" },
+      ],
+      colors: {
+        "editor.background": "#FBFCFE",
+        "editor.foreground": "#111827",
+        "editor.lineHighlightBackground": "#F1F5F9",
+        "editorLineNumber.foreground": "#64748B",
+        "editorLineNumber.activeForeground": "#111827",
+        "editorCursor.foreground": "#0369A1",
+        "editorGutter.background": "#FBFCFE",
+      },
+    });
+
+    monaco.editor.setTheme(theme === "dark" ? "night-workbench-dark" : "night-workbench-light");
+
     completionDisposableRef.current?.dispose();
     completionDisposableRef.current = registerSqlSchemaCompletion(monaco, () => contextRef.current);
 
@@ -84,62 +133,64 @@ export function SqlEditor({
   };
 
   return (
-    <div className="flex h-full flex-col bg-[var(--bg-panel)]">
+    <div className="flex h-full flex-col bg-[var(--bg-editor)]">
       {/* Editor Toolbar */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-xs">
-        <div className="flex items-center gap-2 text-[var(--text-muted)]">
-          <span className="font-semibold text-[var(--text-primary)]">SQL Editor</span>
-          <span className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[10px]">
-            {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"}
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 text-xs">
+        <div className="flex min-w-0 items-center gap-2 text-[var(--text-muted)]">
+          <span className="font-mono text-xs font-medium text-[var(--text-secondary)]">
+            query.{dialect === "mysql" ? "mysql" : "pg"}.sql
+          </span>
+          <span className="hidden text-[11px] text-[var(--text-muted)] xl:inline">
+            · Tab accepts suggestion
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onSaveDraft}
             title="Save draft to continue later (Ctrl/Cmd + S)"
-            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
               saveStatus === "saved"
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                : "text-[var(--text-secondary)] hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+                ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             }`}
           >
             {saveStatus === "saved" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-500" />
+              <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
             ) : (
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{saveStatus === "saving" ? "Saving..." : saveStatus === "saved" ? "Draft Saved" : "Save Draft"}</span>
+            <span>{saveStatus === "saving" ? "Saving…" : saveStatus === "saved" ? "Saved" : "Save"}</span>
           </button>
           <button
             type="button"
             onClick={handleFormat}
             title="Format SQL"
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
-            <Wand2 className="h-3.5 w-3.5" />
+            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Format</span>
           </button>
           <button
             type="button"
             onClick={onClear}
             title="Clear editor (blank)"
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
-            <Eraser className="h-3.5 w-3.5" />
+            <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Clear</span>
           </button>
         </div>
       </div>
 
       {/* Monaco Editor */}
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 bg-[var(--bg-editor)]">
         <Editor
           height="100%"
           defaultLanguage="sql"
           language="sql"
-          theme={theme === "dark" ? "vs-dark" : "vs"}
+          theme={theme === "dark" ? "night-workbench-dark" : "night-workbench-light"}
           value={value}
           onChange={(v) => onChange(v ?? "")}
           onMount={handleMount}
@@ -147,12 +198,12 @@ export function SqlEditor({
             minimap: { enabled: false },
             fontSize: 13.5,
             lineHeight: 22,
-            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontFamily: "var(--font-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
             scrollBeyondLastLine: false,
             automaticLayout: true,
             tabSize: 2,
             wordWrap: "on",
-            padding: { top: 10, bottom: 10 },
+            padding: { top: 12, bottom: 12 },
             suggestOnTriggerCharacters: true,
             quickSuggestions: { other: true, comments: false, strings: false },
             acceptSuggestionOnEnter: "off",
