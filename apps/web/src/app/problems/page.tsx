@@ -94,7 +94,7 @@ function ProblemsContent() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search by title, skill, or trap…"
-            className="h-8 w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-info)] focus:outline-none"
+            className="h-8 w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-info)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
           />
         </div>
 

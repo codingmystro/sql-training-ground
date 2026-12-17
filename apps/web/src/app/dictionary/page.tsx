@@ -39,7 +39,7 @@ function SampleTablesPanel({
   if (tables.length === 0) return null;
 
   return (
-    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-4">
+    <section className="border-y border-[var(--border-subtle)] py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"

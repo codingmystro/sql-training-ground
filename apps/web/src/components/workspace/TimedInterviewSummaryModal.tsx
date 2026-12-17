@@ -202,9 +202,9 @@ export function TimedInterviewSummaryModal({
             <Link
               href="/"
               onClick={onExitInterview}
-              className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="rounded bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
             >
-              Back to Dashboard
+              Back to dashboard
             </Link>
           </div>
         </div>

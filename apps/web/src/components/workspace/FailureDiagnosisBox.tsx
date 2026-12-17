@@ -270,7 +270,7 @@ export function FailureDiagnosisBox({
             data-testid="explain-mistake"
             disabled={explaining}
             onClick={() => void handleExplain()}
-            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+            className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-60"
           >
             {explaining ? <Loader2 className="h-3 w-3 animate-spin" /> : <MessageCircleQuestion className="h-3 w-3" />}
             <span>{explanation ? "Explain again" : "Explain my mistake"}</span>
@@ -348,9 +348,9 @@ export function FailureDiagnosisBox({
       {/* Edge-case trap defense tips for this test case */}
       {traps.length > 0 && (
         <div className="space-y-1.5 pt-0.5">
-          <div className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-            <AlertTriangle className="h-3 w-3" />
-            <span>Edge-Case Trap{traps.length === 1 ? "" : "s"} in This Case</span>
+          <div className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            <span>Edge-case trap{traps.length === 1 ? "" : "s"} in this case</span>
           </div>
           {traps.map((t) => {
             const meta = TRAP_MAP[t];

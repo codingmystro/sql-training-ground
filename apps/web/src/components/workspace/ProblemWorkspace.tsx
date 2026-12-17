@@ -1612,19 +1612,20 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             type="button"
                             disabled={grading}
                             onClick={() => void handleRun(customSeed)}
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                           >
-                            <Play className="h-3 w-3" /> Run Custom Case
+                            <Play className="h-3 w-3" aria-hidden="true" /> Run custom case
                           </button>
                         </div>
                       </div>
                       <textarea
+                        aria-label="Custom SQL seed"
                         value={customSeed}
                         onChange={(e) => setCustomSeed(e.target.value)}
                         rows={6}
                         spellCheck={false}
-                        placeholder="INSERT INTO ... VALUES (...); (Leave empty to test empty-table edge case!)"
-                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)] focus:border-emerald-500 focus:outline-none"
+                        placeholder="INSERT INTO … VALUES (…); (Leave empty to test empty-table edge case)"
+                        className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)] focus:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
                       />
                     </div>
                   ) : (
@@ -1634,10 +1635,10 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                           <p className="text-xs text-[var(--text-secondary)]">{activePublicTest.description}</p>
                         )}
                         <div>
-                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                            Seed Data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
+                          <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+                            Seed data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
                           </div>
-                          <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                          <pre className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
                             <code>
                               {(dialect === "mysql" ? activePublicTest.seedMysql : activePublicTest.seedPostgres) ||
                                 "-- (empty tables)"}
@@ -1663,12 +1664,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 <div className="space-y-3">
                   {grading ? (
                     <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-muted)]">
-                      <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
-                      Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox...
+                      <Loader2 className="h-4 w-4 animate-spin text-sky-500" aria-hidden="true" />
+                      Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox…
                       {gradingMode === "submit" && problem.hasSpeedCheck && " Then the speed check on big data (a few seconds)."}
                     </div>
                   ) : gradeError ? (
-                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+                    <div role="alert" className="rounded-md border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
                       {gradeError}
                     </div>
                   ) : !gradeResult ? (
@@ -1680,9 +1681,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     <>
                       {/* Dual-Dialect Challenge CTA Banner after AC */}
                       {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
                           <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                            <CheckCircle2 className="h-4 w-4" />
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                             <span className="font-semibold">
                               All {gradeResult.totalTests} public &amp; hidden edge-case tests passed on{" "}
                               {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"}!
@@ -1693,9 +1694,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               <button
                                 type="button"
                                 onClick={() => setLeftTab("coach")}
-                                className="rounded-md border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                className="cursor-pointer rounded border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
                               >
-                                AI Code Review
+                                AI code review
                               </button>
                             )}
                             {((dialect === "mysql" && !problem.status.postgresSolved) ||
@@ -1703,18 +1704,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               <button
                                 type="button"
                                 onClick={() => setDialect(dialect === "mysql" ? "postgres" : "mysql")}
-                                className="rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                                className="cursor-pointer rounded bg-sky-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-600"
                               >
-                                Dual-Dialect Challenge: Switch to{" "}
+                                Dual-dialect challenge: switch to{" "}
                                 {dialect === "mysql" ? "PostgreSQL 16" : "MySQL 8"} →
                               </button>
                             )}
                             {!activeSession && nextCourseProblem && (
                               <Link
                                 href={buildWorkspaceProblemHref(nextCourseProblem.slug, activeCourse, dialect)}
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                                className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600"
                               >
-                                Next Problem <ChevronRight className="h-3.5 w-3.5" />
+                                Next problem <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                               </Link>
                             )}
                           </div>

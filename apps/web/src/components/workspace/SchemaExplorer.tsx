@@ -288,9 +288,9 @@ export function SchemaExplorer({
                             {col.foreignKey && (
                               <span
                                 title={`Foreign Key referencing ${col.foreignKey.table}.${col.foreignKey.column}`}
-                                className="inline-flex items-center gap-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-700 dark:text-indigo-300"
+                                className="inline-flex items-center gap-0.5 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300"
                               >
-                                <Link2 className="h-2.5 w-2.5" />
+                                <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
                                 {col.foreignKey.table}.{col.foreignKey.column}
                               </span>
                             )}
