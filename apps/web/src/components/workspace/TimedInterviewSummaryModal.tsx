@@ -96,7 +96,7 @@ export function TimedInterviewSummaryModal({
         </div>
 
         {/* Body */}
-        <div className="space-y-4 overflow-y-auto p-5 text-xs">
+        <div className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs">
           {/* Score & Timing Banner */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
             <div>

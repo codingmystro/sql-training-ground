@@ -239,7 +239,7 @@ export default function ProfilePage() {
               </div>
               {!inTraining && <ActiveChip />}
             </div>
-            <p className="max-w-[70ch] text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="max-w-[58ch] text-xs leading-relaxed text-[var(--text-secondary)]">
               Practice the way the app always worked. Every result counts toward mastery, trap stats, and the Weakness
               Report.
             </p>
@@ -285,7 +285,7 @@ export default function ProfilePage() {
               </div>
               {inTraining && <ActiveChip />}
             </div>
-            <p className="max-w-[70ch] text-xs leading-relaxed text-[var(--text-secondary)]">
+            <p className="max-w-[58ch] text-xs leading-relaxed text-[var(--text-secondary)]">
               {data.currentRound === 0
                 ? "Train in rounds. Round 1 is for making mistakes, and none of it counts against you. From Round 2 on, every round is measured, and a problem is mastered once you solve it cleanly: first submit correct, with no hints and no solution."
                 : inMistakeRound

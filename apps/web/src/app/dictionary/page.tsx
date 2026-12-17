@@ -329,7 +329,7 @@ function DictionaryContent() {
 
       {/* Entry Content (avoid nested <main>; RootLayout already provides <main id="main-content">) */}
       <section className="min-w-0 flex-1" aria-label="Dictionary entry">
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-7">
+        <div className="px-1 py-1 sm:px-3">
           {loadingEntry && !entry ? (
             <div className="space-y-4" aria-busy="true">
               <div className="h-7 w-48 animate-pulse rounded bg-[var(--bg-elevated)]" />

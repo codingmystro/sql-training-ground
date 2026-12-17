@@ -67,7 +67,7 @@ export function ExplainAnswerCard({ problemId, dialect, userSql }: ExplainAnswer
           value={explanation}
           onChange={(e) => setExplanation(e.target.value)}
           rows={3}
-          placeholder="Example: First I aggregated per order in a CTE to prevent duplicate multiplication, then used a LEFT JOIN from countries so markets with zero users stay included, and handled NULL/zero denominators with NULLIF..."
+          placeholder="Example: First I aggregated per order in a CTE to prevent duplicate multiplication, then used a LEFT JOIN from countries so markets with zero users stay included, and handled NULL/zero denominators with NULLIF…"
           className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-info)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
         />
 

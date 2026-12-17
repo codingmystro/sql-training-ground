@@ -520,7 +520,7 @@ export default function DashboardPage() {
                 aria-hidden="true"
               >
                 <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  className="h-full rounded-full bg-emerald-500 transition-[width]"
                   style={{ width: `${solvedPct}%` }}
                 />
               </div>
@@ -661,7 +661,7 @@ export default function DashboardPage() {
               </p>
               <div className="h-1 max-w-xs overflow-hidden rounded-full bg-[var(--bg-elevated)]" aria-hidden="true">
                 <div
-                  className={`h-full rounded-full transition-all ${activeCourseStat.meta.barColor}`}
+                  className={`h-full rounded-full transition-[width] ${activeCourseStat.meta.barColor}`}
                   style={{ width: `${activeCourseStat.pct}%` }}
                 />
               </div>
