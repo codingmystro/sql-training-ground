@@ -3,15 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  CircleDot,
-  Loader2,
-  Lock,
-  Play,
-  Sparkles,
-  Unlock,
-} from "lucide-react";
+import { CheckCircle2, CircleDot, Loader2, Lock, Play, Unlock } from "lucide-react";
 import { SKILL_MAP } from "@stg/shared";
 import { api } from "@/lib/api";
 import { saveActiveSession } from "@/lib/session-storage";
@@ -52,16 +44,27 @@ export default function RoadmapPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center text-sm text-[var(--text-muted)]">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading 34-skill roadmap...
+      <div
+        className="mx-auto max-w-[1280px] space-y-6 px-4 py-6 sm:px-6"
+        aria-busy="true"
+        aria-label="Loading roadmap"
+      >
+        <div className="space-y-2 border-b border-[var(--border-subtle)] pb-4">
+          <div className="h-7 w-64 animate-pulse rounded bg-[var(--bg-elevated)]" />
+          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-[var(--bg-elevated)]" />
+        </div>
+        <div className="h-72 animate-pulse rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)]" />
+        <div className="h-72 animate-pulse rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)]" />
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="mx-auto max-w-2xl p-8 text-center text-sm text-rose-500">
-        Failed to load roadmap.
+      <div className="mx-auto max-w-2xl px-4 py-10 text-sm">
+        <div role="alert" className="rounded-md border border-rose-500/35 bg-rose-500/10 p-4 text-rose-700 dark:text-rose-300">
+          Failed to load roadmap.
+        </div>
       </div>
     );
   }
@@ -73,35 +76,33 @@ export default function RoadmapPage() {
   const availableCount = data.roadmap.filter((s) => s.status === "available" || s.status === "in_progress").length;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-8 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1280px] space-y-8 px-4 py-6 sm:px-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            SQL 50 Foundation → Advanced Production SQL
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            34-Skill Interactive Roadmap
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+            34-skill SQL roadmap
           </h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Complete prerequisite skills (Mastery ≥ 60% or ≥ 1 solved) to unlock deeper Advanced SQL patterns. You can still jump into any skill directly at any time.
+          <p className="max-w-[70ch] text-xs leading-relaxed text-[var(--text-secondary)]">
+            Complete prerequisite skills (mastery ≥ 60% or ≥ 1 solved) to unlock deeper production SQL patterns. You can
+            still drill any skill directly at any time.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-            Mastered: {masteredCount} / 34
+        <div className="flex flex-wrap items-center gap-2.5 text-xs tabular-nums">
+          <div className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-300">
+            Mastered <strong className="font-mono">{masteredCount}/34</strong>
           </div>
-          <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 font-semibold text-sky-700 dark:text-sky-300">
-            Active / Ready: {availableCount}
+          <div className="rounded border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 dark:text-sky-300">
+            Active / ready <strong className="font-mono">{availableCount}</strong>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Track 1 */}
       <TrackSection
-        title="Track 1 · Core & LeetCode SQL 50 Foundation"
+        trackIndex="Track 01"
+        title="Core & SQL 50 foundation"
         subtitle="20 core relational skills covering NULL 3-valued logic, anti-joins, fan-out prevention, strict grouping, and ranking."
         accent="sky"
         groups={coreGroups}
@@ -111,9 +112,10 @@ export default function RoadmapPage() {
 
       {/* Track 2 */}
       <TrackSection
-        title="Track 2 · Advanced & Production SQL"
+        trackIndex="Track 02"
+        title="Advanced & production SQL"
         subtitle="14 advanced skills covering RANGE window frames, sessionization, Gaps & Islands, overlapping intervals, recursive graphs, JSON, and EXPLAIN sargability."
-        accent="purple"
+        accent="amber"
         groups={advGroups}
         launchingSkill={launchingSkill}
         onDrillSkill={(id) => void handleDrillSkill(id)}
@@ -133,6 +135,7 @@ function groupSkills(nodes: RoadmapSkillNode[]): Array<{ groupLabel: string; nod
 }
 
 function TrackSection({
+  trackIndex,
   title,
   subtitle,
   accent,
@@ -140,116 +143,135 @@ function TrackSection({
   launchingSkill,
   onDrillSkill,
 }: {
+  trackIndex: string;
   title: string;
   subtitle: string;
-  accent: "sky" | "purple";
+  accent: "sky" | "amber";
   groups: Array<{ groupLabel: string; nodes: RoadmapSkillNode[] }>;
   launchingSkill: string | null;
   onDrillSkill: (skillId: SkillId) => void;
 }) {
+  const accentText =
+    accent === "sky" ? "text-sky-700 dark:text-sky-400" : "text-amber-700 dark:text-amber-400";
+
   return (
     <section className="space-y-4">
-      <div className="border-l-4 pl-3.5" style={{ borderColor: accent === "sky" ? "#0ea5e9" : "#a855f7" }}>
-        <h2 className="text-lg font-bold text-[var(--text-primary)]">{title}</h2>
-        <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <span className={`font-mono text-xs font-semibold ${accentText}`}>{trackIndex}</span>
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">{title}</h2>
+        </div>
+        <p className="max-w-[72ch] text-xs leading-relaxed text-[var(--text-muted)]">{subtitle}</p>
       </div>
 
       <div className="space-y-4">
         {groups.map((grp) => (
           <div
             key={grp.groupLabel}
-            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4"
+            className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
           >
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              {grp.groupLabel}
-            </h3>
+            <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-4 py-2.5">
+              <h3 className="text-xs font-semibold text-[var(--text-primary)]">{grp.groupLabel}</h3>
+            </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {grp.nodes.map((node) => {
-                const statusBadge =
+                const statusMeta =
                   node.status === "mastered"
                     ? {
                         label: "Mastered",
-                        icon: <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />,
-                        cls: "border-emerald-500/40 bg-emerald-500/[0.08]",
+                        icon: <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />,
+                        bar: "bg-emerald-500",
                       }
                     : node.status === "in_progress"
                       ? {
-                          label: "In Progress",
-                          icon: <CircleDot className="h-3.5 w-3.5 text-amber-500" />,
-                          cls: "border-amber-500/40 bg-amber-500/[0.06]",
+                          label: "In progress",
+                          icon: <CircleDot className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />,
+                          bar: "bg-amber-500",
                         }
                       : node.status === "available"
                         ? {
                             label: "Ready",
-                            icon: <Unlock className="h-3.5 w-3.5 text-sky-500" />,
-                            cls: "border-sky-500/35 bg-[var(--bg-elevated)]",
+                            icon: <Unlock className="h-4 w-4 shrink-0 text-sky-500" aria-hidden="true" />,
+                            bar: "bg-sky-500",
                           }
                         : {
-                            label: "Prereq Pending",
-                            icon: <Lock className="h-3.5 w-3.5 text-[var(--text-muted)]" />,
-                            cls: "border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 opacity-80",
+                            label: "Prereq pending",
+                            icon: <Lock className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />,
+                            bar: "bg-[var(--border-strong)]",
                           };
 
                 return (
                   <div
                     key={node.skillId}
-                    className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${statusBadge.cls}`}
+                    className={`flex flex-col justify-between gap-3 px-4 py-3 text-xs transition hover:bg-[var(--bg-elevated)]/50 md:flex-row md:items-center ${
+                      node.status === "locked" ? "opacity-80" : ""
+                    }`}
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          {statusBadge.icon}
-                          <span className="font-mono text-[11px] font-bold text-[var(--text-muted)]">
-                            #{String(node.order).padStart(2, "0")}
-                          </span>
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <div className="mt-0.5 flex shrink-0 items-center gap-2">
+                        {statusMeta.icon}
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+                          #{String(node.order).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-semibold text-[var(--text-primary)]">{node.name}</h4>
+                          <span className="text-[11px] text-[var(--text-muted)]">· {statusMeta.label}</span>
                         </div>
-                        <span className="font-mono text-xs font-bold text-[var(--text-primary)]">
+                        <p className="max-w-[68ch] leading-relaxed text-[var(--text-secondary)]">{node.summary}</p>
+                        {node.prerequisites.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[11px] text-[var(--text-muted)]">
+                            <span>Prereq:</span>
+                            {node.prerequisites.map((pid) => (
+                              <span
+                                key={pid}
+                                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10.5px]"
+                              >
+                                {SKILL_MAP[pid]?.name ?? pid}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 pl-10 md:justify-end md:pl-0">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--bg-elevated)]"
+                          aria-hidden="true"
+                        >
+                          <div
+                            className={`h-full rounded-full ${statusMeta.bar}`}
+                            style={{ width: `${Math.min(100, Math.max(0, node.masteryScore))}%` }}
+                          />
+                        </div>
+                        <span className="w-9 text-right font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
                           {node.masteryScore}%
                         </span>
                       </div>
 
-                      <div>
-                        <h4 className="text-sm font-semibold text-[var(--text-primary)]">{node.name}</h4>
-                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                          {node.summary}
-                        </p>
-                      </div>
-
-                      {node.prerequisites.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px] text-[var(--text-muted)]">
-                          <span>Prereq:</span>
-                          {node.prerequisites.map((pid) => (
-                            <span
-                              key={pid}
-                              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5"
-                            >
-                              {SKILL_MAP[pid]?.name ?? pid}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-xs">
                       <Link
                         href={`/problems?skill=${node.skillId}`}
-                        className="font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
+                        className="w-20 text-right font-mono text-[11px] tabular-nums text-[var(--text-secondary)] hover:text-sky-600 hover:underline dark:hover:text-sky-400"
                       >
                         {node.solvedProblems}/{node.totalProblems} solved
                       </Link>
+
                       <button
                         type="button"
                         disabled={launchingSkill === node.skillId || node.totalProblems === 0}
                         onClick={() => onDrillSkill(node.skillId)}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600/90 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-40"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {launchingSkill === node.skillId ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Play className="h-3 w-3 fill-current" />
+                          <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                         )}
-                        Drill
+                        <span>Drill</span>
                       </button>
                     </div>
                   </div>
