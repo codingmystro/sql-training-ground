@@ -8,9 +8,12 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Code2,
   Database,
@@ -19,6 +22,8 @@ import {
   List,
   Loader2,
   Lock,
+  Maximize2,
+  Minimize2,
   Play,
   Plus,
   Send,
@@ -45,7 +50,7 @@ import type {
   SolutionResponse,
   SubmissionEvaluatedEvent,
 } from "@/lib/types";
-import { DialectBadges, DifficultyBadge, TrackBadge, VerdictBadge } from "../Badges";
+import { DialectBadges, VerdictBadge } from "../Badges";
 import { MarkdownView } from "../MarkdownView";
 import { CellDiffTable } from "./CellDiffTable";
 import { SqlEditor } from "./SqlEditor";
@@ -69,6 +74,7 @@ import {
 
 type LeftTab = "description" | "schema" | "solution" | "submissions" | "coach";
 type BottomTab = "testcase" | "result" | "explain";
+type MobilePane = "left" | "editor" | "results";
 
 export function ProblemWorkspace({ slug }: { slug: string }) {
   const router = useRouter();
@@ -93,6 +99,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
   const [leftTab, setLeftTab] = useState<LeftTab>("description");
   const [bottomTab, setBottomTab] = useState<BottomTab>("testcase");
+  const [mobilePane, setMobilePane] = useState<MobilePane>("left");
+  const [focusMode, setFocusMode] = useState(false);
+  const [resultCollapsed, setResultCollapsed] = useState(false);
   const [selectedPublicIdx, setSelectedPublicIdx] = useState(0);
   const [isCustomSelected, setIsCustomSelected] = useState(false);
   const [customSeed, setCustomSeed] = useState("");
@@ -118,6 +127,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   const [allProblems, setAllProblems] = useState<ProblemListItem[]>([]);
   const [loadingProblems, setLoadingProblems] = useState(false);
   const [courseDrawerOpen, setCourseDrawerOpen] = useState(false);
+
+  // Sync Focus Mode with root HTML attribute so TopNav hides cleanly without losing workspace state
+  useEffect(() => {
+    if (focusMode) {
+      document.documentElement.dataset.focusMode = "true";
+    } else {
+      delete document.documentElement.dataset.focusMode;
+    }
+    return () => {
+      delete document.documentElement.dataset.focusMode;
+    };
+  }, [focusMode]);
 
   // Load full problem list once for course Prev/Next navigation and the course drawer
   useEffect(() => {
@@ -164,8 +185,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   };
 
   // Resizable Split Panes
-  const [leftWidthPct, setLeftWidthPct] = useState(44);
-  const [editorHeightPct, setEditorHeightPct] = useState(56);
+  const [leftWidthPct, setLeftWidthPct] = useState(42);
+  const [editorHeightPct, setEditorHeightPct] = useState(58);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
 
@@ -399,6 +420,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
       setGradingMode("run");
       setGradeError(null);
       setBottomTab("result");
+      setResultCollapsed(false);
+      setMobilePane("results");
 
       try {
         const res = await api.runSql({
@@ -426,6 +449,8 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
     setGradingMode("submit");
     setGradeError(null);
     setBottomTab("result");
+    setResultCollapsed(false);
+    setMobilePane("results");
 
     try {
       const res = await api.submitSql({
@@ -664,35 +689,35 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.25rem)] flex-col overflow-hidden bg-[var(--bg-app)]">
+    <div className="flex h-[calc(100vh-var(--nav-height))] flex-col overflow-hidden bg-[var(--bg-app)]">
       {/* Timed Interview Strip OR Blind Mock Test Strip OR Adaptive Session Strip */}
       {activeSession && sessionItem && (
         activeSession.isTimedInterview ? (
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-violet-500/35 bg-violet-500/[0.09] px-3 text-xs">
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-amber-500/35 bg-amber-500/[0.08] px-3 text-xs">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-violet-700 dark:text-violet-300">
-                <Timer className="h-3.5 w-3.5" />
-                <span>{isTimedInterviewActive ? "Timed Interview" : "Interview Review"}</span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isTimedInterviewActive ? "Timed interview" : "Interview review"}</span>
               </span>
 
               {/* Countdown Timer */}
               <span
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-semibold ${
                   !isTimedInterviewActive
                     ? "border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
                     : interviewRemainingSec <= 60
-                      ? "border-rose-500/50 bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                      ? "border-rose-500/50 bg-rose-500/15 text-rose-700 dark:text-rose-300"
                       : interviewRemainingSec <= 300
                         ? "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-300"
-                        : "border-violet-500/40 bg-[var(--bg-panel)] text-violet-700 dark:text-violet-300"
+                        : "border-sky-500/40 bg-[var(--bg-panel)] text-sky-700 dark:text-sky-300"
                 }`}
               >
-                <Clock className="h-3 w-3" />
+                <Clock className="h-3 w-3" aria-hidden="true" />
                 <span>{formatTimer(interviewRemainingSec)}</span>
               </span>
 
               {/* Clickable Q1..Q3 Navigator */}
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 {activeSession.items.map((it, i) => {
                   const v = activeSession.mockVerdicts?.[it.problemId];
                   const active = i === sessionIdx;
@@ -701,26 +726,26 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                       key={it.problemId}
                       type="button"
                       onClick={() => navigateSessionItem(it)}
-                      className={`inline-flex h-6 items-center gap-1 rounded px-2 font-mono text-[11px] font-semibold transition ${
+                      className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 font-mono text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-violet-600 text-white"
+                          ? "bg-sky-700 text-white"
                           : v === "AC"
-                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                             : v
                               ? "border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
                               : "border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       <span>Q{i + 1}</span>
-                      {v === "AC" && <span>✓</span>}
+                      {v === "AC" && <Check className="h-3 w-3" aria-hidden="true" />}
                     </button>
                   );
                 })}
               </div>
 
               {isTimedInterviewActive && (
-                <span className="hidden items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[10.5px] font-medium text-violet-800 dark:text-violet-300 md:inline-flex">
-                  <Lock className="h-3 w-3" /> No hints · No AI Coach
+                <span className="hidden shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-[var(--bg-panel)] px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300 md:inline-flex">
+                  <Lock className="h-3 w-3" aria-hidden="true" /> No hints · No AI Coach
                 </span>
               )}
             </div>
@@ -730,42 +755,43 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => navigateSessionItem(nextSessionItem)}
-                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-violet-500/40"
+                  className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-sky-500/40"
                 >
-                  Next Q <ChevronRight className="h-3 w-3" />
+                  Next Q <ChevronRight className="h-3 w-3" aria-hidden="true" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => void finishTimedInterview(false)}
-                className="inline-flex items-center gap-1 rounded bg-violet-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-violet-500"
+                className="inline-flex cursor-pointer items-center gap-1 rounded bg-sky-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-sky-600"
               >
-                <Award className="h-3 w-3" />
-                <span>{activeSession.interviewFinished ? "View Summary" : "Finish Interview"}</span>
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{activeSession.interviewFinished ? "View summary" : "Finish interview"}</span>
               </button>
               <button
                 type="button"
-                title="Exit Timed Interview"
+                aria-label="Exit timed interview"
+                title="Exit timed interview"
                 onClick={() => {
                   clearActiveSession();
                   setActiveSession(null);
                 }}
-                className="ml-0.5 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="ml-0.5 cursor-pointer rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
         ) : activeSession.isMockTest ? (
-          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-indigo-500/30 bg-indigo-500/[0.08] px-3 text-xs">
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-sky-500/35 bg-sky-500/[0.08] px-3 text-xs">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-300">
-                <Award className="h-3.5 w-3.5" />
-                <span>{isBlindMock ? "Blind Mock Test" : "Mock Test Review"}</span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isBlindMock ? "Blind mock test" : "Mock test review"}</span>
               </span>
 
               {/* Clickable Q1..Q5 Navigator */}
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 {activeSession.items.map((it, i) => {
                   const v = activeSession.mockVerdicts?.[it.problemId];
                   const active = i === sessionIdx;
@@ -774,18 +800,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                       key={it.problemId}
                       type="button"
                       onClick={() => navigateSessionItem(it)}
-                      className={`inline-flex h-6 items-center gap-1 rounded px-2 font-mono text-[11px] font-semibold transition ${
+                      className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 font-mono text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-indigo-600 text-white"
+                          ? "bg-sky-700 text-white"
                           : v === "AC"
-                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                             : v
                               ? "border border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
                               : "border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       <span>Q{i + 1}</span>
-                      {v === "AC" && <span>✓</span>}
+                      {v === "AC" && <Check className="h-3 w-3" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -797,38 +823,39 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => navigateSessionItem(nextSessionItem)}
-                  className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-indigo-500/40"
+                  className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-sky-500/40"
                 >
-                  Next Q <ChevronRight className="h-3 w-3" />
+                  Next Q <ChevronRight className="h-3 w-3" aria-hidden="true" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleFinishMockTest}
-                className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                className="inline-flex cursor-pointer items-center gap-1 rounded bg-sky-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-sky-600"
               >
-                <Award className="h-3 w-3" />
-                <span>{activeSession.mockFinished ? "View Scorecard" : "Finish & Grade Test"}</span>
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{activeSession.mockFinished ? "View scorecard" : "Finish & grade"}</span>
               </button>
               <button
                 type="button"
-                title="Exit Mock Test"
+                aria-label="Exit mock test"
+                title="Exit mock test"
                 onClick={() => {
                   clearActiveSession();
                   setActiveSession(null);
                 }}
-                className="ml-0.5 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                className="ml-0.5 cursor-pointer rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
         ) : (
         <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-emerald-500/25 bg-emerald-500/[0.08] px-3 text-xs">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-              <Zap className="h-3.5 w-3.5" />
-              Practice Session ({sessionIdx + 1}/{activeSession.items.length})
+            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              Practice session ({sessionIdx + 1}/{activeSession.items.length})
             </span>
             <span className="hidden truncate text-[var(--text-secondary)] sm:inline">
               · {sessionItem.reasonDetail}
@@ -840,24 +867,24 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               type="button"
               disabled={!prevSessionItem}
               onClick={() => prevSessionItem && navigateSessionItem(prevSessionItem)}
-              className="inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
             >
-              <ChevronLeft className="h-3 w-3" /> Prev
+              <ChevronLeft className="h-3 w-3" aria-hidden="true" /> Prev
             </button>
             <button
               type="button"
               onClick={() => void handleSkipInSession()}
-              className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
             >
-              <SkipForward className="h-3 w-3" /> Skip
+              <SkipForward className="h-3 w-3" aria-hidden="true" /> Skip
             </button>
             {nextSessionItem ? (
               <button
                 type="button"
                 onClick={() => navigateSessionItem(nextSessionItem)}
-                className="inline-flex items-center gap-0.5 rounded bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                className="inline-flex cursor-pointer items-center gap-0.5 rounded bg-emerald-700 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-600"
               >
-                Next <ChevronRight className="h-3 w-3" />
+                Next <ChevronRight className="h-3 w-3" aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -866,47 +893,49 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   clearActiveSession();
                   router.push("/");
                 }}
-                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-emerald-600"
               >
-                Finish Session
+                Finish session
               </button>
             )}
             <button
               type="button"
-              title="Exit Practice Session"
+              aria-label="Exit practice session"
+              title="Exit practice session"
               onClick={() => {
                 clearActiveSession();
                 setActiveSession(null);
               }}
-              className="ml-1 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="ml-1 cursor-pointer rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
         )
       )}
 
-      {/* Workspace Action Bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* Compact 44px Workbench Action Bar */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            aria-label="Back to Dashboard"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
             title="Back to Dashboard"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
           {!activeSession && (
-            <div className="inline-flex shrink-0 items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+            <div className="inline-flex shrink-0 items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
               <button
                 type="button"
                 onClick={() => setCourseDrawerOpen(true)}
-                className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-l-md px-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] dark:hover:bg-slate-700/60"
+                className="inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-l px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)]"
                 title={`Browse lessons in ${COURSE_SHORT_LABEL[activeCourse]}`}
               >
-                <List className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Problem List</span>
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Problem list</span>
               </button>
               <div className="h-4 w-px bg-[var(--border-subtle)]" />
               <button
@@ -922,9 +951,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     : "First lesson in this course"
                 }
                 aria-label="Previous problem"
-                className="inline-flex h-7 w-7 items-center justify-center text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <div className="h-4 w-px bg-[var(--border-subtle)]" />
               <button
@@ -940,25 +969,19 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     : "Last lesson in this course"
                 }
                 aria-label="Next problem"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-r-md text-[var(--text-secondary)] transition hover:bg-slate-200/60 hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 dark:hover:bg-slate-700/60"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-r text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
-          <h1 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+          <span className="hidden truncate text-xs font-semibold text-[var(--text-primary)] md:inline">
             {isExamLocked
               ? `Q${sessionIdx + 1}. ${problem.title}`
               : problem.displayNumber
                 ? `${problem.displayNumber}. ${problem.title}`
                 : problem.title}
-          </h1>
-          {!isExamLocked && <DifficultyBadge difficulty={problem.difficulty} />}
-          {!isExamLocked && (
-            <div className="hidden xl:block">
-              <TrackBadge track={problem.track} />
-            </div>
-          )}
+          </span>
           {!isExamLocked && (
             <div className="hidden 2xl:block">
               <DialectBadges
@@ -969,60 +992,83 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
           )}
         </div>
 
-        {/* Center/Right: Dialect Switcher + Timer + Run / Submit */}
-        <div className="flex shrink-0 items-center gap-2">
-          {/* Dialect Toggle Pill */}
-          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+        {/* Right: Focus Mode + Dialect Switcher + Timer + Run / Submit */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setFocusMode((v) => !v)}
+            aria-pressed={focusMode}
+            title={focusMode ? "Exit focus mode (show top navigation)" : "Focus mode (hide top navigation)"}
+            className={`hidden h-7 cursor-pointer items-center gap-1 rounded border px-2 text-xs font-medium transition-colors md:inline-flex ${
+              focusMode
+                ? "border-sky-500/45 bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {focusMode ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{focusMode ? "Exit focus" : "Focus"}</span>
+          </button>
+
+          {/* Dialect Toggle */}
+          <div className="inline-flex rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setDialect("mysql")}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-sm px-2 py-0.5 font-medium transition-colors ${
                 dialect === "mysql"
-                  ? "bg-amber-500/20 text-amber-700 shadow-xs dark:text-amber-300"
+                  ? "bg-[var(--bg-panel)] text-amber-800 dark:text-amber-300"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              MySQL 8 {problem.status.mysqlSolved && <span className="text-emerald-500">✓</span>}
+              <span>MySQL</span>
+              {problem.status.mysqlSolved && <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />}
             </button>
             <button
               type="button"
               onClick={() => setDialect("postgres")}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-sm px-2 py-0.5 font-medium transition-colors ${
                 dialect === "postgres"
-                  ? "bg-sky-500/20 text-sky-700 shadow-xs dark:text-sky-300"
+                  ? "bg-[var(--bg-panel)] text-sky-700 dark:text-sky-300"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              PostgreSQL 16 {problem.status.postgresSolved && <span className="text-emerald-500">✓</span>}
+              <span>PG 16</span>
+              {problem.status.postgresSolved && <Check className="h-3 w-3 text-emerald-500" aria-hidden="true" />}
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleTimer}
-            aria-label={timerEnabled ? "Turn off timer" : "Turn on timer"}
-            title={timerEnabled ? "Click to hide & turn off timer" : "Timer is off — click to turn on"}
-            className={`hidden h-8 items-center gap-1.5 rounded-lg border text-xs transition sm:inline-flex ${
-              timerEnabled
-                ? "border-sky-500/40 bg-sky-500/10 px-2.5 font-mono text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
-                : "w-8 justify-center border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Clock className="h-3.5 w-3.5" />
-            {timerEnabled && <span>{formatTimer(elapsedSec)}</span>}
-          </button>
+          {!isTimedInterviewActive && (
+            <button
+              type="button"
+              onClick={toggleTimer}
+              aria-label={timerEnabled ? "Turn off timer" : "Turn on timer"}
+              title={timerEnabled ? "Click to hide & turn off timer" : "Timer is off — click to turn on"}
+              className={`hidden h-7 cursor-pointer items-center gap-1 rounded border text-xs transition-colors sm:inline-flex ${
+                timerEnabled
+                  ? "border-sky-500/40 bg-sky-500/10 px-2 font-mono text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+                  : "w-7 justify-center border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              {timerEnabled && <span>{formatTimer(elapsedSec)}</span>}
+            </button>
+          )}
 
           <button
             type="button"
             disabled={grading}
             onClick={() => void handleRun()}
             title="Run public test cases (Ctrl/Cmd + Enter)"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-slate-200/70 disabled:opacity-50 dark:hover:bg-slate-700/70"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:opacity-50"
           >
             {grading && gradingMode === "run" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <Play className="h-3.5 w-3.5 text-sky-500" />
+              <Play className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
             )}
             <span>Run</span>
           </button>
@@ -1032,16 +1078,52 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             disabled={grading}
             onClick={() => void handleSubmit()}
             title="Submit against all public + hidden edge-case tests (Ctrl/Cmd + Shift + Enter)"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded bg-emerald-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-600 disabled:opacity-50"
           >
             {grading && gradingMode === "submit" ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <Send className="h-3.5 w-3.5" />
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             <span>Submit</span>
           </button>
         </div>
+      </div>
+
+      {/* Mobile Pane Switcher (< 1024px) */}
+      <div
+        role="tablist"
+        aria-label="Workspace panes"
+        className="grid shrink-0 grid-cols-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] text-xs lg:hidden"
+      >
+        {(
+          [
+            { id: "left", label: "Problem" },
+            { id: "editor", label: "SQL Editor" },
+            {
+              id: "results",
+              label: gradeResult ? `Result (${gradeResult.verdict})` : "Results",
+            },
+          ] as const
+        ).map((tab) => {
+          const active = mobilePane === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobilePane(tab.id)}
+              className={`cursor-pointer border-b-2 py-2.5 font-medium transition-colors ${
+                active
+                  ? "border-sky-500 text-[var(--text-primary)]"
+                  : "border-transparent text-[var(--text-muted)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Split-Pane Area */}
@@ -1050,16 +1132,23 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         <style>{`@media (min-width: 1024px) { #stg-left-pane { width: ${leftWidthPct}%; } }`}</style>
         <section
           id="stg-left-pane"
-          className="flex min-h-[300px] min-w-0 shrink-0 flex-col overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:min-h-0 lg:border-b-0 lg:border-r"
+          className={`${
+            mobilePane === "left" ? "flex flex-1" : "hidden"
+          } min-h-0 min-w-0 shrink-0 flex-col overflow-hidden bg-[var(--bg-panel)] lg:flex lg:flex-none lg:border-r lg:border-[var(--border-subtle)]`}
         >
           <div className="flex h-full min-w-0 flex-col">
-            {/* Left Tab Header */}
-            <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
-              <TabButton active={leftTab === "description"} onClick={() => setLeftTab("description")} icon={<BookOpen className="h-3.5 w-3.5" />} label="Description" />
+            {/* Left Underline Tab Header */}
+            <div className="flex h-9 shrink-0 items-stretch gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 text-xs">
+              <TabButton
+                active={leftTab === "description"}
+                onClick={() => setLeftTab("description")}
+                icon={<BookOpen className="h-3.5 w-3.5" aria-hidden="true" />}
+                label="Description"
+              />
               <TabButton
                 active={leftTab === "schema"}
                 onClick={() => setLeftTab("schema")}
-                icon={<Database className="h-3.5 w-3.5 text-violet-500" />}
+                icon={<Database className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />}
                 label={
                   problem.schemaMetadata.tables.length >= 6
                     ? `Schema (${problem.schemaMetadata.tables.length})`
@@ -1072,15 +1161,25 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                   setLeftTab("solution");
                   void handleLoadSolution();
                 }}
-                icon={<Code2 className="h-3.5 w-3.5" />}
+                icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
                 label="Solution"
               />
-              <TabButton active={leftTab === "submissions"} onClick={() => setLeftTab("submissions")} icon={<History className="h-3.5 w-3.5" />} label={`History (${submissions.length})`} />
-              <TabButton active={leftTab === "coach"} onClick={() => setLeftTab("coach")} icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" />} label="AI Coach" />
+              <TabButton
+                active={leftTab === "submissions"}
+                onClick={() => setLeftTab("submissions")}
+                icon={<History className="h-3.5 w-3.5" aria-hidden="true" />}
+                label={`History (${submissions.length})`}
+              />
+              <TabButton
+                active={leftTab === "coach"}
+                onClick={() => setLeftTab("coach")}
+                icon={<Sparkles className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />}
+                label="AI Coach"
+              />
             </div>
 
             {/* Left Tab Content */}
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
               {leftTab === "description" && (
                 <LeetCodeProblemDescription
                   problem={problem}
@@ -1106,22 +1205,23 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
               {leftTab === "coach" && (
                 isExamLocked ? (
-                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-6 text-center text-xs">
-                    <Lock className="mx-auto mb-2 h-6 w-6 text-violet-500" />
-                    <div className="font-bold text-[var(--text-primary)]">
+                  <div className="rounded-md border border-amber-500/30 bg-amber-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-amber-500" aria-hidden="true" />
+                    <div className="font-semibold text-[var(--text-primary)]">
                       {isTimedInterviewActive
-                        ? "Hints & AI Coach are Locked During Timed Interview"
-                        : "AI Coach is Locked During Mock Test"}
+                        ? "Hints and AI Coach are locked during timed interview"
+                        : "AI Coach is locked during mock test"}
                     </div>
-                    <p className="mt-1 text-[var(--text-secondary)]">
+                    <p className="mt-1.5 text-[var(--text-secondary)]">
                       {isTimedInterviewActive ? (
                         <>
                           Solve the 3 interview questions on your own before the timer ends, or click{" "}
-                          <strong>Finish Interview</strong> above to review.
+                          <strong className="text-[var(--text-primary)]">Finish interview</strong> above to review.
                         </>
                       ) : (
                         <>
-                          Complete your 5 questions and click <strong>Finish &amp; Grade Test</strong> above to unlock coaching and solutions.
+                          Complete your 5 questions and click{" "}
+                          <strong className="text-[var(--text-primary)]">Finish &amp; grade</strong> above to unlock coaching and solutions.
                         </>
                       )}
                     </p>
@@ -1142,27 +1242,27 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
               {leftTab === "submissions" && (
                 <div className="space-y-2.5">
                   {submissions.length === 0 ? (
-                    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
+                    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
                       No submissions yet for this problem. Hit <strong>Submit</strong> to evaluate against all hidden edge cases.
                     </div>
                   ) : (
                     submissions.map((sub) => (
                       <div
                         key={sub.eventId}
-                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs"
+                        className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-3 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <VerdictBadge verdict={sub.verdict} />
-                            <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[11px]">
+                            <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-xs">
                               {sub.dialect === "mysql" ? "MySQL 8" : "PG 16"}
                             </span>
-                            <span className="text-[var(--text-secondary)]">
+                            <span className="font-mono text-[var(--text-secondary)]">
                               {sub.passedTests}/{sub.totalTests} tests · {sub.execTimeMs}ms
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-[var(--text-muted)]">
+                            <span className="text-xs text-[var(--text-muted)]">
                               {new Date(sub.ts).toLocaleString()}
                             </span>
                             <button
@@ -1170,8 +1270,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               onClick={() => {
                                 setDialect(sub.dialect);
                                 handleSqlChange(sub.sql);
+                                setMobilePane("editor");
                               }}
-                              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                              className="cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
                             >
                               Load SQL
                             </button>
@@ -1182,7 +1283,7 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             {sub.triggeredTraps.map((t) => (
                               <span
                                 key={t}
-                                className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                                className="rounded bg-rose-500/15 px-1.5 py-0.5 text-xs font-medium text-rose-700 dark:text-rose-300"
                               >
                                 Trap: {TRAP_MAP[t]?.label ?? t}
                               </span>
@@ -1197,23 +1298,23 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
 
               {leftTab === "solution" && (
                 isExamLocked ? (
-                  <div className="rounded-xl border border-violet-500/30 bg-violet-500/[0.06] p-6 text-center text-xs">
-                    <Lock className="mx-auto mb-2 h-6 w-6 text-violet-500" />
-                    <div className="font-bold text-[var(--text-primary)]">
+                  <div className="rounded-md border border-amber-500/30 bg-amber-500/[0.06] p-6 text-center text-xs">
+                    <Lock className="mx-auto mb-2 h-6 w-6 text-amber-500" aria-hidden="true" />
+                    <div className="font-semibold text-[var(--text-primary)]">
                       {isTimedInterviewActive
-                        ? "Solution is Locked During Timed Interview"
-                        : "Solution is Locked During Mock Test"}
+                        ? "Solution is locked during timed interview"
+                        : "Solution is locked during mock test"}
                     </div>
-                    <p className="mt-1 text-[var(--text-secondary)]">
+                    <p className="mt-1.5 text-[var(--text-secondary)]">
                       {isTimedInterviewActive ? (
                         <>
                           Work through your 3 questions under the 30-minute timer, then click{" "}
-                          <strong>Finish Interview</strong> to unlock all solutions.
+                          <strong className="text-[var(--text-primary)]">Finish interview</strong> to unlock all solutions.
                         </>
                       ) : (
                         <>
                           Solve as many of the 5 questions as you can on your own, then click{" "}
-                          <strong>Finish &amp; Grade Test</strong> to unlock all solutions.
+                          <strong className="text-[var(--text-primary)]">Finish &amp; grade</strong> to unlock all solutions.
                         </>
                       )}
                     </p>
@@ -1276,14 +1377,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                           }`}
                         >
                           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-                            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            <div className="mb-1.5 text-xs font-semibold text-[var(--text-primary)]">
                               Explanation
                             </div>
                             <MarkdownView content={solution.explanationMd} />
                           </div>
                           <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                              <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
                                 Reference · MySQL 8.0
                               </span>
                               <button
@@ -1291,13 +1392,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                                 onClick={() => {
                                   setDialect("mysql");
                                   handleSqlChange(solution.mysqlSql);
+                                  setMobilePane("editor");
                                 }}
-                                className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                                className="cursor-pointer text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
                               >
-                                Copy to Editor
+                                Copy to editor
                               </button>
                             </div>
-                            <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                            <pre className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-editor)] p-3 font-mono text-xs text-[var(--text-primary)]">
                               <code>{solution.mysqlSql}</code>
                             </pre>
                           </div>
@@ -1311,13 +1413,14 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                                 onClick={() => {
                                   setDialect("postgres");
                                   handleSqlChange(solution.postgresSql);
+                                  setMobilePane("editor");
                                 }}
-                                className="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
+                                className="cursor-pointer text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
                               >
-                                Copy to Editor
+                                Copy to editor
                               </button>
                             </div>
-                            <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                            <pre className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-editor)] p-3 font-mono text-xs text-[var(--text-primary)]">
                               <code>{solution.postgresSql}</code>
                             </pre>
                           </div>
@@ -1335,13 +1438,25 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
         <div
           onMouseDown={startHorizontalDrag}
           title="Drag to resize panes"
-          className="hidden w-1.5 shrink-0 cursor-col-resize bg-transparent transition hover:bg-sky-500/40 lg:block"
+          className="hidden w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-sky-500/40 lg:block"
         />
 
         {/* RIGHT PANE: Top Editor + Bottom Results */}
-        <section ref={rightPaneRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <section
+          ref={rightPaneRef}
+          className={`${
+            mobilePane === "left" ? "hidden" : "flex"
+          } min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex`}
+        >
           {/* Top: Monaco SQL Editor */}
-          <div style={{ height: `${editorHeightPct}%` }} className="min-h-[180px] min-w-0 shrink-0 overflow-hidden">
+          <div
+            style={{
+              height: resultCollapsed ? undefined : `${editorHeightPct}%`,
+            }}
+            className={`${
+              mobilePane === "editor" ? "flex-1" : "hidden lg:block"
+            } ${resultCollapsed ? "lg:flex-1" : "lg:shrink-0"} min-h-[180px] min-w-0 overflow-hidden`}
+          >
             <SqlEditor
               value={sqlByDialect[dialect]}
               onChange={handleSqlChange}
@@ -1355,56 +1470,92 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
             />
           </div>
 
-          {/* Vertical Resize Handle */}
-          <div
-            onMouseDown={startVerticalDrag}
-            title="Drag to resize editor / result pane"
-            className="h-1.5 shrink-0 cursor-row-resize border-y border-[var(--border-subtle)] bg-[var(--bg-app)] transition hover:bg-sky-500/40"
-          />
+          {/* Vertical Resize Handle (Desktop, hidden when results collapsed) */}
+          {!resultCollapsed && (
+            <div
+              onMouseDown={startVerticalDrag}
+              title="Drag to resize editor / result pane"
+              className="hidden h-1 shrink-0 cursor-row-resize border-y border-[var(--border-subtle)] bg-[var(--bg-app)] transition-colors hover:bg-sky-500/40 lg:block"
+            />
+          )}
 
           {/* Bottom: Testcase / Test Result / Explain Plan */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-panel)]">
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 text-xs">
-              <div className="flex items-center gap-1">
+          <div
+            className={`${
+              mobilePane === "results" ? "flex flex-1" : "hidden lg:flex"
+            } ${resultCollapsed ? "lg:shrink-0 lg:flex-none" : "lg:flex-1"} min-h-0 min-w-0 flex-col overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:border-t-0`}
+          >
+            <div className="flex h-9 shrink-0 items-stretch justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 text-xs">
+              <div className="flex items-stretch gap-1 overflow-x-auto">
                 <TabButton
                   active={bottomTab === "testcase"}
-                  onClick={() => setBottomTab("testcase")}
-                  icon={<TableProperties className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    setBottomTab("testcase");
+                    setResultCollapsed(false);
+                  }}
+                  icon={<TableProperties className="h-3.5 w-3.5" aria-hidden="true" />}
                   label={`Testcase (${problem.publicTestCases.length})`}
                 />
                 <TabButton
                   active={bottomTab === "result"}
-                  onClick={() => setBottomTab("result")}
+                  onClick={() => {
+                    setBottomTab("result");
+                    setResultCollapsed(false);
+                  }}
                   icon={
                     gradeResult?.verdict === "AC" ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
                     ) : gradeResult ? (
-                      <XCircle className="h-3.5 w-3.5 text-rose-500" />
+                      <XCircle className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
                     ) : (
-                      <Play className="h-3.5 w-3.5" />
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
                     )
                   }
-                  label="Test Result"
+                  label="Test result"
                 />
                 <TabButton
                   active={bottomTab === "explain"}
-                  onClick={() => setBottomTab("explain")}
-                  icon={<Activity className="h-3.5 w-3.5 text-purple-500" />}
-                  label="Explain Plan"
+                  onClick={() => {
+                    setBottomTab("explain");
+                    setResultCollapsed(false);
+                  }}
+                  icon={<Activity className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />}
+                  label="Explain plan"
                 />
               </div>
 
-              {gradeResult && (
-                <div className="flex items-center gap-2 pr-1">
-                  <VerdictBadge verdict={gradeResult.verdict} />
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    {gradeResult.passedTests}/{gradeResult.totalTests} · {gradeResult.totalExecTimeMs}ms
-                  </span>
-                </div>
-              )}
+              <div className="flex shrink-0 items-center gap-2 pr-1">
+                {gradeResult && (
+                  <div className="flex items-center gap-2">
+                    <VerdictBadge verdict={gradeResult.verdict} />
+                    <span className="hidden font-mono text-xs text-[var(--text-muted)] sm:inline">
+                      {gradeResult.passedTests}/{gradeResult.totalTests} · {gradeResult.totalExecTimeMs}ms
+                    </span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setResultCollapsed((v) => !v)}
+                  aria-label={resultCollapsed ? "Expand result panel" : "Collapse result panel"}
+                  title={resultCollapsed ? "Expand result panel" : "Collapse result panel to maximize editor"}
+                  className="hidden h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-xs font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] lg:inline-flex"
+                >
+                  {resultCollapsed ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Expand</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Collapse</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+            <div className={`${resultCollapsed ? "lg:hidden" : ""} min-h-0 flex-1 overflow-y-auto p-3.5`}>
               {bottomTab === "testcase" && (
                 <div className="space-y-3">
                   <div className="flex flex-wrap gap-1.5">
@@ -1461,19 +1612,20 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                             type="button"
                             disabled={grading}
                             onClick={() => void handleRun(customSeed)}
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
                           >
-                            <Play className="h-3 w-3" /> Run Custom Case
+                            <Play className="h-3 w-3" aria-hidden="true" /> Run custom case
                           </button>
                         </div>
                       </div>
                       <textarea
+                        aria-label="Custom SQL seed"
                         value={customSeed}
                         onChange={(e) => setCustomSeed(e.target.value)}
                         rows={6}
                         spellCheck={false}
-                        placeholder="INSERT INTO ... VALUES (...); (Leave empty to test empty-table edge case!)"
-                        className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)] focus:border-emerald-500 focus:outline-none"
+                        placeholder="INSERT INTO … VALUES (…); (Leave empty to test empty-table edge case)"
+                        className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)] focus:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
                       />
                     </div>
                   ) : (
@@ -1483,10 +1635,10 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                           <p className="text-xs text-[var(--text-secondary)]">{activePublicTest.description}</p>
                         )}
                         <div>
-                          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                            Seed Data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
+                          <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+                            Seed data ({dialect === "mysql" ? "MySQL 8" : "PostgreSQL 16"})
                           </div>
-                          <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
+                          <pre className="overflow-x-auto rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 font-mono text-xs text-[var(--text-primary)]">
                             <code>
                               {(dialect === "mysql" ? activePublicTest.seedMysql : activePublicTest.seedPostgres) ||
                                 "-- (empty tables)"}
@@ -1512,12 +1664,12 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                 <div className="space-y-3">
                   {grading ? (
                     <div className="flex items-center gap-2 py-8 text-xs text-[var(--text-muted)]">
-                      <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
-                      Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox...
+                      <Loader2 className="h-4 w-4 animate-spin text-sky-500" aria-hidden="true" />
+                      Executing on real {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"} sandbox…
                       {gradingMode === "submit" && problem.hasSpeedCheck && " Then the speed check on big data (a few seconds)."}
                     </div>
                   ) : gradeError ? (
-                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+                    <div role="alert" className="rounded-md border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
                       {gradeError}
                     </div>
                   ) : !gradeResult ? (
@@ -1529,9 +1681,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                     <>
                       {/* Dual-Dialect Challenge CTA Banner after AC */}
                       {gradeResult.verdict === "AC" && gradeResult.mode === "submit" && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
                           <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                            <CheckCircle2 className="h-4 w-4" />
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                             <span className="font-semibold">
                               All {gradeResult.totalTests} public &amp; hidden edge-case tests passed on{" "}
                               {dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"}!
@@ -1542,9 +1694,9 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               <button
                                 type="button"
                                 onClick={() => setLeftTab("coach")}
-                                className="rounded-md border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                className="cursor-pointer rounded border border-emerald-500/40 bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
                               >
-                                AI Code Review
+                                AI code review
                               </button>
                             )}
                             {((dialect === "mysql" && !problem.status.postgresSolved) ||
@@ -1552,18 +1704,18 @@ export function ProblemWorkspace({ slug }: { slug: string }) {
                               <button
                                 type="button"
                                 onClick={() => setDialect(dialect === "mysql" ? "postgres" : "mysql")}
-                                className="rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+                                className="cursor-pointer rounded bg-sky-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-600"
                               >
-                                Dual-Dialect Challenge: Switch to{" "}
+                                Dual-dialect challenge: switch to{" "}
                                 {dialect === "mysql" ? "PostgreSQL 16" : "MySQL 8"} →
                               </button>
                             )}
                             {!activeSession && nextCourseProblem && (
                               <Link
                                 href={buildWorkspaceProblemHref(nextCourseProblem.slug, activeCourse, dialect)}
-                                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                                className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600"
                               >
-                                Next Problem <ChevronRight className="h-3.5 w-3.5" />
+                                Next problem <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                               </Link>
                             )}
                           </div>
@@ -1777,10 +1929,10 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium transition ${
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-xs font-medium transition-colors ${
         active
-          ? "bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs ring-1 ring-[var(--border-subtle)]"
-          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          ? "border-sky-500 text-[var(--text-primary)]"
+          : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
       }`}
     >
       {icon}

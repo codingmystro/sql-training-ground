@@ -134,22 +134,29 @@ export function SchemaExplorer({
       {/* Search Box */}
       {schemaMetadata.tables.length >= 3 && (
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <label htmlFor="schema-explorer-search" className="sr-only">
+            Search tables, columns, or foreign keys
+          </label>
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+            aria-hidden="true"
+          />
           <input
-            type="text"
+            id="schema-explorer-search"
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${schemaMetadata.tables.length} tables, columns, or foreign keys...`}
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] outline-none focus:border-sky-500"
+            placeholder={`Search ${schemaMetadata.tables.length} tables, columns, or foreign keys…`}
+            className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-1.5 pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear schema search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -163,23 +170,23 @@ export function SchemaExplorer({
 
       {/* Foreign Key Relationship Map */}
       {relationships.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-indigo-500/25 bg-indigo-500/[0.04]">
+        <div className="overflow-hidden rounded-md border border-sky-500/25 bg-sky-500/[0.04]">
           <button
             type="button"
             onClick={() => setShowRelations((v) => !v)}
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+            className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-xs font-semibold text-sky-700 dark:text-sky-300"
           >
             <span className="inline-flex items-center gap-1.5">
-              {showRelations ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              <Link2 className="h-3.5 w-3.5" />
-              Foreign Key Relationships ({relationships.length})
+              {showRelations ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Foreign key relationships ({relationships.length})
             </span>
-            <span className="text-[11px] font-normal text-[var(--text-muted)]">
+            <span className="text-xs font-normal text-[var(--text-muted)]">
               {showRelations ? "Hide" : "Show"}
             </span>
           </button>
           {showRelations && (
-            <div className="max-h-56 space-y-1 overflow-y-auto border-t border-indigo-500/20 bg-[var(--bg-panel)] px-3 py-2 font-mono text-[11px]">
+            <div className="max-h-56 space-y-1 overflow-y-auto border-t border-sky-500/20 bg-[var(--bg-panel)] px-3 py-2 font-mono text-xs">
               {relationships.map((edge) => (
                 <div
                   key={`${edge.fromTable}.${edge.fromCol}->${edge.toTable}.${edge.toCol}`}
@@ -187,7 +194,7 @@ export function SchemaExplorer({
                 >
                   <span className="font-semibold text-[var(--text-primary)]">{edge.fromTable}</span>
                   <span className="text-[var(--text-muted)]">.{edge.fromCol}</span>
-                  <ArrowRight className="h-3 w-3 shrink-0 text-indigo-500" />
+                  <ArrowRight className="h-3 w-3 shrink-0 text-sky-500" aria-hidden="true" />
                   <span className="font-semibold text-sky-600 dark:text-sky-400">{edge.toTable}</span>
                   <span className="text-[var(--text-muted)]">.{edge.toCol}</span>
                 </div>
@@ -281,9 +288,9 @@ export function SchemaExplorer({
                             {col.foreignKey && (
                               <span
                                 title={`Foreign Key referencing ${col.foreignKey.table}.${col.foreignKey.column}`}
-                                className="inline-flex items-center gap-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-indigo-700 dark:text-indigo-300"
+                                className="inline-flex items-center gap-0.5 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-sky-700 dark:text-sky-300"
                               >
-                                <Link2 className="h-2.5 w-2.5" />
+                                <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
                                 {col.foreignKey.table}.{col.foreignKey.column}
                               </span>
                             )}

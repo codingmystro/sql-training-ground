@@ -39,25 +39,26 @@ export function MockTestScorecardModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            aria-label="Close scorecard"
+            className="cursor-pointer rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="space-y-4 overflow-y-auto p-5 text-xs">
+        <div className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs">
           {/* Score Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-emerald-500/30 bg-emerald-500/[0.07] p-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Final Score
+              <div className="text-xs font-semibold text-[var(--text-muted)]">
+                Final score
               </div>
               <div className="mt-1 flex items-baseline gap-2.5">
-                <span className="font-mono text-3xl font-bold text-[var(--text-primary)]">
+                <span className="font-mono text-3xl font-bold tabular-nums text-[var(--text-primary)]">
                   {passed} / {total}
                 </span>
-                <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                   {pct}%
                 </span>
               </div>
@@ -72,7 +73,7 @@ export function MockTestScorecardModal({
           </div>
 
           {/* Per-Question Breakdown (Reveals real difficulty + topic!) */}
-          <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+          <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
             {session.items.map((item, idx) => {
               const v = verdicts[item.problemId];
               const ok = v === "AC";
@@ -83,11 +84,11 @@ export function MockTestScorecardModal({
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {ok ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
                     ) : v ? (
-                      <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                      <XCircle className="h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
                     ) : (
-                      <CircleDashed className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                      <CircleDashed className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                     )}
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -104,9 +105,9 @@ export function MockTestScorecardModal({
                   <Link
                     href={`/problems/${item.slug}`}
                     onClick={onExitTest}
-                    className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-sky-600 hover:border-sky-500/40 dark:text-sky-400"
+                    className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-sky-600 hover:border-sky-500/40 dark:text-sky-400"
                   >
-                    {ok ? "Review →" : "Study & Solution →"}
+                    {ok ? "Review →" : "Study & solution →"}
                   </Link>
                 </div>
               );
@@ -119,16 +120,16 @@ export function MockTestScorecardModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            Stay Here (Unlock Solutions)
+            Stay here (unlock solutions)
           </button>
           <Link
             href="/"
             onClick={onExitTest}
-            className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+            className="rounded bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
           >
-            Back to Dashboard
+            Back to dashboard
           </Link>
         </div>
       </div>

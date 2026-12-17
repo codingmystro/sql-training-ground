@@ -61,8 +61,8 @@ const COURSE_TABS: Array<{
     step: "Course 5",
     name: "Interview Ready",
     shortTab: "Interview",
-    accentText: "text-violet-600 dark:text-violet-400",
-    barColor: "bg-violet-500",
+    accentText: "text-emerald-600 dark:text-emerald-400",
+    barColor: "bg-emerald-500",
   },
 ];
 
@@ -352,7 +352,7 @@ export function CourseProblemDrawer({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
               <div
-                className={`h-full rounded-full transition-all ${activeMeta.barColor}`}
+                className={`h-full rounded-full transition-[width] ${activeMeta.barColor}`}
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -382,11 +382,11 @@ export function CourseProblemDrawer({
         </div>
 
         {/* Grouped Problem List */}
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
           {loading ? (
             <div className="flex items-center justify-center py-12 text-xs text-[var(--text-muted)]">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Loading course problems...
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              Loading course problems…
             </div>
           ) : groups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-muted)]">

@@ -110,13 +110,13 @@ export function TopNav() {
   };
 
   const navLinkClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+    `inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
       active
-        ? "bg-slate-200/80 text-slate-900 dark:bg-slate-800 dark:text-white"
-        : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100"
+        ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+        : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/60 hover:text-[var(--text-primary)]"
     }`;
 
-  const currentVersion = updateInfo?.currentVersion ?? health?.appVersion ?? "1.0.0";
+  const currentVersion = updateInfo?.currentVersion ?? health?.appVersion ?? "1.4.0";
   const latestVersion = updateInfo?.latestVersion ?? currentVersion;
   const hasUpdate = updateInfo?.status === "update_available";
   // Unknown (still loading) counts as fine so the dot doesn't flash red on startup.
@@ -134,39 +134,45 @@ export function TopNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-13 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4">
-        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-4">
+      <header
+        id="stg-top-nav"
+        className="sticky top-0 z-30 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 sm:px-4"
+      >
+        <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand & Navigation */}
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-[var(--text-primary)]">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                <Database className="h-4 w-4" />
+          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+            <Link
+              href="/"
+              className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-[var(--text-primary)]"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400">
+                <Database className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span className="text-sm sm:text-base">SQL Training Ground</span>
+              <span className="hidden text-sm font-semibold sm:inline">SQL Training Ground</span>
             </Link>
 
-            <nav className="flex items-center gap-1">
+            <nav aria-label="Primary navigation" className="flex min-w-0 items-center gap-0.5 overflow-x-auto sm:gap-1">
               <Link href="/" className={navLinkClass(pathname === "/")}>
-                <LayoutDashboard className="h-4 w-4" />
+                <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Dashboard</span>
               </Link>
-              <Link href="/roadmap" className={navLinkClass(pathname.startsWith("/roadmap"))}>
-                <MapIcon className="h-4 w-4" />
-                <span>Roadmap</span>
-              </Link>
               <Link href="/problems" className={navLinkClass(pathname.startsWith("/problems"))}>
-                <ListChecks className="h-4 w-4" />
+                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Problems</span>
               </Link>
               <Link href="/dictionary" className={navLinkClass(pathname.startsWith("/dictionary"))}>
-                <BookOpen className="h-4 w-4" />
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Dictionary</span>
+              </Link>
+              <Link href="/roadmap" className={navLinkClass(pathname.startsWith("/roadmap"))}>
+                <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Roadmap</span>
               </Link>
             </nav>
           </div>
 
           {/* Right: Profile menu (engines, version/update, sync, theme) + Quit */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* One-Click Desktop App Prompt (hidden automatically once created) */}
             {launcherStatus && !launcherStatus.desktopAppInstalled && (
               <button
@@ -176,9 +182,9 @@ export function TopNav() {
                   void loadLauncherStatus();
                 }}
                 title="Create a 1-click Desktop App icon so you never need Terminal again"
-                className="hidden h-8 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 lg:inline-flex dark:text-sky-300"
+                className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-500/20 lg:inline-flex dark:text-sky-300"
               >
-                <Monitor className="h-3.5 w-3.5" />
+                <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Desktop Icon</span>
               </button>
             )}
@@ -189,42 +195,46 @@ export function TopNav() {
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
+                aria-label="Profile, database engines, updates, sync and theme"
                 title={hasUpdate ? updateTooltip : "Profile, engines, updates, sync and theme"}
-                className={`relative inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                className={`relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
                   pathname.startsWith("/profile") || menuOpen
-                    ? "border-[var(--border-subtle)] bg-slate-200/80 text-slate-900 dark:bg-slate-800 dark:text-white"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <UserRound className="h-4 w-4" />
+                <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Profile</span>
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    !enginesOk ? "bg-rose-500" : hasUpdate ? "animate-pulse bg-emerald-500" : "bg-emerald-500/60"
+                    !enginesOk ? "bg-rose-500" : hasUpdate ? "bg-emerald-400" : "bg-emerald-500/80"
                   }`}
-                  title={!enginesOk ? "A database engine is down" : hasUpdate ? updateBadgeLabel : "All good"}
+                  title={!enginesOk ? "A database engine is down" : hasUpdate ? updateBadgeLabel : "Engines healthy"}
                 />
-                <ChevronDown className={`h-3.5 w-3.5 transition ${menuOpen ? "rotate-180" : ""}`} />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
               </button>
 
               {menuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-10 z-40 w-72 space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 text-sm shadow-xl"
+                  className="absolute right-0 top-10 z-40 w-72 space-y-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 text-sm shadow-xl"
                 >
                   <Link
                     href="/profile"
                     onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    className="flex items-center gap-2 rounded-md px-2.5 py-2 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]"
                   >
-                    <UserRound className="h-4 w-4 text-emerald-500" />
+                    <UserRound className="h-4 w-4 text-emerald-500" aria-hidden="true" />
                     <span>My profile &amp; rounds</span>
                   </Link>
 
                   <div className="mx-1 border-t border-[var(--border-subtle)]" />
 
                   <div className="space-y-1.5 px-2.5 py-2 text-xs">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Database engines</div>
+                    <div className="font-medium text-[var(--text-muted)]">Database engines</div>
                     <EngineRow label="MySQL 8" ok={health?.engines.mysql.ok} detail={health?.engines.mysql.version} />
                     <EngineRow label="PostgreSQL 16" ok={health?.engines.postgres.ok} detail={health?.engines.postgres.version} />
                   </div>
@@ -241,14 +251,14 @@ export function TopNav() {
                       void loadLauncherStatus();
                     }}
                     title={updateTooltip}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <ArrowUpCircle className={`h-4 w-4 ${checkingUpdate ? "animate-pulse text-sky-500" : ""}`} />
+                      <ArrowUpCircle className={`h-4 w-4 ${checkingUpdate ? "text-sky-500" : ""}`} aria-hidden="true" />
                       Updates
                     </span>
                     {hasUpdate ? (
-                      <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                         {updateBadgeLabel}
                       </span>
                     ) : (
@@ -265,14 +275,14 @@ export function TopNav() {
                         ? `Reload synced DATA_DIR (${health.dataDir}) — Machine: ${health.machineId}`
                         : "Reload DATA_DIR sync"
                     }
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <RefreshCw className={`h-4 w-4 ${reloading ? "animate-spin" : ""}`} />
+                      <RefreshCw className={`h-4 w-4 ${reloading ? "animate-spin" : ""}`} aria-hidden="true" />
                       Sync progress
                     </span>
-                    <span className="text-xs text-[var(--text-muted)]">
-                      {syncedFlash ? "Synced ✓" : health?.machineId ?? ""}
+                    <span className="font-mono text-xs text-[var(--text-muted)]">
+                      {syncedFlash ? "Synced" : health?.machineId ?? ""}
                     </span>
                   </button>
 
@@ -280,10 +290,14 @@ export function TopNav() {
                     type="button"
                     role="menuitem"
                     onClick={toggleTheme}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                   >
                     <span className="inline-flex items-center gap-2">
-                      {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-500" />}
+                      {theme === "dark" ? (
+                        <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                      )}
                       {theme === "dark" ? "Light mode" : "Dark mode"}
                     </span>
                   </button>
@@ -296,9 +310,9 @@ export function TopNav() {
               onClick={() => setQuitModalOpen(true)}
               aria-label="Quit SQL Training Ground"
               title="Stop SQL Training Ground cleanly (no Terminal needed)"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-500"
             >
-              <Power className="h-3.5 w-3.5" />
+              <Power className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -325,19 +339,14 @@ export function TopNav() {
 }
 
 function EngineRow({ label, ok, detail }: { label: string; ok?: boolean; detail?: string }) {
-  const color =
-    ok === undefined
-      ? "bg-slate-400"
-      : ok
-        ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]"
-        : "bg-rose-500";
+  const color = ok === undefined ? "bg-slate-400" : ok ? "bg-emerald-500" : "bg-rose-500";
   return (
     <div className="flex items-center justify-between text-[var(--text-secondary)]">
       <span className="inline-flex items-center gap-2">
         <span className={`h-2 w-2 rounded-full ${color}`} />
         <span className="font-medium">{label}</span>
       </span>
-      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+      <span className="font-mono text-xs text-[var(--text-muted)]">
         {ok === undefined ? "checking…" : ok ? detail || "running" : "not running"}
       </span>
     </div>

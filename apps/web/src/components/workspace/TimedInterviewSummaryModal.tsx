@@ -70,18 +70,18 @@ export function TimedInterviewSummaryModal({
   const limitSec = session.timeLimitSec ?? 1800;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-5 py-3">
           <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-emerald-500" />
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Timed Interview Summary ({total} Questions)
+            <Award className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Timed interview summary ({total} questions)
             </h2>
             {session.interviewTimedOut && (
-              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-                Time&apos;s Up
+              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                Time&apos;s up
               </span>
             )}
           </div>
@@ -89,33 +89,30 @@ export function TimedInterviewSummaryModal({
             type="button"
             onClick={onClose}
             aria-label="Close interview summary"
-            className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            className="cursor-pointer rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="space-y-4 overflow-y-auto p-5 text-xs">
+        <div className="space-y-4 overflow-y-auto overscroll-contain p-5 text-xs">
           {/* Score & Timing Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Interview Result
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                <span className="font-mono text-3xl font-bold text-[var(--text-primary)]">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="font-mono text-2xl font-bold text-[var(--text-primary)]">
                   {solved} / {total}
                 </span>
-                <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                   {pct}%
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-secondary)]">
-                  <Clock className="h-3.5 w-3.5" />
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                   {formatMmSs(totalTimeSec)} / {formatMmSs(limitSec)}
                 </span>
               </div>
-              <p className="mt-1 text-[var(--text-secondary)]">
+              <p className="mt-1.5 text-[var(--text-secondary)]">
                 {solved === total
                   ? "Interview ready! You solved every question cleanly within the time limit with no hints."
                   : solved >= 2
@@ -123,12 +120,12 @@ export function TimedInterviewSummaryModal({
                     : "Good timed rehearsal! Practice the missed questions and retry another 30-minute round."}
               </p>
             </div>
-            <div className="text-right text-[11px]">
+            <div className="text-right text-xs">
               {saving ? (
-                <span className="text-[var(--text-muted)]">Saving to profile...</span>
+                <span className="text-[var(--text-muted)]">Saving to profile…</span>
               ) : savedToProfile ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="h-3 w-3" /> Saved to Profile
+                <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Saved to profile
                 </span>
               ) : null}
             </div>
@@ -205,9 +202,9 @@ export function TimedInterviewSummaryModal({
             <Link
               href="/"
               onClick={onExitInterview}
-              className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+              className="rounded bg-emerald-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
             >
-              Back to Dashboard
+              Back to dashboard
             </Link>
           </div>
         </div>

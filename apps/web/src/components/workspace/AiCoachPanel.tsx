@@ -161,8 +161,8 @@ export function AiCoachPanel({
 
       {/* 3-Level Progressive Hints */}
       <div className="space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Progressive Hints
+        <div className="text-xs font-semibold text-[var(--text-muted)]">
+          Progressive hints
         </div>
 
         {HINT_LEVELS.map((item) => {
@@ -175,7 +175,7 @@ export function AiCoachPanel({
           return (
             <div
               key={item.tier}
-              className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 ${
+              className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 ${
                 isLocked ? "opacity-75" : ""
               }`}
             >
@@ -190,14 +190,14 @@ export function AiCoachPanel({
                   disabled={loadingTier !== null || isLocked}
                   title={isLocked ? lockReason : undefined}
                   onClick={() => void handleAskHint(item.tier)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-emerald-500/50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                   ) : isLocked ? (
-                    <Lock className="h-3 w-3 text-[var(--text-muted)]" />
+                    <Lock className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
                   ) : (
-                    <Sparkles className="h-3 w-3 text-emerald-500" />
+                    <Sparkles className="h-3 w-3 text-emerald-500" aria-hidden="true" />
                   )}
                   <span>{isLocked ? lockReason : reply ? "Refresh" : `Open Hint ${item.tier}`}</span>
                 </button>
@@ -217,12 +217,12 @@ export function AiCoachPanel({
       </div>
 
       {/* Review My Solution */}
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5">
+      <div className="rounded-md border border-emerald-500/30 bg-emerald-500/[0.05] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              <span>Review My Solution</span>
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              <span>Review my solution</span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
               {reviewUnlocked
@@ -234,10 +234,10 @@ export function AiCoachPanel({
             type="button"
             disabled={loadingTier !== null || !reviewUnlocked}
             onClick={() => void handleAskReview()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loadingTier === "review" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            <span>Review My Solution</span>
+            {loadingTier === "review" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3 w-3" aria-hidden="true" />}
+            <span>Review my solution</span>
           </button>
         </div>
 

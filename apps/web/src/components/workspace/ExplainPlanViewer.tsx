@@ -43,7 +43,7 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-            <Activity className="h-3.5 w-3.5 text-purple-500" />
+            <Activity className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
             Query Execution Plan ({dialect === "mysql" ? "MySQL 8.0" : "PostgreSQL 16"})
           </span>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)]">
@@ -61,10 +61,10 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
           type="button"
           disabled={loading}
           onClick={() => void handleRunExplain()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-purple-500 disabled:opacity-50"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-          <span>Inspect Plan</span>
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+          <span>Inspect plan</span>
         </button>
       </div>
 
@@ -156,20 +156,20 @@ export function ExplainPlanViewer({ problemId, dialect, sql, customSeed }: Expla
           {/* Plan Node Tree */}
           {result.nodes.length > 0 && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                <span>Step-by-Step Execution Tree ({result.nodes.length} steps)</span>
-                <span className="font-normal normal-case">Read deepest step → up</span>
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+                <span>Step-by-step execution tree ({result.nodes.length} steps)</span>
+                <span className="font-normal">Read deepest step → up</span>
               </div>
               <div className="space-y-1.5">
                 {result.nodes.map((node) => (
                   <div
                     key={node.id}
                     style={{ marginLeft: `${Math.min(node.depth, 5) * 16}px` }}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-purple-500/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-purple-700 dark:text-purple-300">
+                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                           {node.operation}
                         </span>
                         {node.relation && (
